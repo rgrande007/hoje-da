@@ -74,6 +74,17 @@ self.addEventListener('fetch', e => {
   // Não intercepta outras requisições cross-origin
   if (url.origin !== location.origin) return;
 
+  // Página aberta com "?" (a volta do Google traz ?code=…): vem da rede e não é guardada, porque o endereço
+  // só vale uma vez. Sem internet, abre o app guardado.
+  if (e.request.mode === 'navigate' && url.search) {
+    e.respondWith(
+      fetch(e.request)
+        .catch(() => caches.open(CACHE).then(cache => cache.match('/')))
+        .then(res => res || new Response('Offline', { status: 503, statusText: 'Service Unavailable' }))
+    );
+    return;
+  }
+
   // Same-origin: stale-while-revalidate
   e.respondWith(
     caches.open(CACHE).then(cache =>

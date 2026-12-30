@@ -201,6 +201,7 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
   }
 
   return {
+    uid,
     registrarMudanca,
     sincronizarAgora: () => sincronizarAgora(),
 
@@ -327,5 +328,5 @@ export function textoDoBloqueio(op, { dinheiro, dia }, { junto = 0, mudancaIntei
 }
 
 export const avisoDeIgnorados = n => n === 1
-  ? '⚠️ 1 lançamento fica só neste aparelho: o valor ou o tipo dele não é aceito online.'
-  : `⚠️ ${n} lançamentos ficam só neste aparelho: o valor ou o tipo deles não é aceito online.`;
+  ? '⚠️ 1 lançamento fica só neste aparelho: o valor ou o tipo dele não é aceito na sua conta.'
+  : `⚠️ ${n} lançamentos ficam só neste aparelho: o valor ou o tipo deles não é aceito na sua conta.`;

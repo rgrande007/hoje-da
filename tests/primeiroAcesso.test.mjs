@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { chaveBase, chaveEstado, chaveFila, chaveImportacao, chaveImportando, chaveModo } from '../src/dados/cache.js';
 import { avisoAntesDeImportarBackup, avisoAntesDeTrocarCiclo, cicloAtualSeraEncerrado, desistirDeTrazer, lembrarModo, lerOferta, modoLembrado, podeDesistir, pularImportacao, salvarModo, textoDoErro, textoDoPeriodo, textoDoResumo, trazerDados } from '../src/dados/primeiroAcesso.js';
 import { criarSincronizador } from '../src/dados/sessaoSync.js';
+import { prepararRestauracao } from '../src/dados/sincronizar.js';
 import { apiFalsa, falharEm, memoria, semRede } from './apoio-sync.mjs';
 
 const uid = '00000000-0000-4000-8000-00000000000a';
@@ -86,6 +87,14 @@ test('trocar ou apagar o ciclo espera a importação terminar', async () => {
   assert.equal(avisoAntesDeTrocarCiclo(ap.oferta()), null);
 });
 
+// Lançamentos já com uuid: são estes que outra conta pode ter trazido antes.
+const uuid = n => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const copiaComUuid = (idDe = uuid) => {
+  const c = copia();
+  for (const t of [...c.transacoes, ...c.ciclosAnteriores[0].transacoes]) t.id = idDe(Number(t.id.slice(3)));
+  return c;
+};
+
 const recusa = () => Object.assign(new Error('recusado'), { code: '42501' });
 
 test('importar um backup também espera a importação terminar', async () => {
@@ -99,7 +108,7 @@ test('importar um backup também espera a importação terminar', async () => {
 });
 
 test('recusada pelo banco: troca os ids, guarda antes de repetir e tenta uma vez só', async () => {
-  const ap = await aparelho();
+  const ap = await aparelho({ antiga: copiaComUuid() });
   const guardados = [];
   ap.api.falha = c => { if (c.metodo !== 'salvar' || c.tabela !== 'lancamentos') return null; guardados.push([ap.arm.getItem(chaveImportando(uid)), c.ids]); return recusa(); };
   await assert.rejects(ap.trazer(), e => e.code === '42501');
@@ -320,13 +329,54 @@ test('o que está na fila vai antes: o ciclo aberto aqui conta, e o do aparelho 
   ap.api.falha = falharEm('salvar', 'ciclos');
   ap.sinc.registrarMudanca({ ...VAZIO, configurado: true, valorMensal: 100, dataInicio: '2026-12-10T03:00:00.000Z' });
   await new Promise(r => setTimeout(r));
-  assert.equal(cicloAtualSeraEncerrado(copia(), { configurado: true, cicloId: 'da-conta' }), true);
+  assert.equal(cicloAtualSeraEncerrado(copia(), { configurado: true, cicloId: 'da-conta' }, uid), true);
   await assert.rejects(ap.trazer()); // a fila não esvaziou: nada é importado
   assert.equal(ap.api.tabelas.ciclos.size, 0);
   ap.api.falha = null;
   assert.equal((await ap.trazer()).ciclosAnteriores, 2); // o atual do aparelho também virou anterior
   assert.equal([...ap.api.tabelas.ciclos.values()].filter(c => !c.encerrado_em).length, 1);
   assert.equal(ap.lerEstado().valorMensal, 100);
+});
+
+for (const [nome, idDe] of [['com uuid', uuid], ['com ids numéricos', n => 1715000000000 + n]]) {
+  test(`a mesma cópia em dois aparelhos da pessoa, lançamentos ${nome}: tudo entra uma vez só`, async () => {
+    const um = await aparelho({ antiga: copiaComUuid(idDe) });
+    await um.trazer();
+    const antes = um.api.copia();
+
+    const dois = await aparelho({ antiga: copiaComUuid(idDe), api: um.api });
+    assert.equal(cicloAtualSeraEncerrado(dois.oferta().estado, dois.lerEstado(), uid), false);
+    assert.deepEqual(await dois.trazer(), { lancamentos: 3, ciclosAnteriores: 1, ignorados: 0, saldoPendente: 'nenhum' });
+    assert.deepEqual(dois.api.copia(), antes);
+    assert.deepEqual([antes.ciclos.length, antes.ciclos.filter(c => !c.encerrado_em).length, antes.lancamentos.length], [2, 1, 3]);
+    assert.deepEqual(gravacoes(dois.api), []);
+    assert.deepEqual(dois.lerEstado(), um.lerEstado());
+  });
+
+  test(`backup restaurado e depois a mesma cópia trazida, lançamentos ${nome}: nada duplica`, async () => {
+    const um = await aparelho({ antiga: null });
+    um.sinc.registrarMudanca(prepararRestauracao(copiaComUuid(idDe), um.lerEstado(), uid));
+    await um.sinc.sincronizarAgora();
+    const dois = await aparelho({ antiga: copiaComUuid(idDe), api: um.api });
+    await dois.trazer();
+    const { ciclos, lancamentos } = dois.api.copia();
+    assert.deepEqual([ciclos.length, ciclos.filter(c => !c.encerrado_em).length, lancamentos.length], [2, 1, 3]);
+  });
+}
+
+test('o ciclo da cópia que a conta já tem encerrado não é anunciado nem trazido de novo', async () => {
+  const um = await aparelho();
+  await um.trazer();
+  const { transacoes, cicloId, dataInicio, diasDoMes, valorMensal, ciclosAnteriores } = um.lerEstado();
+  um.sinc.registrarMudanca({
+    ...VAZIO, configurado: true, valorMensal: 100, dataInicio: '2026-12-29T03:00:00.000Z',
+    ciclosAnteriores: [...ciclosAnteriores, { id: cicloId, dataInicio, dataFim: '2026-12-29T03:00:00.000Z', diasDoMes, valorMensal, transacoes }],
+  });
+  await um.sinc.sincronizarAgora();
+  const dois = await aparelho({ api: um.api });
+  assert.equal(cicloAtualSeraEncerrado(dois.oferta().estado, dois.lerEstado(), uid), false);
+  assert.equal((await dois.trazer()).ciclosAnteriores, 2);
+  assert.equal(um.api.tabelas.ciclos.size, 3);
 });
 
 test('sem espaço para o preparo, nada é enviado', async () => {
@@ -361,10 +411,10 @@ test('sem espaço para "pulada", a pessoa segue adiante nesta sessão', async ()
 });
 
 test('o ciclo atual do aparelho entra encerrado só se a conta tem outro aberto', () => {
-  const meu = { ...VAZIO, configurado: true, cicloId: 'ABC' };
-  for (const [conta, sera] of [[null, false], [VAZIO, false], [{ configurado: true, cicloId: 'abc' }, false], [{ configurado: true, cicloId: 'def' }, true]]) {
-    assert.equal(cicloAtualSeraEncerrado(meu, conta), sera);
-    assert.equal(cicloAtualSeraEncerrado(VAZIO, conta), false); // não há ciclo atual no aparelho
+  const meu = { ...VAZIO, configurado: true, cicloId: uuid('A') };
+  for (const [conta, sera] of [[null, false], [VAZIO, false], [{ configurado: true, cicloId: uuid('a') }, false], [{ configurado: true, cicloId: uuid('d') }, true]]) {
+    assert.equal(cicloAtualSeraEncerrado(meu, conta, uid), sera);
+    assert.equal(cicloAtualSeraEncerrado(VAZIO, conta, uid), false); // não há ciclo atual no aparelho
   }
 });
 

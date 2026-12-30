@@ -23,7 +23,7 @@ A Vercel publica automaticamente a branch `main` (produção: hoje-da.vercel.app
 - `src/telas/` — telas anteriores ao app: `TelaLogin`, `TelaModoUso`, `TelaTrazerDados`.
 - `src/dados/` — dados e sincronização, ESM sem JSX:
   - `supabase` (cliente, ou `null` sem as variáveis) e `api` (acesso ao banco, entrada e saída da conta)
-  - `converter` (estado ↔ linhas), `fila` (operações a enviar), `sincronizar` (envio, download, importação), `estadoLocal` (ajustes do estado do aparelho)
+  - `converter` (estado ↔ linhas), `idFixo` (id calculado do conteúdo e da pessoa: os mesmos dados não duplicam), `fila` (operações a enviar), `sincronizar` (envio, download, importação), `estadoLocal` (ajustes do estado do aparelho)
   - `sessaoSync` (sincronização de uma pessoa com sessão), `cache` (nomes das chaves locais)
   - `portao` (que tela mostrar) e `primeiroAcesso` (trazer os dados do aparelho, modo de uso)
 - `supabase/migrations/` — esquema do banco e regras de acesso por linha.

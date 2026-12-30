@@ -1,5 +1,5 @@
 // Telas de antes do app: entrar, acesso não liberado, sem conexão e espera.
-// Moldura, Emoji, Botao e Aviso servem também às outras telas de tela cheia desta pasta.
+// Moldura, Emoji, Botao, Aviso e ContaAtual servem também às outras telas de tela cheia desta pasta.
 // Recebem os tokens de main.jsx em `T`, para as cores e raios terem uma só origem.
 import React from 'react';
 
@@ -78,6 +78,18 @@ export function Aviso({ T, children }) {
         <div style={{ marginTop: 14, padding: '12px 16px', borderRadius: T.r14, background: T.redLight, color: T.redText, fontSize: 14, fontWeight: 600, lineHeight: 1.4, textWrap: 'balance' }}>
           {children}
         </div>
+      )}
+    </div>
+  );
+}
+
+// Rodapé das telas entre o login e o app: de quem é a conta e como sair dela. Sem `onSair`, só a conta.
+export function ContaAtual({ T, email, onSair }) {
+  return (
+    <div style={{ marginTop: 16, paddingTop: 8, borderTop: T.border, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 4, fontSize: 14, color: T.textSec }}>
+      <span style={{ overflowWrap: 'anywhere' }}>Entrou como {email || 'sua conta'}</span>
+      {onSair && (
+        <button onClick={onSair} style={{ minHeight: 44, padding: '0 12px', border: 'none', background: 'none', cursor: 'pointer', color: T.blueText, fontFamily: T.font, fontSize: 14, fontWeight: 700 }}>Sair</button>
       )}
     </div>
   );

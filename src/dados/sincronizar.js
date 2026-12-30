@@ -5,7 +5,8 @@
 //   listar(tabela)          todas as linhas da conta
 //   lerPerfil() / salvarPerfil(campos)
 // Falhas são lançadas; `erro.semRede === true` quando for falta de conexão.
-import { estadoParaLinhas, garantirIds, linhasParaEstado, novoUuid } from './converter.js';
+import { ehUuid, estadoParaLinhas, garantirIds, linhasParaEstado } from './converter.js';
+import { ehIdFixo, idFixo } from './idFixo.js';
 
 // Operações do começo da fila que cabem numa só chamada: vizinhas, da mesma tabela e tipo, sem
 // repetir id (o banco recusa mexer duas vezes na mesma linha num único upsert).
@@ -105,65 +106,91 @@ function encerrar(ciclo, lancamentos) {
   };
 }
 
-// Ids repetidos (um backup juntado à mão, por exemplo) fariam o banco recusar o upsert toda vez:
-// a primeira ocorrência fica com o id e as outras ganham um novo, para nada se perder.
-function semIdsRepetidos(state) {
-  const filtro = () => {
+const minusculo = id => String(id).toLowerCase(); // para o banco, maiúsculas não diferenciam uuid
+const instante = data => data ? new Date(data).getTime() : null; // data inválida vira null no JSON
+const centavos = valor => Math.round(Number(valor) * 100);
+
+// O que identifica cada item na conta do id (ver idFixo).
+const partesDoCiclo = ({ id, dataInicio, dataFim, diasDoMes, valorMensal }) =>
+  ['ciclo', instante(dataInicio), instante(dataFim), Math.round(Number(diasDoMes)), centavos(valorMensal), id ? minusculo(id) : null];
+const partesDoLancamento = ({ id, tipo, valor, descricao, data }) =>
+  id ? ['lancamento', minusculo(id)] : ['lancamento', null, tipo, centavos(valor), descricao, instante(data)];
+
+// O estado com todos os ids em uuid e sem repetidos. Fica com o id que tem quem já tem um uuid, a não ser
+// que `trocar(id, calculado)` diga para usar o calculado. Num id repetido (um backup juntado à mão, por
+// exemplo, que o banco recusaria toda vez) a primeira ocorrência fica com ele, e as outras ganham o seu.
+function comIdsFixos(state, uid, trocar = () => false) {
+  const criarFiltro = partesDe => {
     const vistos = new Set();
     return item => {
-      const id = String(item.id).toLowerCase(); // para o banco, maiúsculas não diferenciam uuid
-      if (vistos.has(id)) return { ...item, id: undefined };
-      vistos.add(id);
-      return item;
+      const partes = partesDe(item);
+      const calculado = idFixo(uid, partes);
+      let id = ehUuid(item.id) && !trocar(item.id, calculado) ? item.id : calculado;
+      for (let vez = 2; vistos.has(minusculo(id)); vez++) id = idFixo(uid, [...partes, vez]);
+      vistos.add(minusculo(id));
+      return id;
     };
   };
-  const ciclo = filtro();
-  const lancamento = filtro();
+  const idDoCiclo = criarFiltro(partesDoCiclo);
+  const idDoLancamento = criarFiltro(partesDoLancamento);
+  const lancamentos = lista => lista.map(t => ({ ...t, id: idDoLancamento(t) }));
   const novo = { ...state };
-  if (state.configurado) ciclo({ id: state.cicloId }); // o ciclo atual tem preferência
-  if (state.transacoes) novo.transacoes = state.transacoes.map(lancamento);
+  // O ciclo atual vem antes: num id repetido, tem preferência.
+  if (state.configurado) novo.cicloId = idDoCiclo({ ...state, id: state.cicloId, dataFim: null });
+  if (state.transacoes) novo.transacoes = lancamentos(state.transacoes);
   if (state.ciclosAnteriores) {
-    novo.ciclosAnteriores = state.ciclosAnteriores.map(c => {
-      const unico = ciclo(c);
-      return c.transacoes ? { ...unico, transacoes: c.transacoes.map(lancamento) } : unico;
-    });
+    novo.ciclosAnteriores = state.ciclosAnteriores.map(c =>
+      ({ ...c, id: idDoCiclo(c), ...(c.transacoes && { transacoes: lancamentos(c.transacoes) }) }));
   }
-  return garantirIds(novo); // dá id a quem ficou sem
+  return novo;
 }
 
-// Cópia do estado pronta para importar: todos com id e sem id repetido. Não altera o recebido e
-// aplicada de novo devolve o mesmo.
-export const prepararImportacao = estadoLocal => semIdsRepetidos(garantirIds(structuredClone(estadoLocal)));
+// Cópia do estado pronta para importar: todos com id e sem id repetido. Não altera o recebido, aplicada
+// de novo devolve o mesmo, e a mesma cópia em outro aparelho da pessoa `uid` ganha os mesmos ids.
+export const prepararImportacao = (estadoLocal, uid) => garantirIds(comIdsFixos(structuredClone(estadoLocal), uid));
+
+// O que a conta (`naConta`) já tem com o id calculado para esta pessoa, por ter vindo de um backup ou de uma
+// troca de ids, passa a usar esse id.
+const reconhecer = (preparo, naConta, uid) =>
+  comIdsFixos(preparo, uid, (id, calculado) => !naConta.has(minusculo(id)) && naConta.has(calculado));
+
+// Id com que o ciclo atual do aparelho entraria na conta que tem os ids `naConta`.
+export const idDoCicloAtual = (estado, naConta, uid) =>
+  reconhecer(prepararImportacao({ ...estado, transacoes: [], ciclosAnteriores: [] }, uid), naConta, uid).cicloId;
+
+// Só o que não está na conta e não foi calculado para esta pessoa pode ser de outra.
+const podeSerDeOutra = (naConta, uid) => id => !naConta.has(minusculo(id)) && !ehIdFixo(id, uid);
+
+// Backup pronto para entrar no lugar de `atual`, o estado da pessoa neste aparelho. O que ela já tem mantém
+// o id; o resto pode ser de outra conta, que recusaria as linhas, e ganha o calculado.
+export function prepararRestauracao(backup, atual, uid) {
+  const { idsTrocados, ...preparo } = prepararImportacao(backup, uid);
+  const anteriores = atual.ciclosAnteriores || [];
+  const meus = new Set([atual.cicloId, ...anteriores.map(c => c.id), ...[atual, ...anteriores].flatMap(c => (c.transacoes || []).map(t => t.id))]
+    .filter(Boolean).map(minusculo));
+  return comIdsFixos(preparo, uid, podeSerDeOutra(meus, uid));
+}
 
 // Ids do que já está na conta, em minúsculas, ou null se ela não responde como de quem tem acesso: sem
 // acesso o banco devolve listas vazias, e tudo pareceria faltar. Por isso o perfil é lido por último.
 export async function idsNaConta(api) {
   const linhas = [...await api.listar('ciclos'), ...await api.listar('lancamentos')];
-  return await api.lerPerfil() ? new Set(linhas.map(l => l.id.toLowerCase())) : null;
+  return await api.lerPerfil() ? new Set(linhas.map(l => minusculo(l.id))) : null;
 }
 
 // Os ids são únicos no banco inteiro: se outra conta já trouxe a mesma cópia, as linhas dela têm estes
-// ids e o banco recusa as nossas. Aqui, o que ainda não está na conta (`naConta`) ganha um id novo; os
-// lançamentos ficam dentro do ciclo deles, então seguem o id dele. Uma vez basta, porque id sorteado não
-// se repete: a marca faz a próxima chamada devolver o mesmo.
-export function trocarIds(preparo, naConta) {
-  if (preparo.idsTrocados) return preparo;
-  const trocar = id => naConta.has(String(id).toLowerCase()) ? id : novoUuid();
-  const lista = itens => itens.map(item => ({ ...item, id: trocar(item.id), ...(item.transacoes && { transacoes: lista(item.transacoes) }) }));
-  return {
-    ...preparo,
-    idsTrocados: true,
-    ...(preparo.configurado && { cicloId: trocar(preparo.cicloId) }),
-    ...(preparo.transacoes && { transacoes: lista(preparo.transacoes) }),
-    ...(preparo.ciclosAnteriores && { ciclosAnteriores: lista(preparo.ciclosAnteriores) }),
-  };
-}
+// ids e o banco recusa as nossas. Aqui, o que ainda não está na conta (`naConta`) ganha o id calculado para
+// esta pessoa; os lançamentos ficam dentro do ciclo deles, então seguem o id dele. Uma vez basta, porque
+// nenhuma outra conta tem um id calculado para esta: a marca faz a próxima chamada devolver o mesmo.
+export const trocarIds = (preparo, naConta, uid) =>
+  preparo.idsTrocados ? preparo : { ...comIdsFixos(preparo, uid, podeSerDeOutra(naConta, uid)), idsTrocados: true };
 
-// Contrato para não duplicar: os ids que faltam (ou se repetem) são sorteados no preparo. Quem
-// chama grava `prepararImportacao(estado)` ANTES da primeira chamada (fora da cópia antiga, que
-// não se altera) e passa sempre esse estado salvo, sem relê-lo do aparelho: assim repetir é
-// seguro mesmo que o app feche no meio. O estado salvo não pode ser editado entre as tentativas:
-// o que mudar no aparelho não é reenviado, e encerrar um ciclo deixa a conta errada.
+// Contrato para não duplicar: os ids que faltam (ou se repetem) são calculados no preparo, sempre os
+// mesmos para a mesma cópia. Quem chama grava `prepararImportacao(estado, uid)` ANTES da primeira chamada
+// (fora da cópia antiga, que não se altera) e passa sempre esse estado salvo, sem relê-lo do aparelho:
+// assim repetir é seguro mesmo que o app feche no meio e a cópia mude. O estado salvo não pode ser
+// editado entre as tentativas: o que mudar no aparelho não é reenviado, e encerrar um ciclo deixa a
+// conta errada.
 // O estado usado também volta em `estadoComIds`, no resultado ou no erro lançado; o erro traz ainda
 // `saldoPendente`, como estava quando a importação parou.
 // Só entra o que a conta ainda não tem: repetir não desfaz o que já foi editado no banco.
@@ -173,15 +200,16 @@ export function trocarIds(preparo, naConta) {
 // recusado: numa repetição, pode ser o que esta importação gravou); ou 'nenhum' (o aparelho não
 // tinha). Só é gravado em conta sem nenhum ciclo e com saldo zero; fora disso, poderia contar de
 // novo um dinheiro já usado.
-export async function importarLocal(api, estadoLocal) {
-  const estadoComIds = prepararImportacao(estadoLocal);
-  const { ciclos, lancamentos, saldoPendenteCentavos, ignorados } = estadoParaLinhas(estadoComIds);
+export async function importarLocal(api, estadoLocal, uid) {
+  let estadoComIds = prepararImportacao(estadoLocal, uid);
   let saldoPendente = 'nenhum';
   try {
     const [ciclosDaConta, lancamentosDaConta, perfil] = await Promise.all(
       [api.listar('ciclos'), api.listar('lancamentos'), api.lerPerfil()]);
-    const naConta = new Set([...ciclosDaConta, ...lancamentosDaConta].map(l => l.id.toLowerCase()));
-    const jaTem = linha => naConta.has(linha.id.toLowerCase()); // como o banco compara uuid
+    const naConta = new Set([...ciclosDaConta, ...lancamentosDaConta].map(l => minusculo(l.id)));
+    estadoComIds = reconhecer(estadoComIds, naConta, uid);
+    const { ciclos, lancamentos, saldoPendenteCentavos, ignorados } = estadoParaLinhas(estadoComIds);
+    const jaTem = linha => naConta.has(minusculo(linha.id));
     const temAberto = ciclosDaConta.some(c => !c.encerrado_em);
 
     const novosCiclos = ciclos
@@ -200,10 +228,10 @@ export async function importarLocal(api, estadoLocal) {
     }
     if (novosCiclos.length) await api.salvar('ciclos', novosCiclos);
     if (novosLancamentos.length) await api.salvar('lancamentos', novosLancamentos);
+    return { lancamentos: lancamentos.length, ciclos: ciclos.length, ignorados: ignorados.length, saldoPendente, estadoComIds };
   } catch (erro) {
     erro.estadoComIds = estadoComIds;
     erro.saldoPendente = saldoPendente;
     throw erro;
   }
-  return { lancamentos: lancamentos.length, ciclos: ciclos.length, ignorados: ignorados.length, saldoPendente, estadoComIds };
 }

@@ -1,6 +1,6 @@
 // Oferta de levar para a conta o que já está neste aparelho, e o resultado disso.
 import { textoDoPeriodo, textoDoResumo } from '../dados/primeiroAcesso.js';
-import { Aviso, Botao, Emoji, Moldura } from './TelaLogin.jsx';
+import { Aviso, Botao, ContaAtual, Emoji, Moldura } from './TelaLogin.jsx';
 
 // O que foi encontrado ou trazido. `andamento`: um trecho se move na borda de baixo, sem mudar a altura.
 function Resumo({ T, resumo, andamento }) {
@@ -67,12 +67,7 @@ export function TelaTrazerDados({ T, email, resumo, contaTemDados, encerraAtual,
         </>
       )}
       <p style={nota(T, 4)}>{!pelaMetade && !reaberta && <>Dá para trazer depois, nas opções.<br /></>}A cópia deste aparelho continua guardada.</p>
-      <div style={{ marginTop: 16, paddingTop: 8, borderTop: T.border, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 4, fontSize: 14, color: T.textSec }}>
-        <span style={{ overflowWrap: 'anywhere' }}>Entrou como {email || 'sua conta'}</span>
-        {!ocupado && sairEmbaixo && (
-          <button onClick={onSair} style={{ minHeight: 44, padding: '0 12px', border: 'none', background: 'none', cursor: 'pointer', color: T.blueText, fontFamily: T.font, fontSize: 14, fontWeight: 700 }}>Sair</button>
-        )}
-      </div>
+      <ContaAtual T={T} email={email} onSair={!ocupado && sairEmbaixo ? onSair : undefined} />
     </Moldura>
   );
 }

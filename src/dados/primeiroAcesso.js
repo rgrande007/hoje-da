@@ -2,7 +2,7 @@
 // modo de uso. Sem React.
 import { dadosDaConta } from './api.js';
 import { chaveImportacao, chaveImportando, chaveModo } from './cache.js';
-import { foiRecusada, idsNaConta, importarLocal, prepararImportacao, resumoLocal, trocarIds } from './sincronizar.js';
+import { foiRecusada, idDoCicloAtual, idsNaConta, importarLocal, prepararImportacao, resumoLocal, trocarIds } from './sincronizar.js';
 
 // ─── Dados do aparelho ───────────────────────────────────────────────────────
 // Resposta da pessoa: 'feita', 'pulada' ou 'desistida' (parou no meio e não vai terminar).
@@ -81,9 +81,13 @@ export function lerOferta(armazenamento, uid, lerCopia) {
 
 const mesmoId = (a, b) => String(a).toLowerCase() === String(b).toLowerCase(); // como o banco compara uuid
 
-// A conta só pode ter um ciclo aberto. `conta`: o estado da pessoa neste aparelho, ou null.
-export const cicloAtualSeraEncerrado = (estado, conta) =>
-  Boolean(estado.configurado && conta?.configurado) && !mesmoId(estado.cicloId, conta.cicloId);
+// A conta só pode ter um ciclo aberto: o do aparelho entra encerrado, a não ser que ela já o tenha.
+// `conta`: o estado da pessoa neste aparelho, ou null.
+export function cicloAtualSeraEncerrado(estado, conta, uid) {
+  if (!estado.configurado || !conta?.configurado) return false;
+  const ciclos = new Set([conta.cicloId, ...(conta.ciclosAnteriores || []).map(c => c.id)].map(id => String(id).toLowerCase()));
+  return !ciclos.has(idDoCicloAtual(estado, ciclos, uid).toLowerCase());
+}
 
 // Leva os dados para a conta e deixa o aparelho igual a ela. Repetir depois de uma falha, ou de o app
 // fechar no meio, não duplica nada: vale sempre o preparo guardado antes da primeira chamada.
@@ -91,7 +95,7 @@ export const cicloAtualSeraEncerrado = (estado, conta) =>
 // aparelho sabe disso; senão, quando o banco recusa, e a importação é repetida uma vez.
 //   estado     o da oferta, usado só se ainda não houver preparo
 //   lerEstado  o estado da pessoa guardado neste aparelho
-//   comTrava   roda uma por vez entre as abas: cada uma sortearia ids diferentes para a mesma cópia
+//   comTrava   roda uma por vez entre as abas: as duas gravariam o mesmo preparo e a mesma resposta
 // Devolve o que mostrar, ou null se outra aba já trouxe. Lança se não der.
 export function trazerDados({ api, sinc, armazenamento, uid, estado, lerEstado, comTrava = fn => fn() }) {
   return comTrava(async () => {
@@ -105,9 +109,9 @@ export function trazerDados({ api, sinc, armazenamento, uid, estado, lerEstado, 
     const anterior = lerPreparo(armazenamento, uid);
     let preparo = anterior;
     if (!preparo) {
-      preparo = prepararImportacao(estado);
+      preparo = prepararImportacao(estado, uid);
       const naConta = outraPessoaTrouxe(armazenamento, uid) && await idsNaConta(api);
-      preparo = guardarPreparo(armazenamento, uid, naConta ? trocarIds(preparo, naConta) : preparo);
+      preparo = guardarPreparo(armazenamento, uid, naConta ? trocarIds(preparo, naConta, uid) : preparo);
     }
     let gravou = false;
     const marcar = metodo => (...args) => {
@@ -116,13 +120,13 @@ export function trazerDados({ api, sinc, armazenamento, uid, estado, lerEstado, 
       gravou = true;
       return api[metodo](...args);
     };
-    const importar = () => importarLocal({ ...api, salvar: marcar('salvar'), salvarPerfil: marcar('salvarPerfil') }, preparo);
+    const importar = () => importarLocal({ ...api, salvar: marcar('salvar'), salvarPerfil: marcar('salvarPerfil') }, preparo, uid);
     let importado;
     try {
       importado = await importar().catch(async recusa => {
         const naConta = foiRecusada(recusa) && !preparo.idsTrocados && await idsNaConta(api);
         if (!naConta) throw recusa;
-        preparo = guardarPreparo(armazenamento, uid, trocarIds(preparo, naConta));
+        preparo = guardarPreparo(armazenamento, uid, trocarIds(preparo, naConta, uid));
         const repetida = await importar();
         // Na repetição, o saldo que a primeira tentativa gravou parece ser da conta.
         return recusa.saldoPendente === 'gravado' ? { ...repetida, saldoPendente: 'gravado' } : repetida;
@@ -134,12 +138,12 @@ export function trazerDados({ api, sinc, armazenamento, uid, estado, lerEstado, 
       else await sinc.abrir(lerEstado()).catch(() => {});
       throw erro;
     }
-    const { lancamentos, ciclos, ignorados, saldoPendente } = importado;
+    const { lancamentos, ciclos, ignorados, saldoPendente, estadoComIds } = importado;
     // As linhas já estão na conta: elas voltam como download, sem passar pela fila.
     await sinc.abrir(lerEstado());
     // Sem a resposta gravada o preparo fica: a tela volta quando o app reabrir, e repetir é seguro.
     if (responder(armazenamento, uid, 'feita')) armazenamento.removeItem(chaveImportando(uid));
-    const segueAberto = preparo.configurado && mesmoId(lerEstado().cicloId, preparo.cicloId);
+    const segueAberto = preparo.configurado && mesmoId(lerEstado().cicloId, estadoComIds.cicloId);
     return { lancamentos, ciclosAnteriores: ciclos - (segueAberto ? 1 : 0), ignorados, saldoPendente };
   });
 }
@@ -158,8 +162,8 @@ export function pularImportacao(armazenamento, uid) {
 export const podeDesistir = (erro, oferta, bloqueada = false) =>
   Boolean(foiRecusada(erro) && !bloqueada && oferta?.interrompida && oferta.estado.idsTrocados);
 
-// Só por escolha da pessoa. O preparo fica guardado: sem os ids dele, trazer de novo pelo menu
-// duplicaria o que já entrou.
+// Só por escolha da pessoa. O preparo fica guardado: se a cópia mudar até a pessoa trazer de novo pelo
+// menu, vale o que já começou a entrar.
 export function desistirDeTrazer(armazenamento, uid) {
   if (lerResposta(armazenamento, uid) !== 'feita') responder(armazenamento, uid, 'desistida'); // senão, outra aba já trouxe
 }

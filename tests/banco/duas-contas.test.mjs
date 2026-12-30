@@ -6,6 +6,7 @@ import { memoria, semRede } from '../apoio-sync.mjs';
 import { chaveEstado, chaveImportacao, chaveImportando } from '../../src/dados/cache.js';
 import { lerOferta, trazerDados } from '../../src/dados/primeiroAcesso.js';
 import { criarSincronizador } from '../../src/dados/sessaoSync.js';
+import { prepararRestauracao } from '../../src/dados/sincronizar.js';
 
 const A = { uid: '00000000-0000-4000-8000-00000000000a', email: 'a@exemplo.test' };
 const B = { uid: '00000000-0000-4000-8000-00000000000b', email: 'b@exemplo.test' };
@@ -59,7 +60,7 @@ async function entrar(quem, armazenamento, antiga) {
   const lerEstado = () => JSON.parse(armazenamento.getItem(chaveEstado(quem.uid)));
   await sinc.abrir(lerEstado());
   const oferta = () => lerOferta(armazenamento, quem.uid, () => antiga);
-  return { api, oferta, trazer: () => trazerDados({ api, sinc, armazenamento, uid: quem.uid, estado: oferta()?.estado, lerEstado }) };
+  return { api, sinc, lerEstado, oferta, trazer: () => trazerDados({ api, sinc, armazenamento, uid: quem.uid, estado: oferta()?.estado, lerEstado }) };
 }
 const linhas = async ({ uid }) => ({
   ciclos: (await banco.admin('select * from ciclos where dono = $1 order by inicio', [uid])).rows,
@@ -143,4 +144,49 @@ test('quem perdeu o acesso no meio não tem os ids trocados: a conta parece vazi
   await banco.admin('insert into privado.emails_autorizados values ($1)', [B.email]);
   await b.trazer();
   assert.deepEqual([(await linhas(B)).ciclos.length, (await linhas(B)).lancamentos.length], [2, 3]);
+});
+
+// Como o app em produção grava: ciclos sem id e, nos lançamentos mais antigos, Date.now().
+const comNumeros = () => {
+  const c = copia({ comCicloId: false });
+  [...c.transacoes, ...c.ciclosAnteriores[0].transacoes].forEach((t, i) => { t.id = 1715000000000 + i; });
+  return c;
+};
+
+for (const [nome, antiga] of [['com uuid', () => copia({ comCicloId: false })], ['com ids numéricos', comNumeros]]) {
+  test(`B traz a cópia que A já trouxe, em dois aparelhos, lançamentos ${nome}: cada item entra uma vez`, async () => {
+    await (await entrar(A, memoria(), antiga())).trazer();
+    const deA = await linhas(A);
+    await (await entrar(B, memoria(), antiga())).trazer();
+    const deB = await linhas(B);
+    await (await entrar(B, memoria(), antiga())).trazer();
+    assert.deepEqual(await linhas(B), deB);
+    await confere(deA);
+  });
+}
+
+test('com ids numéricos, a segunda conta não é recusada', async () => {
+  await (await entrar(A, memoria(), comNumeros())).trazer();
+  const b = await entrar(B, memoria(), comNumeros());
+  await b.trazer();
+  assert.deepEqual(b.api.recusas, []);
+});
+
+test('B restaura duas vezes um backup de A: o banco aceita, nada duplica e A não muda', async () => {
+  const a = await entrar(A, memoria(), copia());
+  await a.trazer();
+  const deA = await linhas(A);
+  const backup = a.lerEstado(); // tem os ids da conta de A
+
+  const b = await entrar(B, memoria(), null);
+  const restaurar = async () => {
+    b.sinc.registrarMudanca(prepararRestauracao(backup, b.lerEstado(), B.uid));
+    await b.sinc.sincronizarAgora();
+    assert.deepEqual([b.sinc.situacao().pendentes, b.api.recusas], [0, []]);
+  };
+  await restaurar();
+  const deB = await linhas(B);
+  await restaurar();
+  assert.deepEqual(await linhas(B), deB);
+  await confere(deA);
 });

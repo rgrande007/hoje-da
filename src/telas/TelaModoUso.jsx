@@ -1,6 +1,6 @@
 // Escolha do modo de uso: depois do primeiro acesso e, pelo menu, a qualquer momento.
 import React from 'react';
-import { Aviso, Botao, Emoji, Moldura } from './TelaLogin.jsx';
+import { Aviso, Botao, ContaAtual, Emoji, Moldura } from './TelaLogin.jsx';
 
 const OPCOES = [
   { modo: 'so_eu', emoji: '🙋', titulo: 'Só eu', descricao: 'Cuide do seu próprio dinheiro.' },
@@ -40,7 +40,7 @@ function Opcao({ T, opcao, marcada, onMarcar }) {
 
 // `modoAtual`: o que já vale, quando a tela é reaberta. `onEscolher` grava e lança se não der.
 // `onVoltar`: só existe quando a pessoa já tem um modo.
-export function TelaModoUso({ T, modoAtual, onEscolher, onVoltar }) {
+export function TelaModoUso({ T, email, modoAtual, onEscolher, onVoltar, onSair }) {
   const [modo, setModo] = React.useState(modoAtual);
   const [salvando, setSalvando] = React.useState(false);
   const [erro, setErro] = React.useState(false);
@@ -66,6 +66,7 @@ export function TelaModoUso({ T, modoAtual, onEscolher, onVoltar }) {
       <Botao T={T} ocupado={salvando} textoOcupado="Salvando…" inativo={!modo} onClick={salvar}>{modo ? 'Continuar' : 'Escolha uma opção'}</Botao>
       <Aviso T={T}>{erro && 'Não deu para salvar agora. Tente de novo.'}</Aviso>
       {onVoltar && <Botao T={T} discreto ocupado={salvando} onClick={onVoltar}>Voltar</Botao>}
+      <ContaAtual T={T} email={email} onSair={salvando ? undefined : onSair} />
     </Moldura>
   );
 }

@@ -372,17 +372,23 @@ const lerTela = nome => require('node:fs').readFileSync(require('node:path').joi
 
 test('TelaModoUso tem as duas opções e a nota da Casa', () => {
   const tela = lerTela('TelaModoUso.jsx');
-  for (const texto of ['Como você vai usar?', 'Só eu', 'Com outra pessoa', 'A área Casa chega na próxima atualização.', "'so_eu'", "'com_outra_pessoa'"]) {
+  for (const texto of ['Como você vai usar?', 'Só eu', 'Com outra pessoa', 'A área Casa chega na próxima atualização.', '<ContaAtual ', "'so_eu'", "'com_outra_pessoa'"]) {
     assert.ok(tela.includes(texto), texto);
   }
   assert.ok(!/textTransform: 'uppercase'|→/.test(tela), 'rótulo fora do padrão');
+});
+
+test('o rodapé com a conta e "Sair" é o mesmo nas telas de trazer os dados e de modo de uso', () => {
+  const rodape = lerTela('TelaLogin.jsx').split('export function ContaAtual(')[1]?.split('\n}')[0] || '';
+  assert.ok(rodape.includes('Entrou como {email') && rodape.includes('>Sair</button>'));
+  for (const nome of ['TelaModoUso.jsx', 'TelaTrazerDados.jsx']) assert.ok(!lerTela(nome).includes('Entrou como'), nome);
 });
 
 test('TelaTrazerDados promete que a cópia do aparelho continua guardada', () => {
   const tela = lerTela('TelaTrazerDados.jsx');
   for (const texto of ['titulo="Dados neste aparelho"', 'Trazer para minha conta', 'Começar sem eles', 'A cópia deste aparelho continua guardada.',
     'Sua conta já tem dados. Os deste aparelho serão somados.', 'O saldo que já estava na sua conta foi mantido.',
-    'Entrou como', 'Traga só se estes dados forem seus.', 'Dá para trazer depois, nas opções.', 'O ciclo atual deste aparelho entra como encerrado.',
+    '<ContaAtual ', 'Traga só se estes dados forem seus.', 'Dá para trazer depois, nas opções.', 'O ciclo atual deste aparelho entra como encerrado.',
     'Terminar depois', 'Parte dos dados já está na sua conta. Termine de trazer para continuar.', 'Parte dos dados já está na sua conta. Os valores podem estar incompletos.',
     'Desistir de trazer', 'O que já entrou na sua conta fica lá. O resto não será trazido.']) {
     assert.ok(tela.includes(texto), texto);
@@ -492,7 +498,6 @@ test('restaurar backup com sessão passa pelo preparo; sem sessão entra como es
   const backup = cicloAtual();
   assert.deepEqual(plano(estadoRestaurado(backup, b => ({ ...b, preparado: true }))), { ...backup, preparado: true });
   assert.equal(estadoRestaurado(backup, null), backup);
-  assert.ok(corpoDe('function handleConfirmarImport(', 'function handleRecomecarDoZero(').includes('estadoRestaurado(importPending, sinc && prepararImportacao)'));
 });
 
 test('salvar edição diz se o lançamento ainda existe, e só muda ele', () => {
@@ -568,9 +573,79 @@ test('desfazer exclusão funciona mesmo rodando depois, e duas vezes não duplic
   assert.ok(!corpoDe('function handleExcluir(', 'function handleNovoMes(').includes('Ref.current.'), 'a exclusão voltou a depender de uma referência');
 });
 
-test('restaurar backup com sessão avisa que o que está online também é trocado', () => {
+test('restaurar e recomeçar com sessão avisam que o que está na conta também muda', () => {
   const i = SCRIPT.indexOf('Restaurar backup?');
-  assert.ok(/\{sinc \? '[^']*online[^']*todos os aparelhos/.test(SCRIPT.slice(i, i + 700)));
+  assert.ok(/\{sinc \? '[^']*na sua conta[^']*todos os aparelhos/.test(SCRIPT.slice(i, i + 700)));
+  assert.ok(SCRIPT.includes("{sinc ? ', neste aparelho e na sua conta' : ''}"));
+});
+
+test('os textos dizem "na sua conta", nunca "online"', () => {
+  const { readdirSync, readFileSync } = require('node:fs');
+  const { join } = require('node:path');
+  const fontes = [SCRIPT, ...['dados', 'telas'].flatMap(pasta => {
+    const dir = join(__dirname, '..', 'src', pasta);
+    return readdirSync(dir).map(nome => readFileSync(join(dir, nome), 'utf8'));
+  })];
+  for (const fonte of fontes) {
+    const codigo = fonte.replace(/(^|\s)\/\/[^\n]*/g, '$1');
+    // O que sobra de "online" é código: o evento do navegador e o campo do portão.
+    const texto = codigo.replace(/'online'|\bonline(:| = true| !== false|\)| \})/g, '');
+    const [achado] = texto.match(/[^\n]{0,60}\bonline\b[^\n]{0,30}/) || [];
+    assert.equal(achado, undefined);
+  }
+});
+
+// Roda uma função do App isolada, com tudo o que ela usa vindo de `contexto`.
+function rodar(nome, fim, contexto, ...args) {
+  const vm = require('node:vm');
+  const feito = [];
+  const anotar = nome => (...a) => { feito.push([nome, ...a]); };
+  const base = Object.fromEntries(['haptic', 'persistir', 'setState', 'setTela', 'setImportPending', 'showSnackbar', 'handleCancelarNovoMes'].map(n => [n, anotar(n)]));
+  const ctx = vm.createContext({
+    ...base, TELAS: { config: 'config', painel: 'painel' }, state: 'estado', bloqueadoSemInternet: () => false, contaNaoConferida: () => false,
+    faltaTerminarDeTrazer: () => false, avisoImportarBackup: null, trocaAdiadaRef: { current: false }, isNovoCicloRef: { current: false },
+    prevStateRef: { current: null }, estadoIniciado: () => 'novo', estadoRestaurado: () => 'restaurado', ...contexto,
+  });
+  vm.runInContext(corpoDe(`function ${nome}(`, fim), ctx);
+  ctx.args = args;
+  vm.runInContext(`${nome}(...args)`, ctx);
+  return { feito: feito.map(f => f[0]), avisos: feito.filter(f => f[0] === 'showSnackbar').map(f => f[1]), ctx };
+}
+
+test('editar o ciclo: não grava com a conta por conferir nem com um download esperando', () => {
+  const editando = () => ({ prevStateRef: { current: { configurado: true } } });
+  const iniciar = contexto => rodar('handleIniciar', 'function handleEntrada(', contexto, CONFIG);
+  assert.ok(iniciar(editando()).feito.includes('persistir'));
+  assert.ok(!iniciar({ ...editando(), contaNaoConferida: () => true }).feito.includes('persistir'));
+
+  // Outro aparelho encerrou o ciclo, por exemplo: gravar o reabriria. O formulário fecha, e o download entra.
+  const esperando = iniciar({ ...editando(), trocaAdiadaRef: { current: true } });
+  assert.ok(!esperando.feito.includes('persistir'));
+  assert.ok(esperando.feito.includes('handleCancelarNovoMes'));
+  assert.deepEqual(esperando.avisos, ['Não foi salvo: sua conta mudou em outro aparelho. Confira o ciclo e edite de novo.']);
+  assert.equal(esperando.ctx.trocaAdiadaRef.current, true); // é o que faz o download entrar ao sair da tela
+
+  // Configurar o próximo ciclo não é edição: segue, e a conta é conferida depois.
+  assert.ok(iniciar({ isNovoCicloRef: { current: true }, ...editando(), trocaAdiadaRef: { current: true } }).feito.includes('persistir'));
+
+  const abrir = contexto => rodar('handleEditarCiclo', 'function handleVoltarParaOnboarding(', contexto).feito;
+  assert.deepEqual(abrir({}), ['setTela']);
+  assert.deepEqual(abrir({ contaNaoConferida: () => true }), []);
+});
+
+test('restaurar backup: espera a conta ser conferida, e com sessão prepara os ids pelo estado atual', () => {
+  const restaurar = contexto => rodar('handleConfirmarImport', 'function handleRecomecarDoZero(', { importPending: 'backup', sinc: { uid: 'u' }, ...contexto });
+  assert.ok(restaurar({}).feito.includes('persistir'));
+  assert.deepEqual(restaurar({ contaNaoConferida: () => true }).feito, ['setImportPending']);
+
+  let usado;
+  const prepararRestauracao = (...a) => { usado = a; return 'preparado'; };
+  const estadoRestaurado = (backup, preparar) => preparar ? preparar(backup) : backup;
+  restaurar({ prepararRestauracao, estadoRestaurado });
+  assert.deepEqual(usado, ['backup', 'estado', 'u']);
+  usado = null;
+  restaurar({ prepararRestauracao, estadoRestaurado, sinc: undefined });
+  assert.equal(usado, null);
 });
 
 test('com sessão e internet, o App não mostra a configuração antes de um download', () => {
@@ -591,9 +666,9 @@ test('conta ainda não conferida: o app confere na hora, e um item recusado abre
   assert.ok(/if \(refazer\) sincronizar\(\);/.test(SCRIPT));
 });
 
-test('"Sair" confirma antes se há alterações por enviar, no menu e na tela de trazer os dados', () => {
+test('"Sair" confirma antes se há alterações por enviar, no menu e nas telas de trazer os dados e de modo de uso', () => {
   assert.ok(/situacao\(\)\.pendentes\) setAberta\(true\);\s*else onSair\(\);/.test(corpoDe('function useSaida(', 'function JanelaSair(')));
-  for (const [ini, fim] of [['function App(', 'function TrazerDados('], ['function TrazerDados(', 'function PortaoDeSessao(']]) {
+  for (const [ini, fim] of [['function App(', 'function TrazerDados('], ['function TrazerDados(', 'function ModoDeUso('], ['function ModoDeUso(', 'function PortaoDeSessao(']]) {
     const f = corpoDe(ini, fim);
     assert.ok(f.includes('useSaida(sinc, onSair)') && f.includes('{janelaSair}'), ini);
     assert.ok(!/onClick=\{onSair\}|onSair=\{onSair\}/.test(f), ini);
@@ -621,5 +696,39 @@ test('service worker não intercepta o Supabase', () => {
     assert.equal(interceptou('https://projeto.supabase.co' + caminho), false, caminho);
   }
   assert.equal(interceptou('https://app.exemplo.test/index.html'), true); // o teste enxerga o que é interceptado
-  assert.ok(!/supabase/i.test(codigo));
+});
+
+test('service worker: a volta do Google (endereço com "?") vem da rede e não fica guardada', async () => {
+  const codigo = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'sw.js'), 'utf8');
+  const ouvintes = {};
+  const guardados = new Map();
+  let semRede = false;
+  const endereco = r => new URL(r.url ?? r, 'https://app.exemplo.test/').href;
+  const cache = { match: async r => guardados.get(endereco(r)), put: async (r, res) => { guardados.set(endereco(r), res); } };
+  const self = { addEventListener: (tipo, fn) => { ouvintes[tipo] = fn; }, location: new URL('https://app.exemplo.test/sw.js') };
+  const fetch = async r => { if (semRede) throw new TypeError('Failed to fetch'); return { ok: true, de: r.url, clone() { return this; } }; };
+  class Response { constructor(corpo, { status }) { this.status = status; } }
+  require('node:vm').runInNewContext(codigo, { self, caches: { open: async () => cache }, location: self.location, URL, fetch, Response });
+  const abrir = async (caminho, mode = 'navigate') => {
+    let resposta;
+    ouvintes.fetch({ request: { url: 'https://app.exemplo.test' + caminho, method: 'GET', mode }, respondWith: r => { resposta = r; } });
+    const res = await resposta;
+    await new Promise(r => setTimeout(r));
+    return res;
+  };
+  const VOLTA = '/?code=abc';
+
+  semRede = true;
+  assert.equal((await abrir(VOLTA)).status, 503); // nem o app foi guardado ainda
+  semRede = false;
+  await abrir('/');
+  assert.deepEqual([...guardados.keys()], ['https://app.exemplo.test/']);
+  assert.equal((await abrir(VOLTA)).de, 'https://app.exemplo.test' + VOLTA);
+  assert.deepEqual([...guardados.keys()], ['https://app.exemplo.test/']);
+  semRede = true;
+  assert.equal((await abrir(VOLTA)).de, 'https://app.exemplo.test/'); // sem internet, o app guardado
+  // Um arquivo com "?" continua guardado como antes.
+  semRede = false;
+  await abrir('/icons/icon-192.png?v=2', 'no-cors');
+  assert.equal(guardados.size, 2);
 });

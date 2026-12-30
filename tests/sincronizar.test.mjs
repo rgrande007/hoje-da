@@ -3,8 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { garantirIds } from '../src/dados/converter.js';
 import { calcularOperacoes, criarFila } from '../src/dados/fila.js';
-import { baixarEstado, enviarFila, importarLocal, prepararImportacao, resumoLocal, trocarIds } from '../src/dados/sincronizar.js';
+import { baixarEstado, enviarFila, importarLocal, prepararImportacao, prepararRestauracao, resumoLocal, trocarIds } from '../src/dados/sincronizar.js';
 import { apiFalsa, falharEm, memoria, semRede } from './apoio-sync.mjs';
+
+const uid = '00000000-0000-4000-8000-00000000000a';
 
 function filaCom(ops) {
   const fila = criarFila(memoria(), 'fila');
@@ -156,9 +158,9 @@ test('baixarEstado traz o saldo pendente do perfil', async () => {
 
 test('importarLocal duas vezes deixa o banco igual a uma vez', async () => {
   const api = apiFalsa();
-  const primeira = await importarLocal(api, local());
+  const primeira = await importarLocal(api, local(), uid);
   const uma = api.copia();
-  const segunda = await importarLocal(api, primeira.estadoComIds);
+  const segunda = await importarLocal(api, primeira.estadoComIds, uid);
   assert.deepEqual(api.copia(), uma);
   assert.deepEqual(segunda, primeira);
   assert.deepEqual(
@@ -169,11 +171,11 @@ test('importarLocal duas vezes deixa o banco igual a uma vez', async () => {
 test('importarLocal interrompida e repetida termina completa', async () => {
   const api = apiFalsa();
   api.falha = falharEm('salvar', 'lancamentos');
-  const erro = await importarLocal(api, local()).then(assert.fail, e => e);
+  const erro = await importarLocal(api, local(), uid).then(assert.fail, e => e);
   assert.equal(erro.semRede, true);
   assert.equal(api.tabelas.ciclos.size, 2);
   api.falha = null;
-  await importarLocal(api, erro.estadoComIds);
+  await importarLocal(api, erro.estadoComIds, uid);
   assert.equal(api.tabelas.ciclos.size, 2);
   assert.deepEqual(descricoes(api), ['a', 'b', 'c']);
   assert.deepEqual(await baixarEstado(api), {
@@ -186,14 +188,14 @@ test('importarLocal interrompida e repetida termina completa', async () => {
 
 test('importarLocal marca origem "importado"', async () => {
   const api = apiFalsa();
-  await importarLocal(api, local());
+  await importarLocal(api, local(), uid);
   assert.deepEqual([...api.tabelas.lancamentos.values()].map(l => l.origem), ['importado', 'importado', 'importado']);
 });
 
 test('importarLocal não altera o objeto recebido', async () => {
   const api = apiFalsa();
   const recebido = local();
-  const { estadoComIds } = await importarLocal(api, recebido);
+  const { estadoComIds } = await importarLocal(api, recebido, uid);
   assert.deepEqual(recebido, local());
   assert.notEqual(estadoComIds, recebido);
 });
@@ -202,7 +204,7 @@ test('importarLocal informa quantos lançamentos o banco recusaria', async () =>
   const estado = local();
   estado.transacoes.push(tx('zero', 'gasto', 0.001, '2026-12-06T15:00:00.000Z'));
   const api = apiFalsa();
-  const resultado = await importarLocal(api, estado);
+  const resultado = await importarLocal(api, estado, uid);
   assert.equal(resultado.ignorados, 1);
   assert.equal(resultado.lancamentos, 3);
   assert.equal(api.tabelas.lancamentos.size, 3);
@@ -214,7 +216,7 @@ test('com ciclo aberto no banco, o ciclo atual do aparelho entra encerrado e com
   await enviarFila(api, filaCom(calcularOperacoes(null, conta)));
 
   const antes = Date.now();
-  const { estadoComIds } = await importarLocal(api, local());
+  const { estadoComIds } = await importarLocal(api, local(), uid);
   const abertos = [...api.tabelas.ciclos.values()].filter(c => !c.encerrado_em);
   assert.deepEqual(abertos.map(c => c.id), [conta.cicloId]);
   const importado = api.tabelas.ciclos.get(estadoComIds.cicloId);
@@ -226,16 +228,16 @@ test('com ciclo aberto no banco, o ciclo atual do aparelho entra encerrado e com
   // Repetir não muda a data de encerramento.
   const uma = api.copia();
   await new Promise(resolve => setTimeout(resolve, 5));
-  await importarLocal(api, estadoComIds);
+  await importarLocal(api, estadoComIds, uid);
   assert.deepEqual(api.copia(), uma);
 });
 
 test('importarLocal repetida não desfaz o que foi editado no banco', async () => {
   const api = apiFalsa();
-  const { estadoComIds } = await importarLocal(api, local());
+  const { estadoComIds } = await importarLocal(api, local(), uid);
   const [linha] = api.tabelas.lancamentos.values();
   await api.salvar('lancamentos', [{ ...linha, descricao: 'corrigido' }]);
-  await importarLocal(api, estadoComIds);
+  await importarLocal(api, estadoComIds, uid);
   assert.equal(api.tabelas.lancamentos.get(linha.id).descricao, 'corrigido');
 });
 
@@ -244,45 +246,45 @@ const semCiclo = (saldoAnterior, ciclosAnteriores = local().ciclosAnteriores) =>
 
 test('saldo pendente: gravado em conta sem ciclos, mesmo que a importação pare no meio', async () => {
   const api = apiFalsa();
-  assert.equal((await importarLocal(api, semCiclo(12.34))).saldoPendente, 'gravado');
+  assert.equal((await importarLocal(api, semCiclo(12.34), uid)).saldoPendente, 'gravado');
   assert.equal(api.copia().perfil.saldo_pendente_centavos, 1234);
 
   const outra = apiFalsa();
   outra.falha = falharEm('salvar', 'lancamentos');
-  const erro = await importarLocal(outra, semCiclo(12.34)).then(assert.fail, e => e);
+  const erro = await importarLocal(outra, semCiclo(12.34), uid).then(assert.fail, e => e);
   outra.falha = null;
-  await importarLocal(outra, erro.estadoComIds);
+  await importarLocal(outra, erro.estadoComIds, uid);
   assert.equal(outra.copia().perfil.saldo_pendente_centavos, 1234);
 });
 
 test('saldo pendente: mantido o da conta com saldo próprio ou com ciclos', async () => {
   const comSaldo = apiFalsa();
   await comSaldo.salvarPerfil({ saldo_pendente_centavos: 500 });
-  assert.equal((await importarLocal(comSaldo, semCiclo(12.34))).saldoPendente, 'mantido_da_conta');
+  assert.equal((await importarLocal(comSaldo, semCiclo(12.34), uid)).saldoPendente, 'mantido_da_conta');
   assert.equal(comSaldo.copia().perfil.saldo_pendente_centavos, 500);
 
   const comCiclos = apiFalsa();
-  await importarLocal(comCiclos, local());
-  assert.equal((await importarLocal(comCiclos, semCiclo(12.34, []))).saldoPendente, 'mantido_da_conta');
+  await importarLocal(comCiclos, local(), uid);
+  assert.equal((await importarLocal(comCiclos, semCiclo(12.34, []), uid)).saldoPendente, 'mantido_da_conta');
   assert.equal(comCiclos.copia().perfil, null);
 });
 
 test('saldo pendente já usado não volta numa importação repetida', async () => {
   const api = apiFalsa();
-  const { estadoComIds } = await importarLocal(api, semCiclo(12.34));
+  const { estadoComIds } = await importarLocal(api, semCiclo(12.34), uid);
   // Um novo ciclo consome o saldo.
   const novo = garantirIds({ ...estadoComIds, configurado: true, valorMensal: 100, dataInicio: '2026-12-28T12:00:00.000Z', saldoAnterior: 0 });
   await enviarFila(api, filaCom(calcularOperacoes(estadoComIds, novo)));
   await api.salvarPerfil({ saldo_pendente_centavos: 0 });
 
-  assert.equal((await importarLocal(api, estadoComIds)).saldoPendente, 'mantido_da_conta');
+  assert.equal((await importarLocal(api, estadoComIds, uid)).saldoPendente, 'mantido_da_conta');
   assert.equal(api.copia().perfil.saldo_pendente_centavos, 0);
 });
 
 test('saldo pendente: nenhum quando o aparelho não tem', async () => {
   const api = apiFalsa();
-  assert.equal((await importarLocal(api, local())).saldoPendente, 'nenhum');
-  assert.equal((await importarLocal(apiFalsa(), semCiclo(0))).saldoPendente, 'nenhum');
+  assert.equal((await importarLocal(api, local(), uid)).saldoPendente, 'nenhum');
+  assert.equal((await importarLocal(apiFalsa(), semCiclo(0), uid)).saldoPendente, 'nenhum');
   assert.equal(api.copia().perfil, null);
 });
 
@@ -299,7 +301,7 @@ test('ids repetidos no aparelho: o primeiro fica, os outros ganham id novo e nad
   const recebido = structuredClone(estado);
 
   const api = apiFalsa();
-  const primeira = await importarLocal(api, estado);
+  const primeira = await importarLocal(api, estado, uid);
   assert.deepEqual(estado, recebido);
   const { estadoComIds } = primeira;
   assert.equal(estadoComIds.cicloId, ciclo);
@@ -309,7 +311,7 @@ test('ids repetidos no aparelho: o primeiro fica, os outros ganham id novo e nad
   assert.equal(api.tabelas.lancamentos.size, 3);
 
   const uma = api.copia();
-  assert.deepEqual(await importarLocal(api, estadoComIds), primeira);
+  assert.deepEqual(await importarLocal(api, estadoComIds, uid), primeira);
   assert.deepEqual(api.copia(), uma);
 });
 
@@ -327,19 +329,19 @@ function comRepetidos() {
 
 test('prepararImportacao não altera o recebido e é idempotente', () => {
   const recebido = comRepetidos();
-  const preparado = prepararImportacao(recebido);
+  const preparado = prepararImportacao(recebido, uid);
   assert.deepEqual(recebido, comRepetidos());
-  assert.deepEqual(prepararImportacao(preparado), preparado);
+  assert.deepEqual(prepararImportacao(preparado, uid), preparado);
   assert.equal(new Set([...preparado.transacoes, ...preparado.ciclosAnteriores[0].transacoes].map(t => t.id)).size, 3);
 });
 
 test('estado preparado e interrompido (nos lançamentos, e com parte deles gravada) não duplica', async () => {
-  const salvo = JSON.stringify(prepararImportacao(comRepetidos()));
+  const salvo = JSON.stringify(prepararImportacao(comRepetidos(), uid));
   const api = apiFalsa();
   const gravar = api.salvar;
 
   api.falha = falharEm('salvar', 'lancamentos'); // só os ciclos entram
-  await assert.rejects(importarLocal(api, JSON.parse(salvo)));
+  await assert.rejects(importarLocal(api, JSON.parse(salvo), uid));
   assert.deepEqual([api.tabelas.ciclos.size, api.tabelas.lancamentos.size], [2, 0]);
 
   api.falha = null;
@@ -347,27 +349,27 @@ test('estado preparado e interrompido (nos lançamentos, e com parte deles grava
     await gravar(tabela, linhas.slice(0, 2));
     throw semRede();
   };
-  await assert.rejects(importarLocal(api, JSON.parse(salvo)));
+  await assert.rejects(importarLocal(api, JSON.parse(salvo), uid));
   assert.equal(api.tabelas.lancamentos.size, 2);
 
   api.salvar = gravar;
-  await importarLocal(api, JSON.parse(salvo));
+  await importarLocal(api, JSON.parse(salvo), uid);
   assert.equal(api.tabelas.ciclos.size, 2);
   assert.deepEqual(descricoes(api), ['a', 'b', 'c']);
 });
 
 test('id em maiúsculas que a conta já tem não é reenviado', async () => {
   const api = apiFalsa();
-  const preparado = prepararImportacao(comRepetidos());
+  const preparado = prepararImportacao(comRepetidos(), uid);
   preparado.transacoes[0].id = 'abcdef00-0000-4000-8000-00000000000a';
-  await importarLocal(api, preparado);
+  await importarLocal(api, preparado, uid);
   const uma = api.copia();
   api.chamadas.length = 0;
 
   const maiusculo = structuredClone(preparado);
   maiusculo.transacoes[0].id = maiusculo.transacoes[0].id.toUpperCase();
   maiusculo.cicloId = maiusculo.cicloId.toUpperCase();
-  await importarLocal(api, maiusculo);
+  await importarLocal(api, maiusculo, uid);
   assert.deepEqual(api.chamadas.filter(c => c.metodo === 'salvar'), []);
   assert.deepEqual(api.copia(), uma);
 });
@@ -379,7 +381,7 @@ test('conta com os ciclos e parte dos lançamentos: só os que faltam são envia
   await enviarFila(api, filaCom([c1, c2, a]));
   api.chamadas.length = 0;
 
-  await importarLocal(api, estado);
+  await importarLocal(api, estado, uid);
   const [b, c] = [estado.transacoes[1].id, estado.transacoes[0].id];
   assert.deepEqual(api.chamadas.filter(x => x.metodo === 'salvar'),
     [{ metodo: 'salvar', tabela: 'lancamentos', ids: [b, c] }]);
@@ -399,10 +401,10 @@ test('trocarIds: o que já está na conta mantém o id, o resto ganha outro, e o
   const preparo = prepararImportacao({
     configurado: true, cicloId: uuid(1), valorMensal: 100, diasDoMes: 30, dataInicio: '2026-12-01T03:00:00.000Z', transacoes: [t(10), t(11)],
     ciclosAnteriores: [2, 3].map(n => ({ id: uuid(n), dataInicio: `2026-1${n - 2}-01T03:00:00.000Z`, dataFim: `2026-1${n - 2}-28T03:00:00.000Z`, diasDoMes: 28, valorMensal: 50, transacoes: [t(n * 10)] })),
-  });
+  }, uid);
   const antes = structuredClone(preparo);
   const naConta = new Set([uuid(1), uuid(2), uuid(10)]);
-  const novo = trocarIds(preparo, naConta);
+  const novo = trocarIds(preparo, naConta, uid);
   assert.deepEqual(preparo, antes, 'alterou o recebido');
 
   const pares = e => [[e.cicloId, e.transacoes], ...e.ciclosAnteriores.map(c => [c.id, c.transacoes])].flatMap(([c, l]) => [c, ...l.map(x => x.id)]);
@@ -413,9 +415,67 @@ test('trocarIds: o que já está na conta mantém o id, o resto ganha outro, e o
   assert.deepEqual(nomes(novo), nomes(preparo));
 
   // De novo, com a mesma conta ou depois de guardar e reler, nada muda.
-  assert.deepEqual(trocarIds(novo, naConta), novo);
-  assert.deepEqual(trocarIds(prepararImportacao(JSON.parse(JSON.stringify(novo))), new Set()), novo);
+  assert.deepEqual(trocarIds(novo, naConta, uid), novo);
+  assert.deepEqual(trocarIds(prepararImportacao(JSON.parse(JSON.stringify(novo)), uid), new Set(), uid), novo);
   // Para o banco, maiúsculas não diferenciam uuid.
-  const maiusculo = trocarIds({ ...preparo, cicloId: uuid(1).toUpperCase() }, naConta);
+  const maiusculo = trocarIds({ ...preparo, cicloId: uuid(1).toUpperCase() }, naConta, uid);
   assert.equal(maiusculo.cicloId, uuid(1).toUpperCase());
+});
+
+// ─── Os mesmos dados, vindos de outro aparelho ou de um backup ───────────────
+const uuid = n => `20000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+// Como o app em produção grava: ciclos sem id; lançamentos com uuid ou, os mais antigos, com Date.now().
+const antiga = idDe => ({
+  configurado: true, valorMensal: 3000, diasDoMes: 30, dataInicio: '2026-12-05T03:00:00.000Z',
+  transacoes: [2, 1].map(n => ({ ...tx('t' + n, 'gasto', n, `2026-12-0${n + 5}T15:00:00.000Z`), id: idDe(n) })),
+  ciclosAnteriores: [{
+    dataInicio: '2026-11-05T03:00:00.000Z', dataFim: '2026-12-05T03:00:00.000Z', diasDoMes: 30, valorMensal: 2000, totalGastos: 3, totalEntradas: 0, saldoFinal: 1997,
+    transacoes: [{ ...tx('t3', 'gasto', 3, '2026-11-10T15:00:00.000Z'), id: idDe(3) }],
+  }],
+});
+const todosIds = e => [e.cicloId, ...e.transacoes.map(t => t.id), ...e.ciclosAnteriores.flatMap(c => [c.id, ...c.transacoes.map(t => t.id)])];
+const outroUid = '00000000-0000-4000-8000-00000000000b';
+
+test('os ids que faltam são os mesmos em qualquer aparelho da pessoa, e outros para outra pessoa', () => {
+  const numeros = n => 1715000000000 + n;
+  const um = prepararImportacao(antiga(numeros), uid);
+  assert.deepEqual(prepararImportacao(antiga(numeros), uid), um);
+  assert.equal(new Set(todosIds(um)).size, 5);
+  const deOutra = new Set(todosIds(prepararImportacao(antiga(numeros), outroUid)));
+  assert.ok(!todosIds(um).some(id => deOutra.has(id)));
+  // Um uuid que já existe não muda.
+  assert.deepEqual(prepararImportacao(antiga(uuid), uid).transacoes.map(t => t.id), [uuid(2), uuid(1)]);
+});
+
+test('dois ciclos ou lançamentos iguais na mesma cópia continuam sendo dois, com os mesmos ids em outro aparelho', () => {
+  const comIguais = () => {
+    const e = antiga(() => 1715000000000);
+    e.ciclosAnteriores.push(structuredClone(e.ciclosAnteriores[0]));
+    return e;
+  };
+  const um = prepararImportacao(comIguais(), uid);
+  assert.equal(new Set(todosIds(um)).size, 7);
+  assert.deepEqual(prepararImportacao(comIguais(), uid), um);
+});
+
+test('trocarIds não mexe nos ids calculados para a própria pessoa, e troca sempre pelos mesmos', () => {
+  const calculados = prepararImportacao(antiga(n => n), uid);
+  assert.deepEqual(todosIds(trocarIds(calculados, new Set(), uid)), todosIds(calculados));
+  const trocar = quem => todosIds(trocarIds(prepararImportacao(antiga(uuid), quem), new Set(), quem));
+  assert.deepEqual(trocar(uid), trocar(uid));
+  assert.ok(!trocar(outroUid).some(id => trocar(uid).includes(id)));
+});
+
+test('restaurar: o que a pessoa já tem mantém o id; o resto ganha sempre o mesmo', () => {
+  const atual = prepararImportacao(antiga(uuid), uid);
+  assert.deepEqual(prepararRestauracao(atual, atual, uid), atual);
+  assert.deepEqual(prepararRestauracao(antiga(uuid), atual, uid), atual);
+
+  const vazio = { configurado: false, transacoes: [], ciclosAnteriores: [] };
+  const uma = prepararRestauracao(antiga(uuid), vazio, uid);
+  assert.ok(!todosIds(uma).some(id => [1, 2, 3].map(uuid).includes(id)));
+  assert.deepEqual(prepararRestauracao(antiga(uuid), uma, uid), uma);
+  assert.deepEqual(calcularOperacoes(uma, prepararRestauracao(antiga(uuid), uma, uid)), []);
+  // O backup de outra conta não traz a marca de uma importação dela.
+  assert.deepEqual(prepararRestauracao({ ...antiga(uuid), idsTrocados: true }, vazio, uid), uma);
 });

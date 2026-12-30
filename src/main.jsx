@@ -6,7 +6,7 @@ import { apagarCopia, chaveEstado, chaveFila, chaveImportando, usuarioSalvo } fr
 import { conferirAcesso, decidirTela, faltaBaixar, proximaSituacao } from './dados/portao.js';
 import { avisoAntesDeImportarBackup, avisoAntesDeTrocarCiclo, cicloAtualSeraEncerrado, desistirDeTrazer, lembrarModo, lerOferta, modoLembrado, podeDesistir, pularImportacao, salvarModo, textoDoErro, trazerDados } from './dados/primeiroAcesso.js';
 import { avisoDeEnvio, avisoDeIgnorados, criarSincronizador, textoDoBloqueio } from './dados/sessaoSync.js';
-import { prepararImportacao } from './dados/sincronizar.js';
+import { prepararRestauracao } from './dados/sincronizar.js';
 import { supabase } from './dados/supabase.js';
 import { TelaEspera, TelaLogin, TelaSemAcessoAoServidor } from './telas/TelaLogin.jsx';
 import { TelaModoUso } from './telas/TelaModoUso.jsx';
@@ -193,7 +193,7 @@ const DIAS_ENTRE_BACKUPS = 7;
 const getBackupInfo  = () => { try { return JSON.parse(localStorage.getItem(SK_BACKUP)) || {}; } catch { return {}; } };
 const saveBackupInfo = info => { try { localStorage.setItem(SK_BACKUP, JSON.stringify(info)); } catch {} };
 
-// `comConta`: com sessão os dados também ficam online, e o lembrete não se aplica.
+// `comConta`: com sessão os dados também ficam na conta, e o lembrete não se aplica.
 function deveLembrarBackup(state, info = {}, agora = new Date(), comConta = false) {
   if (comConta) return false;
   const lancamentos = [
@@ -3543,9 +3543,9 @@ function baixarBackupDeEmergencia(chave) {
 }
 
 // `chave`: onde estão os dados da pessoa; sem ela (telas de login) só dá para recarregar.
-// `uid`: com sessão, apagar leva também a fila, e o que já está online volta depois.
+// `uid`: com sessão, apagar leva também a fila, e o que já está na conta volta depois.
 const AVISO_APAGAR = 'Isso apaga todos os lançamentos e ciclos deste aparelho. Se quiser guardar, toque antes em "Baixar meus dados". Apagar mesmo assim?';
-const AVISO_APAGAR_COM_CONTA = 'Isso apaga os dados deste aparelho, inclusive lançamentos que ainda não foram enviados. O que já está salvo online não é apagado e volta a aparecer quando o app abrir com internet. Se quiser guardar uma cópia, toque antes em "Baixar meus dados". Apagar mesmo assim?';
+const AVISO_APAGAR_COM_CONTA = 'Isso apaga os dados deste aparelho, inclusive lançamentos que ainda não estão na sua conta. O que já está na sua conta não é apagado e volta a aparecer quando o app abrir com internet. Se quiser guardar uma cópia, toque antes em "Baixar meus dados". Apagar mesmo assim?';
 class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -3676,7 +3676,7 @@ function JanelaTerminarDeTrazer({ texto, onTerminar, onFechar }) {
   );
 }
 
-// Sair da conta, no menu e na tela de trazer os dados: com alterações por enviar, confirma antes.
+// Sair da conta, no menu e nas telas de trazer os dados e de modo de uso: com alterações por enviar, confirma antes.
 function useSaida(sinc, onSair) {
   const [aberta, setAberta] = React.useState(false);
   function pedirSaida() {
@@ -3694,7 +3694,7 @@ function JanelaSair({ onSair, onFechar }) {
         <div style={{ width: 36, height: 4, borderRadius: 100, background: T.sep, margin: '12px auto 20px' }} />
         <div style={{ fontSize: 20, fontWeight: 800, color: T.text, marginBottom: 8 }}>Sair agora?</div>
         <div style={{ fontSize: 14, color: T.textSec, lineHeight: 1.55, marginBottom: 24 }}>
-          Há alterações que ainda não foram enviadas. Elas ficam guardadas neste aparelho e são enviadas na próxima vez que você entrar aqui com a mesma conta.
+          Há alterações que ainda não estão na sua conta. Elas ficam guardadas neste aparelho e vão para lá na próxima vez que você entrar aqui com a mesma conta.
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <button autoFocus onClick={() => { onFechar(); onSair(); }} style={{ width: '100%', height: 52, borderRadius: T.r16, border: 'none', background: T.blue, color: '#fff', fontSize: 16, fontWeight: 800, fontFamily: T.font, cursor: 'pointer' }}>
@@ -3777,7 +3777,7 @@ function estadoAoCancelar(state, anterior) {
   return anterior ?? state;
 }
 
-// `preparar`: com sessão, completa os ids e troca os repetidos, que não cabem no banco.
+// `preparar`: com sessão, deixa os ids como o banco aceita (ver prepararRestauracao).
 function estadoRestaurado(backup, preparar) {
   return preparar ? preparar(backup) : backup;
 }
@@ -3965,13 +3965,13 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
     if (troca) setState(prev => prev === troca.antes ? troca.depois : prev);
     if (troca && !troca.depois.configurado) setTela(TELAS.config); // saiu o ciclo atual
     await sincronizar();
-    showSnackbar(troca ? 'Descartado' : 'Nada foi descartado: o envio já tinha seguido.');
+    showSnackbar(troca ? 'Descartado' : 'Nada foi descartado: já estava na sua conta.');
   }
 
   async function handleReenviar() {
     setShowRecusa(false);
     await sincronizar();
-    if (sinc.situacao().pendentes) showSnackbar('Ainda não deu para enviar. Tudo continua guardado neste aparelho.');
+    if (sinc.situacao().pendentes) showSnackbar('Ainda não deu para salvar na sua conta. Tudo continua guardado neste aparelho.');
   }
 
   // Editar ou apagar com dados antigos poderia desfazer o que outro aparelho mudou.
@@ -3981,7 +3981,8 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
     return true;
   }
 
-  // Ficar sem ciclo antes do primeiro download levaria à configuração sem saber se a conta já tem outro.
+  // Antes do primeiro download, trocar ou editar o ciclo e restaurar um backup partiriam de dados antigos: a
+  // conta pode ter outro ciclo aberto, ou este já encerrado.
   function contaNaoConferida() {
     if (!sinc || sinc.jaBaixou() || navigator.onLine === false) return false;
     if (sinc.situacao().bloqueada) { // segura a fila, e sem ela vazia não há download
@@ -4033,7 +4034,14 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
     // isEditing = verdadeiro só quando o usuário edita a config do ciclo atual (botão <)
     // isNovoCicloRef = true quando vem do fluxo "Novo ciclo" → não carregar transações antigas
     const isEditing = !isNovoCicloRef.current && prevStateRef.current?.configurado === true;
-    if (isEditing && bloqueadoSemInternet()) return;
+    if (isEditing && (bloqueadoSemInternet() || contaNaoConferida())) return;
+    // Outro aparelho pode ter encerrado este ciclo: gravar o reabriria. O formulário fecha, e o que foi
+    // baixado entra (ver trocaAdiadaRef).
+    if (isEditing && trocaAdiadaRef.current) {
+      handleCancelarNovoMes();
+      showSnackbar('Não foi salvo: sua conta mudou em outro aparelho. Confira o ciclo e edite de novo.', null, null, 8000);
+      return;
+    }
     haptic('success');
     const next = estadoIniciado(state, isEditing ? prevStateRef.current : null, { valorMensal, diasDoMes, dataInicio });
     isNovoCicloRef.current = false;
@@ -4102,7 +4110,7 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
   }
 
   function handleEditarCiclo() {
-    if (bloqueadoSemInternet()) return;
+    if (bloqueadoSemInternet() || contaNaoConferida()) return;
     prevStateRef.current = state;
     isNovoCicloRef.current = false;
     setTela(TELAS.config);
@@ -4157,8 +4165,9 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
   function handleConfirmarImport() {
     if (faltaTerminarDeTrazer(avisoImportarBackup)) return setImportPending(null);
     if (!importPending || bloqueadoSemInternet()) return;
+    if (contaNaoConferida()) return setImportPending(null);
     haptic('success');
-    const next = estadoRestaurado(importPending, sinc && prepararImportacao);
+    const next = estadoRestaurado(importPending, sinc && (backup => prepararRestauracao(backup, state, sinc.uid)));
     persistir(next);
     setState(next);
     setImportPending(null);
@@ -4257,7 +4266,7 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
                     <div style={{ width: 36, height: 4, borderRadius: 100, background: T.sep, margin: '12px auto 20px' }} />
                     <div style={{ fontSize: 20, fontWeight: 800, color: T.text, marginBottom: 8 }}>Tem certeza?</div>
                     <div style={{ fontSize: 14, color: T.textSec, lineHeight: 1.55, marginBottom: numCiclos > 0 ? 10 : 24 }}>
-                      Todas as suas movimentações e histórico serão apagados permanentemente{sinc ? ', neste aparelho e online' : ''}. Essa ação não pode ser desfeita.
+                      Todas as suas movimentações e histórico serão apagados permanentemente{sinc ? ', neste aparelho e na sua conta' : ''}. Essa ação não pode ser desfeita.
                     </div>
                     {numCiclos > 0 && (
                       <div style={{ background: T.redLight, border: `1px solid ${T.red}33`, borderRadius: 12, padding: '10px 14px', marginBottom: 24, display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -4300,7 +4309,7 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
                     <div style={{ width: 36, height: 4, borderRadius: 100, background: T.sep, margin: '12px auto 20px' }} />
                     <div style={{ fontSize: 20, fontWeight: 800, color: T.text, marginBottom: 8 }}>Restaurar backup?</div>
                     <div style={{ fontSize: 14, color: T.textSec, lineHeight: 1.55, marginBottom: 16 }}>
-                      Os dados atuais serão substituídos pelo backup{sinc ? ', também os que estão salvos online, em todos os aparelhos' : ''}. Considere exportar primeiro se quiser guardar o histórico atual.
+                      Os dados atuais serão substituídos pelo backup{sinc ? ', também os que estão na sua conta, em todos os aparelhos' : ''}. Considere exportar primeiro se quiser guardar o histórico atual.
                     </div>
                     <div style={{ background: T.blueLight, border: `1px solid ${T.blue}33`, borderRadius: 12, padding: '10px 14px', marginBottom: 24, display: 'flex', alignItems: 'center', gap: 10 }}>
                       <span style={{ fontSize: 16 }}>📂</span>
@@ -4389,10 +4398,18 @@ function TrazerDados({ api, sinc, uid, email, oferta, reaberta, aoRecusar, aoFal
   React.useEffect(() => { if (falha) aoSaberSeDesiste(daParaDesistir); }, [falha, daParaDesistir]);
 
   return <>
-    <TelaTrazerDados T={T} email={email} resumo={oferta.resumo} contaTemDados={Boolean(conta?.configurado || conta?.ciclosAnteriores.length)} encerraAtual={cicloAtualSeraEncerrado(oferta.estado, conta)}
+    <TelaTrazerDados T={T} email={email} resumo={oferta.resumo} contaTemDados={Boolean(conta?.configurado || conta?.ciclosAnteriores.length)} encerraAtual={cicloAtualSeraEncerrado(oferta.estado, conta, uid)}
       pelaMetade={oferta.interrompida} semCiclo={!temCiclo} reaberta={reaberta} ocupado={ocupado} erro={falha && textoDoErro(falha.erro, falha.bloqueada, daParaDesistir)} resultado={resultado}
       onDesistir={daParaDesistir ? desistir : undefined}
       onTrazer={trazer} onPular={() => onFim(pularImportacao(localStorage, uid))} onContinuar={() => onFim(false)} onSair={pedirSaida} />
+    {janelaSair}
+  </>;
+}
+
+function ModoDeUso({ sinc, onSair, ...tela }) {
+  const { pedirSaida, janelaSair } = useSaida(sinc, onSair);
+  return <>
+    <TelaModoUso T={T} {...tela} onSair={pedirSaida} />
     {janelaSair}
   </>;
 }
@@ -4504,7 +4521,7 @@ function PortaoDeSessao() {
     case 'negado':      return <TelaLogin T={T} naoAutorizado email={usuario.email} onSair={aoSair} />;
     case 'app':         return <ErrorBoundary key={chave} chave={chave} uid={uid}><App chave={chave} sinc={sinc} onSair={aoSair} onFaltaConta={recomecar} trocandoCicloRef={trocandoCicloRef} modo={modo} onModoDeUso={pedir('modo')} onTrazerDados={oferta && pedir('trazer')} onTerminarDeTrazer={oferta?.interrompida ? pedir('trazer') : undefined} avisoTrocarCiclo={avisoAntesDeTrocarCiclo(oferta)} avisoImportarBackup={avisoAntesDeImportarBackup(oferta, podeDesistirDe === uid)} /></ErrorBoundary>;
     case 'trazer':      return <TrazerDados key={uid} api={api} sinc={sinc} uid={uid} email={usuario.email} oferta={oferta} reaberta={reaberta === 'trazer'} aoRecusar={conferirDeNovo} aoFalhar={() => setRespostas(n => n + 1)} aoSaberSeDesiste={sim => setPodeDesistirDe(sim ? uid : null)} onFim={aoTerminarDeTrazer} onSair={aoSair} />;
-    case 'modo':        return <TelaModoUso key={uid} T={T} modoAtual={modo === 'nenhum' || modo === 'desconhecido' ? null : modo} onEscolher={aoEscolherModo} onVoltar={reaberta === 'modo' ? () => setPedida({}) : undefined} />;
+    case 'modo':        return <ModoDeUso key={uid} sinc={sinc} email={usuario.email} onSair={aoSair} modoAtual={modo === 'nenhum' || modo === 'desconhecido' ? null : modo} onEscolher={aoEscolherModo} onVoltar={reaberta === 'modo' ? () => setPedida({}) : undefined} />;
     case 'semServidor': return (
       <>
         <TelaSemAcessoAoServidor T={T} semRede={situacao === 'semRede' && !temCache} onTentar={recomecar} onVerRecusa={envio.bloqueada && (() => setVerRecusa(true))} onSair={aoSair} />
