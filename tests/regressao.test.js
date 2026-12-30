@@ -501,3 +501,15 @@ test('restaurar backup com sessão avisa que o que está online também é troca
   const i = SCRIPT.indexOf('Restaurar backup?');
   assert.ok(/\{sinc \? '[^']*online[^']*todos os aparelhos/.test(SCRIPT.slice(i, i + 700)));
 });
+
+test('com sessão e internet, o App não mostra a configuração antes de um download', () => {
+  const corpo = corpoDe('function App(', 'function PortaoDeSessao(');
+  const espera = corpo.indexOf('if (faltaConta) return <TelaEspera');
+  assert.ok(/const faltaConta = Boolean\(sinc\) && faltaBaixar\(state, sinc\.jaBaixou\(\)\) && navigator\.onLine !== false/.test(corpo));
+  assert.ok(espera > 0 && espera < corpo.lastIndexOf('{appContent}'), 'a espera vem depois do app');
+  // Encerrar ou apagar o ciclo leva à configuração: só depois do download.
+  for (const [ini, fim] of [['function handleNovoMes(', 'function handleCancelarNovoMes('], ['function handleRecomecarDoZero(', 'const renderTela']]) {
+    const f = corpoDe(ini, fim);
+    assert.ok(f.includes('contaNaoConferida()') && f.indexOf('contaNaoConferida()') < f.indexOf('persistir('), ini);
+  }
+});

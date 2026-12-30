@@ -133,8 +133,10 @@ export function TelaLogin({ T, onEntrar, naoAutorizado, onSair, email, falhouAoV
   );
 }
 
-// Há sessão, mas não deu para confirmar o acesso e este aparelho não tem dados da pessoa.
-export function TelaSemAcessoAoServidor({ T, semRede, onTentar, onSair }) {
+// Há sessão, mas não deu para confirmar o acesso ou baixar os dados, e este aparelho não tem dados da
+// pessoa ou só uma cópia sem ciclo. `onVerRecusa`: um item recusado segura a fila, e sem tirá-lo dela
+// o download nunca acontece.
+export function TelaSemAcessoAoServidor({ T, semRede, onTentar, onVerRecusa, onSair }) {
   const [saindo, setSaindo] = React.useState(false);
   async function sair() {
     setSaindo(true);
@@ -143,8 +145,8 @@ export function TelaSemAcessoAoServidor({ T, semRede, onTentar, onSair }) {
   return (
     <Moldura T={T} ancora={<Emoji>{semRede ? '📡' : '😕'}</Emoji>}
       titulo={semRede ? 'Sem internet' : 'Não foi possível abrir'}
-      apoio={semRede ? 'Neste aparelho, o primeiro acesso precisa de conexão.' : 'O servidor não respondeu. Tente de novo em instantes.'}>
-      <Botao T={T} ocupado={saindo} onClick={onTentar}>Tentar de novo</Botao>
+      apoio={semRede ? 'Neste aparelho, o primeiro acesso precisa de conexão.' : onVerRecusa ? 'Sua conta não aceitou um item deste aparelho, e ele está segurando o resto.' : 'O servidor não respondeu. Tente de novo em instantes.'}>
+      <Botao T={T} ocupado={saindo} onClick={onVerRecusa || onTentar}>{onVerRecusa ? 'Ver o item' : 'Tentar de novo'}</Botao>
       <Botao T={T} discreto ocupado={saindo} textoOcupado="Saindo…" onClick={sair}>Sair</Botao>
     </Moldura>
   );

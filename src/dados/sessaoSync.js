@@ -9,17 +9,17 @@
 //   nada. A ordem inversa faria a próxima abertura entender o que falta no estado como apagado.
 // - O estado do banco só é oferecido com a fila vazia e se nada mudou durante o download. Ele vira
 //   `base` ao ser aplicado, então não gera operações.
-import { chaveBaixou, chaveBase, chaveEstado, chaveFila, chaveIgnorados } from './cache.js';
-import { estadoParaLinhas, garantirIds } from './converter.js';
-import { descartarPrimeira, ehItemNovo, lancamentosJunto, manterIgnorados } from './estadoLocal.js';
+import { chaveBase, chaveEstado, chaveFila, chaveIgnorados } from './cache.js';
+import { estadoParaLinhas, garantirIds, novoUuid } from './converter.js';
+import { descartarPrimeira, ehItemNovo, ehMudancaInteira, lancamentosJunto, manterIgnorados } from './estadoLocal.js';
 import { calcularOperacoes, contarIgnorados, criarFila } from './fila.js';
 import { baixarEstado, enviarFila, foiRecusada } from './sincronizar.js';
 
 const SEM_PERMISSAO = '42501';
 
 // Cada operação leva a linha que ela substitui (`antes`; null se o item é novo): é o que permite
-// desfazê-la se o banco recusar.
-function comAntes(ops, base) {
+// desfazê-la se o banco recusar. `mudanca` é o mesmo em todas as que nasceram juntas.
+function comOrigem(ops, base) {
   if (!ops.length) return ops;
   const linhas = base ? estadoParaLinhas(base) : { ciclos: [], lancamentos: [], saldoPendenteCentavos: 0 };
   const porId = {
@@ -27,8 +27,9 @@ function comAntes(ops, base) {
     lancamentos: new Map(linhas.lancamentos.map(l => [l.id, l])),
   };
   const em = Date.now();
+  const mudanca = novoUuid();
   return ops.map(op => ({
-    ...op, em,
+    ...op, em, mudanca,
     antes: op.tabela === 'perfis'
       ? { saldo_pendente_centavos: linhas.saldoPendenteCentavos }
       : porId[op.tabela].get(op.id ?? op.linha.id) ?? null,
@@ -94,6 +95,7 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
       ultimoErro: erroDeEnvio,
       bloqueada, // operação que o banco recusou
       lancamentosDoBloqueio: bloqueada && estado ? lancamentosJunto(estado, bloqueada) : 0, // saem com ela
+      mudancaInteira: Boolean(bloqueada) && ehMudancaInteira(ops), // sai tudo o que nasceu com ela
       ignorados: estado ? contarIgnorados(estado) : 0,
     };
   }
@@ -141,9 +143,7 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
       return { estado: null, erro };
     }
     if (base !== antes || naoAnotado || fila.tamanho()) return { estado: null };
-    baixou = true;
-    if (!lembrado(chaveBaixou(uid))) lembrar(chaveBaixou(uid), '1');
-    if (antes && !calcularOperacoes(antes, novo).length) return { estado: null };
+    if (antes && !calcularOperacoes(antes, novo).length) { baixou = true; return { estado: null }; }
     baixado = novo;
     return { estado: novo };
   }
@@ -171,6 +171,7 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
     if (estado === baixado) {
       // Só vale uma vez: o app pode voltar a este mesmo objeto (cancelar "Novo ciclo"), e aí é mudança.
       baixado = null;
+      baixou = true;
       assumir(estado);
       naoAnotado = null;
       avisar();
@@ -181,7 +182,7 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
     gravar(chaveEstado(uid), pronto);
     const ops = calcularOperacoes(base, pronto);
     try {
-      if (ops.length) fila.acrescentar(comAntes(ops, base));
+      if (ops.length) fila.acrescentar(comOrigem(ops, base));
     } catch (erro) {
       naoAnotado = pronto;
       erroDeEnvio = erro;
@@ -205,6 +206,7 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
     // apagar o que só está no banco.
     // `local`: a cópia do aparelho, se houver; o que ela tem de novo é enviado antes.
     async abrir(local = null) {
+      await emCurso; // registrar a cópia no meio de um download faria o resultado dele ser descartado
       if (ouvintes.size) return;
       if (local) registrarMudanca(local);
       else base = null;
@@ -215,6 +217,7 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
         base = null;
         throw new Error('Sem espaço no aparelho');
       }
+      baixou = true;
       avisar();
     },
 
@@ -242,8 +245,7 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
 
     // O estado do banco só pode entrar no lugar de um estado já anotado.
     podeSubstituir: estado => estado === base && !naoAnotado,
-    jaBaixou: () => baixou, // desde que o app abriu
-    jaBaixouAntes: () => baixou || lembrado(chaveBaixou(uid)) !== null, // alguma vez, neste aparelho
+    jaBaixou: () => baixou, // desde que o app abriu, e com o resultado já aplicado
     // Quantos lançamentos ficam só no aparelho, se a pessoa ainda não foi avisada deste número; senão, 0.
     novosIgnorados() {
       const { ignorados } = calcularSituacao();
@@ -277,9 +279,17 @@ export function avisoDeEnvio({ pendentes, lancamentosPendentes: n, desde, ultimo
 }
 
 // O que mostrar sobre a operação recusada. `dinheiro` (em reais) e `dia` formatam para a tela;
-// `junto` é quantos lançamentos saem com um ciclo (situacao().lancamentosDoBloqueio).
-export function textoDoBloqueio(op, { dinheiro, dia }, junto = 0) {
+// `junto` é quantos lançamentos saem com um ciclo e `mudancaInteira`, se sai tudo o que nasceu com ela
+// (ver situacao).
+export function textoDoBloqueio(op, { dinheiro, dia }, { junto = 0, mudancaInteira = false } = {}) {
   const { tipo, tabela, linha, antes } = op;
+  if (mudancaInteira) {
+    const nome = tabela === 'perfis' ? 'alteração' : 'restauração';
+    return {
+      item: tabela === 'perfis' ? 'O saldo do ciclo anterior' : 'O backup restaurado', botao: `Descartar esta ${nome}`,
+      consequencia: `Esta ${nome} não pôde ser salva. Ao descartar, este aparelho volta ao que está salvo na sua conta.`,
+    };
+  }
   if (tabela === 'perfis') {
     return { item: 'O saldo do ciclo anterior', botao: 'Descartar esta alteração', consequencia: 'A alteração é desfeita e o saldo volta ao que estava salvo.' };
   }

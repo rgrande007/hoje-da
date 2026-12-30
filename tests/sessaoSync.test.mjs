@@ -479,7 +479,7 @@ test('descartar a mudança recusada de um ciclo salvo devolve o ciclo, com os la
 test('textoDoBloqueio diz qual é o item e o que acontece', () => {
   const formatos = { dinheiro: v => `R$ ${v}`, dia: () => '30/12' };
   const linha = { id: 'x', tipo: 'gasto', valor_centavos: 1050, descricao: 'padaria', data: '2026-12-30T15:00:00.000Z' };
-  const texto = (op, n) => textoDoBloqueio(op, formatos, n);
+  const texto = (op, junto) => textoDoBloqueio(op, formatos, { junto });
   const salvar = (tabela, antes, l = linha) => ({ tipo: 'salvar', tabela, linha: l, antes });
   assert.deepEqual(texto(salvar('lancamentos', null)), {
     item: 'Gasto “padaria”, R$ 10.5, 30/12', botao: 'Descartar este lançamento',
@@ -500,6 +500,12 @@ test('textoDoBloqueio diz qual é o item e o que acontece', () => {
   assert.equal(texto(salvar('ciclos', {}), 0).consequencia, 'A alteração é desfeita e o ciclo volta ao que estava salvo.');
   assert.equal(texto({ tipo: 'apagar', tabela: 'ciclos', id: 'x', antes: {} }).item, 'A exclusão de um ciclo');
   assert.equal(texto(salvar('perfis', {})).item, 'O saldo do ciclo anterior');
+  const inteira = tabela => textoDoBloqueio(salvar(tabela, null), formatos, { mudancaInteira: true });
+  assert.deepEqual(inteira('ciclos'), {
+    item: 'O backup restaurado', botao: 'Descartar esta restauração',
+    consequencia: 'Esta restauração não pôde ser salva. Ao descartar, este aparelho volta ao que está salvo na sua conta.',
+  });
+  assert.equal(inteira('perfis').consequencia, 'Esta alteração não pôde ser salva. Ao descartar, este aparelho volta ao que está salvo na sua conta.');
 });
 
 // ─── Voltar a um estado que já passou por aqui (o app devolve o MESMO objeto) ─
@@ -581,16 +587,15 @@ test('aviso dos ignorados: uma vez por mudança na conta, também depois de reab
 });
 
 // ─── Já baixou alguma vez neste aparelho ────────────────────────────────────
-test('o primeiro download que dá certo fica lembrado para a pessoa neste aparelho', async () => {
+test('jaBaixou vale só para a sessão atual, a partir do primeiro download que dá certo', async () => {
   const ap = await aparelho({ estado: { ...VAZIO } });
   ap.api.falha = falharEm('listar', 'ciclos', new Error('500'));
   await ap.sincronizar();
-  assert.equal(ap.sinc.jaBaixouAntes(), false);
+  assert.equal(ap.sinc.jaBaixou(), false);
   ap.api.falha = null;
   await ap.sincronizar();
-  assert.equal(ap.sinc.jaBaixouAntes(), true);
-  assert.equal(criarSincronizador({ api: ap.api, armazenamento: ap.arm, uid }).jaBaixouAntes(), true);
-  assert.equal(criarSincronizador({ api: ap.api, armazenamento: ap.arm, uid: id(77) }).jaBaixouAntes(), false);
+  assert.equal(ap.sinc.jaBaixou(), true);
+  assert.equal(criarSincronizador({ api: ap.api, armazenamento: ap.arm, uid }).jaBaixou(), false);
 });
 
 test('abrir com uma cópia sem ciclo: envia o que ela tem de novo e recebe o ciclo da conta', async () => {
@@ -609,5 +614,104 @@ test('abrir com uma cópia sem ciclo: envia o que ela tem de novo e recebe o cic
 
   const vazia = await aparelho(); // conta igual à cópia: nada a trocar, e abre
   await vazia.sinc.abrir({ ...VAZIO });
-  assert.equal(vazia.sinc.jaBaixouAntes(), true);
+  assert.equal(vazia.sinc.jaBaixou(), true);
+});
+
+// ─── Mudança com gravações e exclusões juntas (restaurar backup) ────────────
+const restaurado = transacoes => ciclo(transacoes, { cicloId: id(902), valorMensal: 5000, ciclosAnteriores: [{ ...arquivado, id: id(700), transacoes: [A2] }] });
+
+test('restauração recusada: descartar volta ao que está na conta e não apaga o ciclo antigo', async () => {
+  // A1 está nos dois: mudaria de ciclo.
+  for (const recusado of [id(902), id(700), tx(7).id, A1.id]) {
+    const ap = await aparelho({ estado: ciclo([tx(5), A1]) });
+    const antes = ap.api.copia();
+    ap.api.falha = recusarId(recusado);
+    await ap.mudar(restaurado([tx(7), A1]));
+    assert.equal(ap.sinc.situacao().mudancaInteira, true);
+    await ap.mudar(restaurado([tx(8), tx(7), A1])); // no ciclo que não chegou à conta, ou chegou
+    ap.api.falha = null;
+    ap.api.chamadas.length = 0;
+    await descartar(ap);
+    await ap.sincronizar();
+    assert.ok(!ap.api.chamadas.some(c => c.metodo === 'apagar'), recusado);
+    const depois = ap.api.copia();
+    for (const l of antes.ciclos) assert.deepEqual(depois.ciclos.find(d => d.id === l.id), l);
+    for (const l of antes.lancamentos) assert.ok(depois.lancamentos.some(d => d.id === l.id), recusado);
+    assert.deepEqual(filaDe(ap), []);
+    assert.deepEqual(await linhasDe(ap.api), estadoParaLinhas(ap.estado));
+    if (recusado === id(902)) {
+      assert.deepEqual([ap.estado.cicloId, ap.estado.valorMensal], [id(900), 3000]);
+      assert.deepEqual(depois.lancamentos.map(l => l.id), antes.lancamentos.map(l => l.id));
+      assert.deepEqual(mutacoes(ap.api), []);
+    }
+  }
+});
+
+test('descartar a restauração não segura as mudanças seguintes que não dependem dela', async () => {
+  const comAntigo = { ...arquivado, id: id(800), transacoes: [tx(6), A2] };
+  const ap = await aparelho({ estado: ciclo([A1], { ciclosAnteriores: [comAntigo] }) });
+  ap.api.falha = recusarId(id(902));
+  const novo = arq => ciclo([tx(7)], { cicloId: id(902), ciclosAnteriores: [arq] });
+  await ap.mudar(novo(comAntigo));
+  await ap.mudar(novo({ ...comAntigo, transacoes: [{ ...tx(6), valor: 4 }, A2] }));
+  await descartar(ap);
+  assert.deepEqual(resumo(ap), [['salvar', 'lancamentos', tx(6).id]]);
+  await ap.sincronizar();
+  assert.equal(ap.api.tabelas.lancamentos.get(tx(6).id).valor_centavos, 400);
+  assert.deepEqual([...ap.api.tabelas.ciclos.keys()].sort(), [id(800), id(900)]);
+  assert.deepEqual(ap.estado.transacoes.map(t => t.id), [A1.id]);
+});
+
+test('operações anotadas antes de existir o número da mudança valem uma a uma', async () => {
+  const ap = await aparelho({ estado: ciclo([A1]) });
+  ap.api.falha = recusarId(id(902));
+  await ap.mudar(ciclo([tx(7)], { cicloId: id(902) }));
+  const semNumero = filaDe(ap).map(({ mudanca, ...op }) => op);
+  assert.ok(filaDe(ap).every(op => op.mudanca && op.mudanca === filaDe(ap)[0].mudanca));
+  ap.arm.setItem(chaveFila(uid), JSON.stringify(semNumero));
+  await ap.sincronizar();
+  assert.equal(ap.sinc.situacao().mudancaInteira, false);
+  await descartar(ap);
+  assert.deepEqual(resumo(ap), [['apagar', 'lancamentos', A1.id], ['apagar', 'ciclos', id(900)]]);
+});
+
+test('abrir com a fila recusada falha, mas deixa a pessoa descartar', async () => {
+  const antes = await aparelho({ estado: ciclo([A1]) });
+  antes.api.falha = recusarId(id(900));
+  await antes.mudar({ ...encerrado, ciclosAnteriores: [{ ...arquivado, transacoes: [A1] }] });
+  const ap = await aparelho({ api: antes.api, arm: antes.arm });
+  await assert.rejects(ap.sinc.abrir(antes.estado));
+  const { bloqueada } = ap.sinc.situacao();
+  assert.equal(bloqueada.linha.id, id(900));
+  await ap.sinc.descartarBloqueada(bloqueada);
+  const copia = guardado(ap.arm, chaveEstado(uid));
+  assert.equal(copia.cicloId, id(900));
+  await ap.sinc.abrir(copia);
+  assert.equal(ap.sinc.jaBaixou(), true);
+});
+
+test('abrir durante uma sincronização do app espera por ela em vez de falhar', async () => {
+  const ap = await aparelho({ estado: { ...VAZIO } });
+  await (await aparelho({ api: ap.api, arm: memoria() })).mudar(ciclo([A1]));
+  const { listar } = ap.api;
+  let abertura;
+  ap.api.listar = tabela => { // a conexão voltou, e o app e o portão reagem juntos
+    abertura ??= ap.sinc.abrir(guardado(ap.arm, chaveEstado(uid))).then(() => null, erro => erro);
+    return listar.call(ap.api, tabela);
+  };
+  const pedido = ap.sinc.sincronizarAgora();
+  await pedido;
+  assert.equal(await abertura, null);
+  assert.equal(ap.sinc.jaBaixou(), true);
+  assert.equal(guardado(ap.arm, chaveEstado(uid)).cicloId, id(900));
+});
+
+test('um download que ninguém aplicou não conta como feito', async () => {
+  const ap = await aparelho({ estado: { ...VAZIO } });
+  await (await aparelho({ api: ap.api, arm: memoria() })).mudar(ciclo([A1]));
+  const { estado } = await ap.sinc.sincronizarAgora(); // o app fechou antes de receber
+  assert.equal(estado.cicloId, id(900));
+  assert.equal(ap.sinc.jaBaixou(), false);
+  ap.sinc.registrarMudanca(estado);
+  assert.equal(ap.sinc.jaBaixou(), true);
 });

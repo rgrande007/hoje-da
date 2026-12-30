@@ -3583,6 +3583,43 @@ function TabBar({ tela, onChange }) {
 // App Root
 // ═══════════════════════════════════════════════════════════════
 // `sinc` e `onSair` só existem com sessão; sem eles o app é só local.
+// ─── Item que a conta recusou ─────────────────────────────────────────────────
+// Aberta pelo aviso do painel ou, antes do app, pela tela "Não foi possível abrir".
+function JanelaRecusa({ envio, onTentar, onDescartar, onFechar }) {
+  useEsc(onFechar);
+  const { item, botao, consequencia } = textoDoBloqueio(
+    envio.bloqueada,
+    { dinheiro: fmt, dia: d => new Date(d).toLocaleDateString('pt-BR') },
+    { junto: envio.lancamentosDoBloqueio, mudancaInteira: envio.mudancaInteira },
+  );
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 100 }}>
+      <div role="dialog" aria-modal="true" aria-labelledby="recusa-titulo" className="pop-in" style={{ maxWidth: 480, background: T.card, borderRadius: '20px 20px 0 0', padding: '6px 20px 32px', width: '100%' }}>
+        <div style={{ width: 36, height: 4, borderRadius: 100, background: T.sep, margin: '12px auto 20px' }} />
+        <div id="recusa-titulo" style={{ fontSize: 20, fontWeight: 800, color: T.text, marginBottom: 8 }}>Não foi possível enviar</div>
+        <div style={{ fontSize: 14, color: T.textSec, lineHeight: 1.55, marginBottom: 12 }}>
+          Sua conta não aceitou este item, e o que veio depois dele está esperando:
+        </div>
+        <div style={{ background: T.bgAlt, borderRadius: 12, padding: '12px 14px', marginBottom: 24, fontSize: 15, fontWeight: 700, color: T.text, lineHeight: 1.4, overflowWrap: 'anywhere' }}>
+          {item}
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <button autoFocus onClick={onTentar} style={{ width: '100%', height: 52, borderRadius: T.r16, border: 'none', background: T.blue, color: '#fff', fontSize: 16, fontWeight: 800, fontFamily: T.font, cursor: 'pointer' }}>
+            Tentar de novo
+          </button>
+          <button onClick={() => onDescartar(envio.bloqueada)} aria-describedby="recusa-consequencia" style={{ width: '100%', minHeight: 48, borderRadius: T.r14, border: 'none', background: T.redLight, cursor: 'pointer', color: textoCor(T.red), fontSize: 15, fontWeight: 700, fontFamily: T.font }}>
+            {botao}
+          </button>
+          <div id="recusa-consequencia" style={{ fontSize: 13, color: T.textSec, lineHeight: 1.45, textAlign: 'center' }}>{consequencia}</div>
+          <button onClick={onFechar} style={{ width: '100%', minHeight: 48, borderRadius: T.r14, border: 'none', background: 'none', cursor: 'pointer', color: T.textSec, fontSize: 14, fontWeight: 600, fontFamily: T.font }}>
+            Fechar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── Próximo estado de cada ação do App ───────────────────────────────────────
 // Funções puras, testadas em tests/regressao.test.js.
 
@@ -3656,7 +3693,8 @@ function estadoRestaurado(backup, preparar) {
   return preparar ? preparar(backup) : backup;
 }
 
-function App({ chave = SK, sinc = null, onSair = null }) {
+// `onFaltaConta`: o app ficou sem ciclo antes de baixar a conta; o portão assume até o download.
+function App({ chave = SK, sinc = null, onSair = null, onFaltaConta }) {
   const TELAS = { config: 'config', painel: 'painel', gasto: 'gasto', extra: 'extra', historico: 'historico', editar: 'editar', analise: 'analise', fechamento: 'fechamento' };
 
   const estadoInicial = () => loadState(chave) || { configurado: false, valorMensal: 0, diasDoMes: 30, dataInicio: null, transacoes: [] };
@@ -3703,13 +3741,10 @@ function App({ chave = SK, sinc = null, onSair = null }) {
   const [showSair, setShowSair]                     = React.useState(false);
   const [showRecusa, setShowRecusa]                 = React.useState(false);
   const [, setMinuto]                               = React.useState(0);
-  // Sem ciclo no aparelho, mas com internet: outro aparelho pode ter um. Espera antes de pedir a configuração.
-  const [carregando, setCarregando]                 = React.useState(() => Boolean(sinc) && !state.configurado && !sinc.jaBaixou() && navigator.onLine !== false);
   useEsc(showMenu ? () => setShowMenu(false)
        : showConfirmRecomecar ? closeRecomecarDialog
        : importPending ? () => setImportPending(null)
        : showSair ? () => setShowSair(false)
-       : showRecusa ? () => setShowRecusa(false)
        : null);
 
   React.useEffect(() => {
@@ -3749,11 +3784,14 @@ function App({ chave = SK, sinc = null, onSair = null }) {
     }
   }, [state]);
 
+  const faltaConta = Boolean(sinc) && faltaBaixar(state, sinc.jaBaixou()) && navigator.onLine !== false;
+  React.useEffect(() => { if (faltaConta) onFaltaConta(); }, [faltaConta]);
+
   React.useEffect(() => {
     if (!sinc) return;
     const largar = sinc.assinar(setEnvio);
     const aoVoltar = () => { if (document.visibilityState === 'visible') sincronizar(); };
-    sincronizar().finally(() => setCarregando(false));
+    sincronizar();
     window.addEventListener('online', sincronizar);
     document.addEventListener('visibilitychange', aoVoltar);
     return () => {
@@ -3824,6 +3862,13 @@ function App({ chave = SK, sinc = null, onSair = null }) {
   function bloqueadoSemInternet() {
     if (!sinc || navigator.onLine !== false) return false;
     showSnackbar('Sem internet. Editar e apagar voltam quando a conexão voltar.');
+    return true;
+  }
+
+  // Ficar sem ciclo antes do primeiro download levaria à configuração sem saber se a conta já tem outro.
+  function contaNaoConferida() {
+    if (!sinc || sinc.jaBaixou() || navigator.onLine === false) return false;
+    showSnackbar('Ainda não deu para conferir sua conta. Tente de novo em instantes.');
     return true;
   }
 
@@ -3916,6 +3961,7 @@ function App({ chave = SK, sinc = null, onSair = null }) {
   }
 
   function handleNovoMes({ carregarSaldo }) {
+    if (contaNaoConferida()) { setShowNovoMes(false); return; }
     haptic('medium');
     prevStateRef.current = state;
     isNovoCicloRef.current = true;
@@ -3997,6 +4043,7 @@ function App({ chave = SK, sinc = null, onSair = null }) {
 
   function handleRecomecarDoZero() {
     if (bloqueadoSemInternet()) return;
+    if (contaNaoConferida()) { setShowConfirmRecomecar(false); return; }
     haptic('medium');
     const reset = { configurado: false, valorMensal: 0, diasDoMes: 30, dataInicio: null, transacoes: [] };
     persistir(reset); setState(reset); setShowConfirmRecomecar(false);
@@ -4117,35 +4164,7 @@ function App({ chave = SK, sinc = null, onSair = null }) {
                 </div>
                 );
               })()}
-              {showRecusa && envio?.bloqueada && (() => {
-                const { item, botao, consequencia } = textoDoBloqueio(envio.bloqueada, { dinheiro: fmt, dia: d => new Date(d).toLocaleDateString('pt-BR') }, envio.lancamentosDoBloqueio);
-                return (
-                <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 100 }}>
-                  <div role="dialog" aria-modal="true" aria-labelledby="recusa-titulo" className="pop-in" style={{ maxWidth: 480, background: T.card, borderRadius: '20px 20px 0 0', padding: '6px 20px 32px', width: '100%' }}>
-                    <div style={{ width: 36, height: 4, borderRadius: 100, background: T.sep, margin: '12px auto 20px' }} />
-                    <div id="recusa-titulo" style={{ fontSize: 20, fontWeight: 800, color: T.text, marginBottom: 8 }}>Não foi possível enviar</div>
-                    <div style={{ fontSize: 14, color: T.textSec, lineHeight: 1.55, marginBottom: 12 }}>
-                      Sua conta não aceitou este item, e o que veio depois dele está esperando:
-                    </div>
-                    <div style={{ background: T.bgAlt, borderRadius: 12, padding: '12px 14px', marginBottom: 24, fontSize: 15, fontWeight: 700, color: T.text, lineHeight: 1.4, overflowWrap: 'anywhere' }}>
-                      {item}
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                      <button autoFocus onClick={handleReenviar} style={{ width: '100%', height: 52, borderRadius: T.r16, border: 'none', background: T.blue, color: '#fff', fontSize: 16, fontWeight: 800, fontFamily: T.font, cursor: 'pointer' }}>
-                        Tentar de novo
-                      </button>
-                      <button onClick={() => handleDescartar(envio.bloqueada)} aria-describedby="recusa-consequencia" style={{ width: '100%', minHeight: 48, borderRadius: T.r14, border: 'none', background: T.redLight, cursor: 'pointer', color: textoCor(T.red), fontSize: 15, fontWeight: 700, fontFamily: T.font }}>
-                        {botao}
-                      </button>
-                      <div id="recusa-consequencia" style={{ fontSize: 13, color: T.textSec, lineHeight: 1.45, textAlign: 'center' }}>{consequencia}</div>
-                      <button onClick={() => setShowRecusa(false)} style={{ width: '100%', minHeight: 48, borderRadius: T.r14, border: 'none', background: 'none', cursor: 'pointer', color: T.textSec, fontSize: 14, fontWeight: 600, fontFamily: T.font }}>
-                        Fechar
-                      </button>
-                    </div>
-                  </div>
-                </div>
-                );
-              })()}
+              {showRecusa && envio?.bloqueada && <JanelaRecusa envio={envio} onTentar={handleReenviar} onDescartar={handleDescartar} onFechar={() => setShowRecusa(false)} />}
               {showSair && (
                 <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 100 }}>
                   <div role="dialog" aria-modal="true" aria-label="Sair com alterações por enviar" className="pop-in" style={{ background: T.card, borderRadius: '20px 20px 0 0', padding: '6px 20px 32px', width: '100%' }}>
@@ -4196,7 +4215,7 @@ function App({ chave = SK, sinc = null, onSair = null }) {
     </div>
   );
 
-  if (carregando) return <TelaEspera T={T} onTentar={() => window.location.reload()} />;
+  if (faltaConta) return <TelaEspera T={T} onTentar={() => window.location.reload()} />;
   if (isMobile) return appContent;
 
   return (
@@ -4223,7 +4242,10 @@ function PortaoDeSessao() {
   const [tentativa, setTentativa]           = React.useState(0);
   const uid = usuario?.id;
   const chave = uid && chaveEstado(uid);
+  const [verRecusa, setVerRecusa]           = React.useState(false);
   const conferirDeNovo = () => setTentativa(n => n + 1);
+  // Volta à espera. Quem foi recusado pelo servidor continua recusado até ele dizer outra coisa.
+  const recomecar = () => { setAcesso(antes => antes.situacao === 'negado' ? antes : {}); setVerRecusa(false); conferirDeNovo(); };
   const { api, sinc } = React.useMemo(() => {
     if (!uid) return {};
     const api = criarApi(supabase, uid);
@@ -4252,7 +4274,7 @@ function PortaoDeSessao() {
     let vale = true;
     conferirAcesso({
       verificar: () => verificarAcesso(api, usuario),
-      temDados: () => { const copia = loadState(chave); return Boolean(copia) && !faltaBaixar(copia, sinc.jaBaixouAntes()); },
+      temDados: () => { const copia = loadState(chave); return Boolean(copia) && !faltaBaixar(copia, sinc.jaBaixou()); },
       baixar: () => sinc.abrir(loadState(chave)),
     }).then(nova => {
       if (vale) setAcesso(antes => ({ uid, situacao: proximaSituacao(antes.uid === uid ? antes.situacao : undefined, nova) }));
@@ -4260,21 +4282,36 @@ function PortaoDeSessao() {
     return () => { vale = false; };
   }, [uid, tentativa]);
 
+  const faltaDados = () => Boolean(uid) && faltaBaixar(loadState(chave), sinc.jaBaixou());
+
   // Quem abriu sem internet, pelos dados do aparelho, tem o acesso conferido quando ela volta.
   React.useEffect(() => {
-    window.addEventListener('online', conferirDeNovo);
-    return () => window.removeEventListener('online', conferirDeNovo);
-  }, []);
+    const aoConectar = () => (faltaDados() ? recomecar() : conferirDeNovo());
+    window.addEventListener('online', aoConectar);
+    return () => window.removeEventListener('online', aoConectar);
+  }, [chave]);
 
   const temCache = React.useMemo(() => Boolean(chave && loadState(chave)), [chave]);
   const situacao = acesso.uid === uid ? acesso.situacao : undefined; // undefined: conferindo
   const aoSair = () => sair(supabase);
 
-  switch (decidirTela({ uid, sessaoLida, situacao, temCache, faltaBaixar: Boolean(uid) && faltaBaixar(loadState(chave), sinc.jaBaixouAntes()) })) {
+  const envio = sinc?.situacao();
+  async function aoDescartar(operacao) {
+    setVerRecusa(false);
+    await sinc.descartarBloqueada(operacao);
+    recomecar();
+  }
+
+  switch (decidirTela({ uid, sessaoLida, situacao, temCache, faltaBaixar: faltaDados(), online: navigator.onLine !== false })) {
     case 'login':       return <TelaLogin T={T} onEntrar={() => entrarComGoogle(supabase)} falhouAoVoltar={falhouAoVoltar} />;
     case 'negado':      return <TelaLogin T={T} naoAutorizado email={usuario.email} onSair={aoSair} />;
-    case 'app':         return <ErrorBoundary key={chave} chave={chave} uid={uid}><App chave={chave} sinc={sinc} onSair={aoSair} /></ErrorBoundary>;
-    case 'semServidor': return <TelaSemAcessoAoServidor T={T} semRede={situacao === 'semRede'} onTentar={() => { setAcesso({}); conferirDeNovo(); }} onSair={aoSair} />;
+    case 'app':         return <ErrorBoundary key={chave} chave={chave} uid={uid}><App chave={chave} sinc={sinc} onSair={aoSair} onFaltaConta={recomecar} /></ErrorBoundary>;
+    case 'semServidor': return (
+      <>
+        <TelaSemAcessoAoServidor T={T} semRede={situacao === 'semRede' && !temCache} onTentar={recomecar} onVerRecusa={envio.bloqueada && (() => setVerRecusa(true))} onSair={aoSair} />
+        {verRecusa && envio.bloqueada && <JanelaRecusa envio={envio} onTentar={recomecar} onDescartar={aoDescartar} onFechar={() => setVerRecusa(false)} />}
+      </>
+    );
     // Recarregar também desfaz uma leitura de sessão que ficou presa.
     default:            return <TelaEspera T={T} onTentar={() => window.location.reload()} />;
   }

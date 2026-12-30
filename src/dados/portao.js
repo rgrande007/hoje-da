@@ -5,17 +5,18 @@
 //   situacao    'liberado' (com os dados já no aparelho), 'negado', 'semRede', 'erro' ou undefined enquanto confere
 //   temCache    há dados desta pessoa neste aparelho
 //   faltaBaixar ver a função abaixo. Com internet, o app só abre depois do download; sem ela, abre pela cópia
-export function decidirTela({ uid, sessaoLida, situacao, temCache, faltaBaixar = false }) {
+//   online      navigator.onLine: falso só quando o aparelho sabe que está sem internet
+export function decidirTela({ uid, sessaoLida, situacao, temCache, faltaBaixar = false, online = true }) {
   if (!uid) return sessaoLida ? 'login' : 'espera';
   if (situacao === 'negado') return 'negado';
-  const cacheServe = temCache && (!faltaBaixar || situacao === 'semRede');
-  if (situacao === 'liberado' || cacheServe) return 'app';
+  if (temCache && faltaBaixar && online) return situacao && situacao !== 'liberado' ? 'semServidor' : 'espera';
+  if (situacao === 'liberado' || temCache) return 'app';
   return situacao ? 'semServidor' : 'espera';
 }
 
-// A cópia não tem ciclo e nunca foi comparada com a conta: ela pode ter um, e pedir a configuração
-// criaria um segundo ciclo aberto.
-export const faltaBaixar = (estado, jaBaixouAntes) => Boolean(estado) && !estado.configurado && !jaBaixouAntes;
+// A cópia não tem ciclo e ainda não foi comparada com a conta desde que o app abriu: a conta pode ter
+// um, e pedir a configuração criaria um segundo ciclo aberto.
+export const faltaBaixar = (estado, jaBaixou) => Boolean(estado) && !estado.configurado && !jaBaixou;
 
 // Confere o acesso e, em aparelho sem dados da pessoa, baixa-os antes de liberar: assim o app nunca
 // abre vazio. Nunca lança.

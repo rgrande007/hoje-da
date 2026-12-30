@@ -56,43 +56,55 @@ export function lancamentosJunto(estado, op) {
   return ciclo?.transacoes?.length ?? 0;
 }
 
-// Desiste da primeira operação da fila. O item novo sai do estado; o que já estava na conta volta ao
-// que era. Saem da fila também as operações seguintes do mesmo item e as que dependem dele: os
-// lançamentos de um ciclo novo e, com qualquer ciclo, o saldo que passaria de um para o outro.
-// Devolve { estado, ops }.
-export function descartarPrimeira(estado, ops) {
+// A gravação recusada é de uma mudança que também apaga (restaurar um backup): sem ela, apagar o resto
+// deixaria a conta sem o antigo e sem o novo. Então a mudança é descartada inteira. Operação sem
+// `mudanca` foi anotada por uma versão anterior e vale sozinha.
+export function ehMudancaInteira(ops) {
   const [op] = ops;
-  const id = idDe(op);
-  const novo = ehItemNovo(op);
-  const { ciclos, lancamentos, saldoPendenteCentavos } = estadoParaLinhas(estado);
+  return Boolean(op?.mudanca) && op.tipo === 'salvar' && ops.some(o => o.mudanca === op.mudanca && o.tipo === 'apagar');
+}
 
-  const cicloNovo = novo && op.tabela === 'ciclos';
-  const doCiclo = new Set(cicloNovo
-    ? [...lancamentos, ...ops.filter(o => o.tabela === 'lancamentos' && o.linha).map(o => o.linha)]
-      .filter(l => l.ciclo_id === id).map(l => l.id)
-    : []);
-  const sai = o => (o.tabela === op.tabela && idDe(o) === id)
-    || (o.tabela === 'lancamentos' && doCiclo.has(idDe(o)))
-    || (o.tabela === 'perfis' && op.tabela === 'ciclos');
+const itemDe = op => op.tabela + ':' + idDe(op);
 
-  const devolver = linhas => {
-    if (!op.antes) return linhas.filter(l => l.id !== id);
-    return linhas.some(l => l.id === id) ? linhas.map(l => l.id === id ? op.antes : l) : [...linhas, op.antes];
+// Desiste da primeira operação da fila (ou da mudança inteira dela, ver acima). O item novo sai do
+// estado; o que já estava na conta volta ao que era. Saem da fila também as operações seguintes dos
+// mesmos itens e as que dependem deles: os lançamentos de um ciclo novo e, com qualquer ciclo, o saldo
+// que passaria de um para o outro. Devolve { estado, ops }.
+export function descartarPrimeira(estado, ops) {
+  const alvos = ehMudancaInteira(ops) ? ops.filter(o => o.mudanca === ops[0].mudanca) : ops.slice(0, 1);
+  const itens = new Set(alvos.map(itemDe));
+  const ciclosNovos = new Set(alvos.filter(o => o.tabela === 'ciclos' && ehItemNovo(o)).map(idDe));
+  const linhas = estadoParaLinhas(estado);
+  const doCicloNovo = new Set([...linhas.lancamentos, ...ops.filter(o => o.tabela === 'lancamentos' && o.linha).map(o => o.linha)]
+    .filter(l => ciclosNovos.has(l.ciclo_id)).map(l => l.id));
+  const sai = o => itens.has(itemDe(o))
+    || (o.tabela === 'lancamentos' && doCicloNovo.has(idDe(o)))
+    || (o.tabela === 'perfis' && alvos.some(a => a.tabela === 'ciclos'));
+
+  // De cada item vale o `antes` da primeira operação que sai: é o que está na conta.
+  const salvas = new Map();
+  for (const op of ops) if (sai(op) && !salvas.has(itemDe(op))) salvas.set(itemDe(op), op);
+  const devolver = tabela => {
+    const atuais = new Set(linhas[tabela].map(l => l.id));
+    const voltam = [...salvas.values()].filter(op => op.tabela === tabela && op.antes);
+    return [
+      ...linhas[tabela].map(l => { const op = salvas.get(tabela + ':' + l.id); return op ? op.antes : l; }).filter(Boolean),
+      ...voltam.filter(op => !atuais.has(idDe(op))).map(op => op.antes),
+    ];
   };
-  const saldo = ops.find(o => o.tabela === 'perfis' && sai(o));
-  const linhas = {
-    ciclos: op.tabela === 'ciclos' ? devolver(ciclos) : ciclos,
+  const saldo = [...salvas.values()].find(op => op.tabela === 'perfis');
+  const salvo = linhasParaEstado({
+    ciclos: devolver('ciclos'),
     // `seq`: sem ele, lançamentos do mesmo horário mudariam de ordem na tela.
-    lancamentos: (op.tabela === 'lancamentos' ? devolver(lancamentos) : lancamentos)
-      .filter(l => !doCiclo.has(l.id)).map((l, seq) => ({ ...l, seq })),
-    saldoPendenteCentavos: saldo ? saldo.antes?.saldo_pendente_centavos ?? 0 : saldoPendenteCentavos,
-  };
+    lancamentos: devolver('lancamentos').map((l, seq) => ({ ...l, seq })),
+    saldoPendenteCentavos: saldo ? saldo.antes?.saldo_pendente_centavos ?? 0 : linhas.saldoPendenteCentavos,
+  });
 
-  // Com o ciclo novo vão também os lançamentos dele que o banco não aceitaria.
-  const local = !cicloNovo ? estado : {
+  // Com um ciclo novo vão também os lançamentos dele que o banco não aceitaria.
+  const local = {
     ...estado,
-    configurado: estado.configurado && estado.cicloId !== id,
-    ciclosAnteriores: (estado.ciclosAnteriores || []).filter(c => c.id !== id),
+    configurado: estado.configurado && !ciclosNovos.has(estado.cicloId),
+    ciclosAnteriores: (estado.ciclosAnteriores || []).filter(c => !ciclosNovos.has(c.id)),
   };
-  return { estado: manterIgnorados(local, linhasParaEstado(linhas)), ops: ops.filter(o => !sai(o)) };
+  return { estado: manterIgnorados(local, salvo), ops: ops.filter(o => !sai(o)) };
 }

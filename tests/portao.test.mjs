@@ -7,20 +7,22 @@ const uid = '00000000-0000-4000-8000-00000000000a';
 
 // situacao undefined: acesso ainda sendo conferido.
 const COM_PESSOA = [
-  // situacao,   sem cache,     com cache, com cache mas sem ciclo e sem nenhum download
-  [undefined,   'espera',      'app',     'espera'],
-  ['liberado',  'app',         'app',     'app'],
-  ['negado',    'negado',      'negado',  'negado'],
-  ['semRede',   'semServidor', 'app',     'app'],
-  ['erro',      'semServidor', 'app',     'semServidor'],
+  // situacao,   sem cache,     com cache, com cache mas sem ciclo e sem download nesta sessão: com internet, sem internet
+  [undefined,   'espera',      'app',     'espera',      'app'],
+  ['liberado',  'app',         'app',     'espera',      'app'],
+  ['negado',    'negado',      'negado',  'negado',      'negado'],
+  ['semRede',   'semServidor', 'app',     'semServidor', 'app'],
+  ['erro',      'semServidor', 'app',     'semServidor', 'app'],
 ];
 
-for (const [situacao, semCache, comCache, semBaixar] of COM_PESSOA) {
-  test(`com pessoa e situação ${situacao}: ${semCache} sem cache, ${comCache} com cache, ${semBaixar} se falta baixar`, () => {
+for (const [situacao, semCache, comCache, semBaixar, semBaixarOffline] of COM_PESSOA) {
+  test(`com pessoa e situação ${situacao}: ${semCache} sem cache, ${comCache} com cache, ${semBaixar} se falta baixar, ${semBaixarOffline} se falta baixar e não há internet`, () => {
     for (const sessaoLida of [false, true]) {
       assert.equal(decidirTela({ uid, sessaoLida, situacao, temCache: false }), semCache);
       assert.equal(decidirTela({ uid, sessaoLida, situacao, temCache: true }), comCache);
-      assert.equal(decidirTela({ uid, sessaoLida, situacao, temCache: true, faltaBaixar: true }), semBaixar);
+      assert.equal(decidirTela({ uid, sessaoLida, situacao, temCache: true, faltaBaixar: true, online: true }), semBaixar);
+      assert.equal(decidirTela({ uid, sessaoLida, situacao, temCache: true, faltaBaixar: true, online: false }), semBaixarOffline);
+      assert.equal(decidirTela({ uid, sessaoLida, situacao, temCache: false, online: false }), semCache);
     }
   });
 }
@@ -69,7 +71,7 @@ test('proximaSituacao: uma falha ao conferir de novo não desfaz a resposta do s
   ]) assert.equal(proximaSituacao(anterior, nova), fica, `${anterior} e depois ${nova}`);
 });
 
-test('faltaBaixar: só para cópia sem ciclo de quem nunca baixou neste aparelho', () => {
+test('faltaBaixar: só para cópia sem ciclo enquanto nenhum download deu certo nesta sessão', () => {
   assert.equal(faltaBaixar({ configurado: false }, false), true);
   assert.equal(faltaBaixar({ configurado: false }, true), false);
   assert.equal(faltaBaixar({ configurado: true }, false), false);

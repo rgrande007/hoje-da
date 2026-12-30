@@ -14,7 +14,7 @@ function mapear(lista, fn) {
 
 // crypto.randomUUID só existe em HTTPS/localhost (ver `novoId` em main.jsx). Aqui o fallback
 // também precisa ser um UUID v4, porque as colunas `id` do banco são `uuid`.
-function novoUuid() {
+export function novoUuid() {
   if (crypto.randomUUID) return crypto.randomUUID();
   const b = crypto.getRandomValues(new Uint8Array(16));
   b[6] = (b[6] & 0x0f) | 0x40;
