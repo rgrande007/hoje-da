@@ -1,4 +1,5 @@
 import React from 'react';
+import { flushSync } from 'react-dom';
 import ReactDOM from 'react-dom/client';
 import { AndroidDevice } from './android-frame.jsx';
 import { criarApi, entrarComGoogle, sair, verificarAcesso } from './dados/api.js';
@@ -2382,6 +2383,15 @@ function TelaEntrada({ tipo, onSalvar, onVoltar, voltarRef, initialData = null, 
     return () => { voltarRef.current = null; };
   });
 
+  // Um segundo "voltar" sem tocar na página sai do app (o Chrome não deixa segurar): o navegador confirma antes.
+  const porSalvar = confirmSaida || saidaDoFormulario({ editando: isEdit, inicial: inicial.current, atual, salvo: saved }) === 'perguntar';
+  React.useEffect(() => {
+    if (!porSalvar) return;
+    const segurar = e => { e.preventDefault(); e.returnValue = true; }; // returnValue: navegadores mais antigos
+    window.addEventListener('beforeunload', segurar);
+    return () => window.removeEventListener('beforeunload', segurar);
+  }, [porSalvar]);
+
   const isRetroativo = dataLancamento !== todayStr;
   const cor  = isGasto ? T.red   : T.green;
   const bgCor = isGasto ? T.redLight : T.greenLight;
@@ -3837,10 +3847,29 @@ function destinoDoVoltar({ tela, aberto = {}, tutorial = false, configurado = tr
   return { acao: 'sair' };
 }
 
-// A sentinela é uma entrada de reserva no histórico: o voltar gasta essa entrada em vez de sair do app.
-function acaoDaSentinela(tem, precisa) {
-  if (tem === precisa) return 'nada';
-  return precisa ? 'empurrar' : 'consumir';
+// O contexto depois de um passo de `destinoDoVoltar`. `telaDaEdicao`: para onde a edição volta.
+function aposVoltar(contexto) {
+  const { acao, alvo, tela } = destinoDoVoltar(contexto);
+  if (alvo === 'tutorial') return { ...contexto, tutorial: false };
+  if (acao === 'fechar') return { ...contexto, aberto: { ...contexto.aberto, [alvo]: false } };
+  if (acao === 'cancelarCiclo') return { ...contexto, tela: 'painel', configurado: true, cicloEmTroca: false };
+  if (acao === 'formulario') return { ...contexto, tela: contexto.tela === 'editar' ? contexto.telaDaEdicao || 'painel' : 'painel' };
+  if (acao === 'tela') return { ...contexto, tela };
+  return contexto;
+}
+
+// Quantos "voltar" faltam para sair do app: é o número de entradas que ele mantém no histórico.
+function niveisAbertos(contexto) {
+  let niveis = 0;
+  for (let c = contexto; destinoDoVoltar(c).acao !== 'sair'; c = aposVoltar(c)) niveis += 1;
+  return niveis;
+}
+
+// `empurrar`: os níveis que ganham uma entrada; `retirar`: quantas entradas saem.
+function ajusteDoHistorico(tem, precisa) {
+  const empurrar = [];
+  for (let nivel = tem + 1; nivel <= precisa; nivel++) empurrar.push(nivel);
+  return { empurrar, retirar: Math.max(0, tem - precisa) };
 }
 
 // `sinc` e `onSair` só existem com sessão; sem eles o app é só local.
@@ -4284,10 +4313,11 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
   React.useEffect(() => { if (algoAberto) fecharAviso(); }, [algoAberto]);
 
   // ── Voltar do navegador ──
-  // Enquanto há o que fechar ou para onde voltar, o histórico tem uma entrada de reserva (a sentinela).
-  // O Chrome pula a entrada reposta sem um toque na página: dois "voltar" seguidos, sem tocar em nada, ainda saem do app.
-  const destino = destinoDoVoltar({ tela, aberto, tutorial: !onboardingVisto, configurado: state.configurado, cicloEmTroca: Boolean(prevStateRef.current) });
-  const precisaDeSentinela = !faltaConta && destino.acao !== 'sair';
+  // Cada janela ou tela acima do painel tem uma entrada no histórico, criada quando a pessoa a abre. Uma entrada
+  // criada depois, sem um toque na página, seria pulada pelo Chrome.
+  const contexto = { tela, aberto, tutorial: !onboardingVisto, configurado: state.configurado, cicloEmTroca: Boolean(prevStateRef.current), telaDaEdicao: editReturnTela };
+  const destino = destinoDoVoltar(contexto);
+  const niveis = faltaConta ? 0 : niveisAbertos(contexto);
 
   function voltarUmPasso() {
     if (destino.acao === 'fechar') {
@@ -4313,35 +4343,45 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
   const voltarUmPassoRef = React.useRef(voltarUmPasso);
   voltarUmPassoRef.current = voltarUmPasso;
 
-  const sentinelaRef  = React.useRef(history.state?.hd === 'voltar'); // recarregar a página mantém a entrada
-  const ignorarPopRef = React.useRef(false); // o próximo popstate vem do nosso history.back(), não da pessoa
+  const niveisRef = React.useRef(niveis);
+  niveisRef.current = niveis;
+
+  const nivelNoHistorico = () => history.state?.hd === 'voltar' ? history.state.nivel : 0;
+  const nivelRef   = React.useRef(nivelNoHistorico()); // recarregar a página mantém as entradas
+  const ocupadoRef = React.useRef(false); // há um history.go() nosso a caminho, ou um "voltar" sendo atendido
   React.useEffect(() => {
     const aoAndar = () => {
-      const nosso = ignorarPopRef.current;
-      ignorarPopRef.current = false;
-      // Cair na sentinela é ter avançado: nada a fechar, e o efeito abaixo a consome.
-      sentinelaRef.current = history.state?.hd === 'voltar';
-      if (!nosso && !sentinelaRef.current) voltarUmPassoRef.current();
-      setPops(n => n + 1); // repõe a entrada quando o voltar não mudou de tela ("Sair sem salvar?")
+      const nosso = ocupadoRef.current;
+      const antes = nivelRef.current;
+      nivelRef.current = nivelNoHistorico();
+      // Subir de nível é ter avançado: nada a fechar, e o efeito abaixo retira a entrada.
+      if (!nosso && nivelRef.current < antes) {
+        ocupadoRef.current = true;
+        // O navegador pode ter pulado entradas. Para quando um passo não muda de nível ("Sair sem salvar?").
+        for (let restam = Infinity; niveisRef.current > nivelRef.current && niveisRef.current < restam;) {
+          restam = niveisRef.current;
+          flushSync(() => voltarUmPassoRef.current());
+        }
+      }
+      ocupadoRef.current = false;
+      setPops(n => n + 1); // o efeito abaixo confere de novo
     };
     window.addEventListener('popstate', aoAndar);
     return () => {
       window.removeEventListener('popstate', aoAndar);
-      if (sentinelaRef.current) history.back();
+      if (nivelRef.current) history.go(-nivelRef.current);
     };
   }, []);
   React.useEffect(() => {
-    if (ignorarPopRef.current) return; // o history.back() ainda não chegou; o popstate dele traz de volta aqui
-    const acao = acaoDaSentinela(sentinelaRef.current, precisaDeSentinela);
-    if (acao === 'empurrar') {
-      history.pushState({ hd: 'voltar' }, '');
-      sentinelaRef.current = true;
-    } else if (acao === 'consumir') {
-      sentinelaRef.current = false;
-      ignorarPopRef.current = true;
-      history.back();
+    if (ocupadoRef.current) return; // o popstate traz de volta aqui
+    const { empurrar, retirar } = ajusteDoHistorico(nivelRef.current, niveis);
+    for (const nivel of empurrar) history.pushState({ hd: 'voltar', nivel }, '');
+    if (retirar) {
+      ocupadoRef.current = true;
+      history.go(-retirar);
     }
-  }, [precisaDeSentinela, pops]);
+    nivelRef.current = niveis;
+  }, [niveis, pops]);
 
   const showTabBar = ['painel', 'historico', 'analise'].includes(tela);
   const isMobile = useIsMobile();

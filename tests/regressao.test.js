@@ -10,7 +10,7 @@ const { SCRIPT, carregar, criarLocalStorage, dateFixa } = require('./extrair');
 
 const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'novoId', 'parseValorBR', 'dataLancamentoISO', 'dataEditadaISO',
   'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem', 'usoDoCiclo', 'contaDoDia', 'comAlfa', 'TEMPO_AVISO_COM_ACAO',
-  'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado', 'saidaDoFormulario', 'ORDEM_DE_FECHAR', 'destinoDoVoltar', 'acaoDaSentinela',
+  'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado', 'saidaDoFormulario', 'ORDEM_DE_FECHAR', 'destinoDoVoltar', 'aposVoltar', 'niveisAbertos', 'ajusteDoHistorico',
   'aplicarTecla', 'focoDoElemento', 'teclaDoValor'];
 
 function app(opts) {
@@ -1032,20 +1032,70 @@ test('destinoDoVoltar: fecha o que está por cima, depois volta uma tela, e no p
   assert.deepEqual(d({ tutorial: true, configurado: false }), { acao: 'sair' });
 });
 
-test('acaoDaSentinela: uma entrada de reserva, só enquanto há para onde voltar', () => {
-  const { acaoDaSentinela } = app();
-  exige(acaoDaSentinela, 'acaoDaSentinela');
-  assert.equal(acaoDaSentinela(false, true), 'empurrar');
-  assert.equal(acaoDaSentinela(true, false), 'consumir');
-  assert.equal(acaoDaSentinela(true, true), 'nada');
-  assert.equal(acaoDaSentinela(false, false), 'nada');
+test('niveisAbertos: uma entrada de histórico por tela ou janela até o painel', () => {
+  const { niveisAbertos } = app();
+  exige(niveisAbertos, 'niveisAbertos');
+  const casos = [
+    [{ tela: 'painel' }, 0],
+    [{ tela: 'historico' }, 1], [{ tela: 'analise' }, 1], [{ tela: 'fechamento' }, 1],
+    [{ tela: 'gasto' }, 1], [{ tela: 'extra' }, 1],
+    [{ tela: 'editar', telaDaEdicao: 'painel' }, 1],
+    [{ tela: 'editar', telaDaEdicao: 'historico' }, 2],
+    [{ tela: 'config' }, 1],
+    [{ tela: 'config', cicloEmTroca: true }, 1],
+    [{ tela: 'config', configurado: false, cicloEmTroca: true }, 1],
+    [{ tela: 'config', configurado: false }, 0],
+    [{ tela: 'painel', tutorial: true }, 1],
+    [{ tela: 'config', tutorial: true, configurado: false }, 0],
+    [{ tela: 'painel', aberto: { menu: true } }, 1],
+    [{ tela: 'painel', aberto: { menu: true, novoCiclo: true } }, 2],
+    [{ tela: 'fechamento', aberto: { novoCiclo: true } }, 2],
+    [{ tela: 'editar', telaDaEdicao: 'historico', aberto: { recusa: true } }, 3],
+  ];
+  for (const [ctx, n] of casos) assert.equal(niveisAbertos(ctx), n, JSON.stringify(ctx));
+});
+
+test('niveisAbertos: cada passo de voltar desce exatamente um nível, em cada tela e com cada janela', () => {
+  const { niveisAbertos, aposVoltar, destinoDoVoltar, ORDEM_DE_FECHAR } = app();
+  exige(aposVoltar, 'aposVoltar');
+  const telas = [
+    ...['painel', 'historico', 'analise', 'fechamento', 'gasto', 'extra', 'config'].map(tela => ({ tela })),
+    { tela: 'editar', telaDaEdicao: 'painel' }, { tela: 'editar', telaDaEdicao: 'historico' },
+    { tela: 'config', cicloEmTroca: true }, { tela: 'config', configurado: false, cicloEmTroca: true },
+    { tela: 'config', configurado: false }, { tela: 'painel', tutorial: true },
+  ];
+  const janelas = [{}, ...plano(ORDEM_DE_FECHAR).map(nome => ({ [nome]: true })),
+    { menu: true, novoCiclo: true }, Object.fromEntries(plano(ORDEM_DE_FECHAR).map(nome => [nome, true]))];
+  for (const base of telas) for (const aberto of janelas) {
+    const rotulo = JSON.stringify({ ...base, aberto });
+    let ctx = { ...base, aberto };
+    let n = niveisAbertos(ctx);
+    assert.equal(n, niveisAbertos(base) + Object.keys(aberto).length, rotulo);
+    for (; n > 0; n--) {
+      assert.notEqual(destinoDoVoltar(ctx).acao, 'sair', rotulo);
+      ctx = aposVoltar(ctx);
+      assert.equal(niveisAbertos(ctx), n - 1, rotulo);
+    }
+    assert.equal(destinoDoVoltar(ctx).acao, 'sair', rotulo);
+  }
+});
+
+test('ajusteDoHistorico: quantas entradas acrescentar ou retirar', () => {
+  const { ajusteDoHistorico } = app();
+  exige(ajusteDoHistorico, 'ajusteDoHistorico');
+  const casos = [
+    [0, 0, { empurrar: [], retirar: 0 }], [2, 2, { empurrar: [], retirar: 0 }],
+    [0, 1, { empurrar: [1], retirar: 0 }], [1, 2, { empurrar: [2], retirar: 0 }], [0, 2, { empurrar: [1, 2], retirar: 0 }],
+    [1, 0, { empurrar: [], retirar: 1 }], [3, 1, { empurrar: [], retirar: 2 }],
+  ];
+  for (const [tem, precisa, esperado] of casos) assert.deepEqual(plano(ajusteDoHistorico(tem, precisa)), esperado, `${tem} → ${precisa}`);
 });
 
 test('A10: o App liga o voltar do navegador à função que decide', () => {
   const noApp = corpoDe('function App(', 'function TrazerDados(');
-  for (const t of ["window.addEventListener('popstate'", "history.pushState({ hd: 'voltar' }, '')", "history.state?.hd === 'voltar'",
-    'destinoDoVoltar(', 'acaoDaSentinela(', 'conta: contaAberta', 'setPops(']) assert.ok(noApp.includes(t), t);
-  // a entrada de reserva só entra depois de limpar /?action=
+  for (const t of ["window.addEventListener('popstate'", "history.pushState({ hd: 'voltar', nivel }, '')", "history.state?.hd === 'voltar'",
+    'destinoDoVoltar(', 'niveisAbertos(', 'ajusteDoHistorico(', 'conta: contaAberta', 'setPops(']) assert.ok(noApp.includes(t), t);
+  // as entradas só entram depois de limpar /?action=
   assert.ok(noApp.indexOf("history.replaceState(null, '', '/')") < noApp.indexOf('history.pushState('));
   assert.equal((noApp.match(/voltarRef=\{voltarDoFormularioRef\}/g) || []).length, 3);
   assert.ok(!corpoDe('function TelaPainel(', 'function TelaEntrada(').includes('setShowBreakdown'));
@@ -1057,4 +1107,11 @@ test('A10: cada janela do App tem lugar na ordem de fechar e sabe como fechar', 
   const chaves = (de, ate) => [...noApp.slice(noApp.indexOf(de), noApp.indexOf(ate)).matchAll(/^ {4,8}(\w+):/gm)].map(m => m[1]).sort();
   assert.deepEqual(chaves('const aberto = {', 'const algoAberto'), plano(ORDEM_DE_FECHAR).sort());
   assert.deepEqual(chaves('const fechar = {', '}[destino.alvo]'), [...plano(ORDEM_DE_FECHAR), 'tutorial'].sort());
+});
+
+test('A10: sair da página com um valor por salvar pede confirmação, e só nesse caso', () => {
+  const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
+  assert.match(tela, /const porSalvar = confirmSaida \|\| saidaDoFormulario\(\{[^}]*salvo: saved \}\) === 'perguntar';/);
+  assert.match(tela, /if \(!porSalvar\) return;[\s\S]*?addEventListener\('beforeunload', segurar\);\s*return \(\) => window\.removeEventListener\('beforeunload', segurar\);\s*\}, \[porSalvar\]\);/);
+  assert.equal(SCRIPT.split("addEventListener('beforeunload'").length - 1, 1);
 });
