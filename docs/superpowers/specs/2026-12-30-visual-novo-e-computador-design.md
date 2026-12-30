@@ -1,6 +1,6 @@
 # Hoje Dá: visual novo e versão de computador — projeto (etapa 2A)
 
-Rascunho de 2026-12-30. O dono já escolheu a direção de cor (seção 5). Falta ele escolher entre a lateral com nome embaixo do ícone e a lateral só com ícones (seção 4).
+Rascunho de 2026-12-30. O dono já escolheu a direção de cor (seção 5) e a lateral (seção 4).
 
 Marcas: **[dono]** = pedido dele; **[escolha]** = decisão minha, pode ser revista; **[Axx]** = achado da auditoria de interface de 2026-12-30 (guardada fora do repositório).
 
@@ -83,7 +83,7 @@ A moldura de celular (`src/android-frame.jsx`) sai do app. Conteúdo mais alto q
 
 ### Trilho lateral **[dono: painel minimalista de ícones; a disposição é escolha]**
 
-Faixa fixa de cerca de 80 px, de cima para baixo: a marca; o botão de lançar, que é a ação principal e abre "Gastei"; Hoje, Histórico e Análise; no rodapé, a foto da pessoa, que abre conta e ajustes. Cada item tem ícone e nome pequeno embaixo: todos os apps conhecidos pesquisados mostram nome junto do ícone, e ícone sem nome falha para quem usa leitor de tela. O desenho mostra também a variante só com ícones, e o dono escolhe. O item da tela atual tem marcação forte e `aria-current="page"`. O trilho precisa caber e funcionar com 390 px de altura (celular deitado).
+Faixa fixa de cerca de 80 px, de cima para baixo: a marca; o botão de lançar, que é a ação principal e abre "Gastei"; Hoje, Histórico e Análise; no rodapé, a foto da pessoa, que abre conta e ajustes. Cada item tem ícone e nome pequeno embaixo: todos os apps conhecidos pesquisados mostram nome junto do ícone, e ícone sem nome falha para quem usa leitor de tela. O dono viu as duas variantes e ficou com a que tem os nomes, com o botão de lançar em pêssego ("o amarelinho") **[dono, 2026-12-30]**. O item da tela atual tem marcação forte e `aria-current="page"`. O trilho precisa caber e funcionar com 390 px de altura (celular deitado).
 
 No celular a barra inferior fica como hoje (Hoje, Histórico, Análise) e "Gastei!" e "Recebi" continuam no painel. O botão "+" central entra com a Casa, quando lançar passa a perguntar "Meu ou Casa".
 
@@ -127,7 +127,8 @@ O dono viu três direções lado a lado, no celular e no computador, e escolheu 
 | Fundo da tela, fundo alternativo, separador | `#F5F5F8`, `#EDEDF2`, `#E6E6EE` |
 | Texto secundário e terciário | `#5B6678`, `#5D6B82` |
 | Gradiente da faixa do topo | `linear-gradient(135deg, #2447C9 0%, #4B4FE0 48%, #7A3FE6 100%)`, com um brilho quente pequeno por cima (`rgba(255,126,116,.26)`) |
-| Gradiente do botão principal e do botão de lançar | `linear-gradient(135deg, #2F4FD8 0%, #6D3FE0 100%)` |
+| Gradiente do botão principal ("Gastei!", "Acertar") | `linear-gradient(135deg, #2F4FD8 0%, #6D3FE0 100%)` |
+| Botão de lançar (lateral do computador e "+" do celular) | pêssego: `linear-gradient(135deg, #FFC8A2 0%, #FF9E7A 100%)`, com o "+" em `#3A1206` |
 | Estados (não mudam) | verde `#31A46C`, amarelo `#E8B63E`, vermelho `#E35D6A`, com as cores de texto atuais |
 | Pessoas (entram na 2B) | turquesa `#0891B2` (texto `#0E6B85`, fundo `#E1F5F9`) e magenta `#C81D94` (texto `#9C1470`, fundo `#FCE9F6`) |
 
