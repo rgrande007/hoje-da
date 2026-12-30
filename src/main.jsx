@@ -3474,15 +3474,17 @@ function DialogNotificacoes({ onFechar }) {
 const TEMPO_AVISO_COM_ACAO = 7000; // com botão, dá tempo de ler e tocar
 
 function Snackbar({ message, action, onAction }) {
+  // Fica sempre na tela: leitor de tela não anuncia uma região que nasce junto com o texto.
+  // Sem mensagem, a caixa perde o estilo e não ocupa espaço.
   return (
-    <div className="pop-in fundo-escuro" style={{
+    <div className={message ? 'pop-in fundo-escuro' : undefined} style={message ? {
       position: 'absolute', bottom: 'calc(72px + env(safe-area-inset-bottom))', left: 16, right: 16,
       background: '#1E293B', borderRadius: 14, padding: '13px 16px',
       display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
       boxShadow: '0 8px 28px rgba(0,0,0,0.35)', zIndex: 300,
-    }}>
+    } : undefined}>
       <span role="status" style={{ fontSize: 14, color: '#F1F5F9', fontWeight: 500, flex: 1 }}>{message}</span>
-      {action && (
+      {message && action && (
         <button onClick={onAction} style={{
           background: 'none', border: 'none', cursor: 'pointer', flexShrink: 0,
           fontSize: 13, fontWeight: 800, color: T.blueMid, fontFamily: T.font, padding: '2px 4px',
@@ -4231,13 +4233,11 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
                   </div>
                 </div>
               )}
-              {snackbar && !showRecusa && ( /* cobriria a consequência de descartar */
-                <Snackbar
-                  message={snackbar.message}
-                  action={snackbar.action}
-                  onAction={snackbar.onAction}
-                />
-              )}
+              <Snackbar
+                message={showRecusa ? undefined : snackbar?.message} /* cobriria a consequência de descartar */
+                action={snackbar?.action}
+                onAction={snackbar?.onAction}
+              />
               {showConfirmRecomecar && (() => {
                 const numCiclos = (state.ciclosAnteriores || []).length;
                 return (

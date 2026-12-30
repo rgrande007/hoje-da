@@ -895,3 +895,14 @@ test('A30: abrir uma janela fecha o aviso que já estava na tela', () => {
     assert.match(noApp, new RegExp(`\\b${chave}: `), chave);
   }
 });
+
+test('A30: a região anunciada fica sempre na tela; só o texto muda', () => {
+  // uma região que nasce junto com o texto não é anunciada por vários leitores de tela
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  assert.doesNotMatch(noApp, /&&\s*\(\s*(?:\/\*[^\n]*\*\/)?\s*<Snackbar/);
+  assert.match(noApp, /<Snackbar\s+message=\{showRecusa \? undefined : snackbar\?\.message\}/);
+  const aviso = corpoDe('function Snackbar(', 'function baixarBackupDeEmergencia(');
+  assert.ok(!aviso.includes('return null'));
+  assert.match(aviso, /return \(\s*<div [^<]*>\s*<span role="status"/);
+  assert.equal(aviso.split('role="status"').length, 2);
+});
