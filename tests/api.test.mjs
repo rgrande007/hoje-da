@@ -186,3 +186,11 @@ test('sair encerra só este aparelho', async () => {
   await sair({ auth: { signOut: async p => { pedido = p; return { error: null }; } } });
   assert.deepEqual(pedido, { scope: 'local' });
 });
+
+test('api de uma pessoa não atende com a sessão de outra', async () => {
+  const cliente = clienteFalso(() => ({}));
+  await criarApi(cliente, UID).salvar('ciclos', linhas(1));
+  const daOutra = criarApi(cliente, '00000000-0000-4000-8000-00000000000b');
+  await assert.rejects(daOutra.salvar('ciclos', linhas(1)), e => !e.semRede);
+  assert.equal(cliente.pedidos.length, 1);
+});

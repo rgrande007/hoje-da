@@ -1,7 +1,7 @@
 // Chaves do armazenamento local por pessoa (src/dados/cache.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CHAVE_SESSAO, chaveEstado, chaveFila, usuarioSalvo } from '../src/dados/cache.js';
+import { apagarCopia, CHAVE_SESSAO, chaveBase, chaveEstado, chaveFila, usuarioSalvo } from '../src/dados/cache.js';
 
 const A = '00000000-0000-4000-8000-00000000000a';
 const B = '00000000-0000-4000-8000-00000000000b';
@@ -34,4 +34,11 @@ test('usuarioSalvo devolve null sem sessão, com texto ilegível ou sem armazena
     assert.equal(usuarioSalvo(comSessao(texto)), null, String(texto));
   }
   assert.equal(usuarioSalvo({ getItem() { throw new Error('bloqueado'); } }), null);
+});
+
+test('apagarCopia leva estado, fila e base da pessoa, e só dela', () => {
+  const sobra = [chaveEstado(B), chaveFila(B), chaveBase(B), CHAVE_SESSAO, 'orcamento_diario_v6'];
+  const dados = new Map([chaveEstado(A), chaveFila(A), chaveFila(A) + '_corrompida', chaveBase(A), ...sobra].map(k => [k, 'x']));
+  apagarCopia({ removeItem: k => dados.delete(k) }, A);
+  assert.deepEqual([...dados.keys()], sobra);
 });

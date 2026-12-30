@@ -1,7 +1,7 @@
 // Que tela o portão de sessão mostra (src/dados/portao.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decidirTela } from '../src/dados/portao.js';
+import { conferirAcesso, decidirTela, proximaSituacao } from '../src/dados/portao.js';
 
 const uid = '00000000-0000-4000-8000-00000000000a';
 
@@ -35,4 +35,35 @@ test('sem pessoa: espera a sessão ser lida e depois pede o login, nunca o app',
 
 test('situação desconhecida não abre o app sem cache', () => {
   assert.equal(decidirTela({ uid, sessaoLida: true, situacao: 'outra', temCache: false }), 'semServidor');
+});
+
+test('conferirAcesso: baixa antes de liberar só quando não há dados no aparelho', async () => {
+  const rodar = async (acesso, temDados) => {
+    const passos = [];
+    const r = await conferirAcesso({
+      verificar: async () => { passos.push('verificar'); return acesso; },
+      temDados: () => temDados,
+      baixar: async () => { passos.push('baixar'); },
+    });
+    return [r, ...passos];
+  };
+  assert.deepEqual(await rodar('liberado', false), ['liberado', 'verificar', 'baixar']);
+  assert.deepEqual(await rodar('liberado', true), ['liberado', 'verificar']);
+  assert.deepEqual(await rodar('negado', false), ['negado', 'verificar']);
+});
+
+test('conferirAcesso: sem os dados baixados não libera', async () => {
+  const falhar = erro => conferirAcesso({ verificar: async () => 'liberado', temDados: () => false, baixar: async () => { throw erro; } });
+  assert.equal(await falhar(Object.assign(new Error(), { semRede: true })), 'semRede');
+  assert.equal(await falhar(new Error()), 'erro');
+  assert.equal(await conferirAcesso({ verificar: async () => { throw new Error(); }, temDados: () => true }), 'erro');
+});
+
+test('proximaSituacao: uma falha ao conferir de novo não desfaz a resposta do servidor', () => {
+  for (const [anterior, nova, fica] of [
+    [undefined, 'semRede', 'semRede'], [undefined, 'liberado', 'liberado'],
+    ['semRede', 'erro', 'erro'], ['semRede', 'liberado', 'liberado'],
+    ['liberado', 'semRede', 'liberado'], ['liberado', 'erro', 'liberado'], ['liberado', 'negado', 'negado'],
+    ['negado', 'semRede', 'negado'], ['negado', 'erro', 'negado'], ['negado', 'liberado', 'liberado'],
+  ]) assert.equal(proximaSituacao(anterior, nova), fica, `${anterior} e depois ${nova}`);
 });

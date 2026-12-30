@@ -2,8 +2,10 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { AndroidDevice } from './android-frame.jsx';
 import { criarApi, entrarComGoogle, sair, verificarAcesso } from './dados/api.js';
-import { chaveEstado, usuarioSalvo } from './dados/cache.js';
-import { decidirTela } from './dados/portao.js';
+import { apagarCopia, chaveEstado, chaveFila, usuarioSalvo } from './dados/cache.js';
+import { conferirAcesso, decidirTela, proximaSituacao } from './dados/portao.js';
+import { avisoDeEnvio, avisoDeIgnorados, criarSincronizador } from './dados/sessaoSync.js';
+import { prepararImportacao } from './dados/sincronizar.js';
 import { supabase } from './dados/supabase.js';
 import { TelaEspera, TelaLogin, TelaSemAcessoAoServidor } from './telas/TelaLogin.jsx';
 // ─── Design tokens ────────────────────────────────────────────────────────────
@@ -1933,7 +1935,26 @@ function LembreteBackup({ onBackup, onAdiar }) {
   );
 }
 
-function TelaPainel({ state, flashId, flashType, onRegistrarGasto, onAdicionarExtra, onHistorico, onOpenMenu, onAnalise, onEditar, onExcluir, onFechamento, lembrarBackup = false, onBackup, onAdiarBackup }) {
+// Lançamentos que ainda não chegaram ao banco: discreto enquanto espera, um botão quando foi recusado.
+function AvisoDeEnvio({ aviso, onReenviar }) {
+  const erro = aviso.tipo === 'erro';
+  const estilo = {
+    width: '100%', marginTop: 16, borderRadius: T.r14, border: 'none', padding: erro ? '14px 16px' : '10px 14px',
+    background: erro ? T.redLight : T.bgAlt, color: erro ? T.redText : T.textSec,
+    fontSize: 13, fontWeight: 600, lineHeight: 1.4, fontFamily: T.font, textAlign: 'left',
+    display: 'flex', alignItems: 'center', gap: 8,
+  };
+  const conteudo = <><span aria-hidden="true">{erro ? '⚠️' : '☁️'}</span><span>{aviso.texto}</span></>;
+  return (
+    <div role="status">
+      {erro
+        ? <button onClick={onReenviar} style={{ ...estilo, minHeight: 48, cursor: 'pointer' }}>{conteudo}</button>
+        : <div style={estilo}>{conteudo}</div>}
+    </div>
+  );
+}
+
+function TelaPainel({ state, flashId, flashType, onRegistrarGasto, onAdicionarExtra, onHistorico, onOpenMenu, onAnalise, onEditar, onExcluir, onFechamento, lembrarBackup = false, onBackup, onAdiarBackup, avisoEnvio = null, onReenviar }) {
   const stats = React.useMemo(() => calcStats(state), [state]);
   const hoje = new Date();
   const dataHoje = hoje.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
@@ -1991,6 +2012,8 @@ function TelaPainel({ state, flashId, flashType, onRegistrarGasto, onAdicionarEx
           </span>
         </div>
       </div>
+
+      {avisoEnvio && <AvisoDeEnvio aviso={avisoEnvio} onReenviar={onReenviar} />}
 
       {/* ── Banner ciclo expirado ─────────────────────────────── */}
       {stats.cicloEncerrado && (
@@ -2319,7 +2342,8 @@ function TelaEntrada({ tipo, onSalvar, onVoltar, initialData = null, minDate = n
     haptic('success');
     if (isGasto) localStorage.setItem(SK_LAST_CAT, categoria);
     else localStorage.setItem(SK_LAST_INCOME_CAT, incomeCategoria);
-    onSalvar({ valor, descricao: desc.trim(), categoria: isGasto ? categoria : incomeCategoria, dataLancamento });
+    // Edição recusada (sem internet): o formulário fica como está.
+    if (onSalvar({ valor, descricao: desc.trim(), categoria: isGasto ? categoria : incomeCategoria, dataLancamento }) === false) return;
     setSaved(true);
     setTimeout(() => { setSaved(false); onVoltar(tipoValido); }, 700);
   }
@@ -3485,6 +3509,9 @@ function baixarBackupDeEmergencia(chave) {
 }
 
 // `chave`: onde estão os dados da pessoa; sem ela (telas de login) só dá para recarregar.
+// `uid`: com sessão, apagar leva também a fila, e o que já está online volta depois.
+const AVISO_APAGAR = 'Isso apaga todos os lançamentos e ciclos deste aparelho. Se quiser guardar, toque antes em "Baixar meus dados". Apagar mesmo assim?';
+const AVISO_APAGAR_COM_CONTA = 'Isso apaga os dados deste aparelho, inclusive lançamentos que ainda não foram enviados. O que já está salvo online não é apagado e volta a aparecer quando o app abrir com internet. Se quiser guardar uma cópia, toque antes em "Baixar meus dados". Apagar mesmo assim?';
 class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -3492,7 +3519,7 @@ class ErrorBoundary extends React.Component {
   }
   static getDerivedStateFromError(error) { return { error }; }
   render() {
-    const { chave } = this.props;
+    const { chave, uid } = this.props;
     if (this.state.error) {
       return (
         <div style={{ padding: 32, textAlign: 'center', fontFamily: T.font, background: T.bg, minHeight: '100vh', boxSizing: 'border-box', width: '100%' }}>
@@ -3511,9 +3538,9 @@ class ErrorBoundary extends React.Component {
               padding: '12px 20px', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: T.font,
             }}>Baixar meus dados</button>}
             {chave && <button onClick={() => {
-              const ok = window.confirm('Isso apaga todos os lançamentos e ciclos deste aparelho. Se quiser guardar, toque antes em "Baixar meus dados". Apagar mesmo assim?');
+              const ok = window.confirm(uid ? AVISO_APAGAR_COM_CONTA : AVISO_APAGAR);
               if (!ok) return;
-              try { localStorage.removeItem(chave); if (chave === SK) localStorage.removeItem(SK_LEGACY); } catch {}
+              try { if (uid) apagarCopia(localStorage, uid); localStorage.removeItem(chave); if (chave === SK) localStorage.removeItem(SK_LEGACY); } catch {}
               window.location.reload();
             }} style={{
               background: 'none', color: textoCor(T.red), border: 'none', borderRadius: T.r12,
@@ -3553,7 +3580,8 @@ function TabBar({ tela, onChange }) {
 // ═══════════════════════════════════════════════════════════════
 // App Root
 // ═══════════════════════════════════════════════════════════════
-function App({ chave = SK }) {
+// `sinc` e `onSair` só existem com sessão; sem eles o app é só local.
+function App({ chave = SK, sinc = null, onSair = null }) {
   const TELAS = { config: 'config', painel: 'painel', gasto: 'gasto', extra: 'extra', historico: 'historico', editar: 'editar', analise: 'analise', fechamento: 'fechamento' };
 
   const estadoInicial = () => loadState(chave) || { configurado: false, valorMensal: 0, diasDoMes: 30, dataInicio: null, transacoes: [] };
@@ -3596,9 +3624,15 @@ function App({ chave = SK }) {
   const [snackbar, setSnackbar]                     = React.useState(null);
   const [showNotif, setShowNotif]                   = React.useState(false);
   const [backupInfo, setBackupInfo]                 = React.useState(getBackupInfo);
+  const [envio, setEnvio]                           = React.useState(() => sinc?.situacao());
+  const [showSair, setShowSair]                     = React.useState(false);
+  const [, setMinuto]                               = React.useState(0);
+  // Sem ciclo no aparelho, mas com internet: outro aparelho pode ter um. Espera antes de pedir a configuração.
+  const [carregando, setCarregando]                 = React.useState(() => Boolean(sinc) && !state.configurado && !sinc.jaBaixou() && navigator.onLine !== false);
   useEsc(showMenu ? () => setShowMenu(false)
        : showConfirmRecomecar ? closeRecomecarDialog
        : importPending ? () => setImportPending(null)
+       : showSair ? () => setShowSair(false)
        : null);
 
   React.useEffect(() => {
@@ -3622,8 +3656,75 @@ function App({ chave = SK }) {
   const prevStateRef   = React.useRef(null);
   const isNovoCicloRef = React.useRef(false); // distingue "novo ciclo" de "editar config"
   const scrollRef      = React.useRef(null);
+  const baixadoRef     = React.useRef(null); // último estado do banco aplicado
 
   React.useEffect(() => { scrollRef.current?.scrollTo(0, 0); }, [tela]);
+
+  // ── Sincronização (ver dados/sessaoSync.js) ──
+  React.useEffect(() => {
+    if (!sinc) return;
+    const comIds = sinc.registrarMudanca(state);
+    if (comIds !== state) setState(prev => prev === state ? comIds : prev);
+    if (state === baixadoRef.current) {
+      setTela(t => !state.configurado ? TELAS.config : t === TELAS.config ? TELAS.painel : t);
+    }
+  }, [state]);
+
+  React.useEffect(() => {
+    if (!sinc) return;
+    const largar = sinc.assinar(setEnvio);
+    const aoVoltar = () => { if (document.visibilityState === 'visible') sincronizar(); };
+    sincronizar().finally(() => setCarregando(false));
+    window.addEventListener('online', sincronizar);
+    document.addEventListener('visibilitychange', aoVoltar);
+    return () => {
+      largar();
+      window.removeEventListener('online', sincronizar);
+      document.removeEventListener('visibilitychange', aoVoltar);
+    };
+  }, []);
+
+  // Com algo na fila: atualiza o aviso e, se faltou rede sem o aparelho perceber, tenta de novo.
+  const temPendentes = Boolean(envio?.pendentes);
+  const faltouRede = Boolean(envio?.ultimoErro?.semRede);
+  React.useEffect(() => {
+    if (!temPendentes) return;
+    const relogio = setInterval(() => {
+      setMinuto(n => n + 1);
+      if (faltouRede) sincronizar();
+    }, 30000);
+    return () => clearInterval(relogio);
+  }, [temPendentes, faltouRede]);
+
+  const ignorados = envio?.ignorados || 0;
+  React.useEffect(() => {
+    if (ignorados) showSnackbar(avisoDeIgnorados(ignorados), null, null, 8000);
+  }, [ignorados]);
+
+  async function sincronizar() {
+    const { estado } = await sinc.sincronizarAgora();
+    // Com o ciclo em edição ou sendo trocado, o formulário parte do estado de antes: fica para a próxima.
+    if (!estado || prevStateRef.current) return;
+    baixadoRef.current = estado;
+    setState(prev => sinc.podeSubstituir(prev) ? estado : prev);
+  }
+
+  async function handleReenviar() {
+    await sincronizar();
+    if (sinc.situacao().pendentes) showSnackbar('Ainda não deu para enviar. Tudo continua guardado neste aparelho.');
+  }
+
+  // Editar ou apagar com dados antigos poderia desfazer o que outro aparelho mudou.
+  function bloqueadoSemInternet() {
+    if (!sinc || navigator.onLine !== false) return false;
+    showSnackbar('Sem internet. Editar e apagar voltam quando a conexão voltar.');
+    return true;
+  }
+
+  function handleSair() {
+    if (sinc.situacao().pendentes) setShowSair(true);
+    else onSair();
+  }
 
   function update(fn) {
     setState(prev => {
@@ -3658,16 +3759,19 @@ function App({ chave = SK }) {
   }
 
   function handleIniciar({ valorMensal, diasDoMes, dataInicio }) {
-    haptic('success');
-    const transacoesExistentes = prevStateRef.current?.transacoes ?? [];
     // isEditing = verdadeiro só quando o usuário edita a config do ciclo atual (botão <)
     // isNovoCicloRef = true quando vem do fluxo "Novo ciclo" → não carregar transações antigas
     const isEditing = !isNovoCicloRef.current && prevStateRef.current?.configurado === true;
+    if (isEditing && bloqueadoSemInternet()) return;
+    haptic('success');
+    const transacoesExistentes = prevStateRef.current?.transacoes ?? [];
+    // O mesmo ciclo mantém o id; sem isso o banco ficaria com dois ciclos abertos.
+    const mesmoCiclo = isEditing && prevStateRef.current.cicloId ? { cicloId: prevStateRef.current.cicloId } : {};
     const ciclosAnteriores = state.ciclosAnteriores || [];
     isNovoCicloRef.current = false;
     prevStateRef.current = null;
     const inicio = dataInicio ? new Date(dataInicio + 'T00:00:00').toISOString() : new Date().toISOString();
-    const next = { configurado: true, valorMensal, diasDoMes, dataInicio: inicio, transacoes: isEditing ? transacoesExistentes : [], ciclosAnteriores };
+    const next = { configurado: true, ...mesmoCiclo, valorMensal, diasDoMes, dataInicio: inicio, transacoes: isEditing ? transacoesExistentes : [], ciclosAnteriores };
     persistir(next); setState(next); setTela(TELAS.painel);
   }
 
@@ -3683,23 +3787,26 @@ function App({ chave = SK }) {
   }
 
   const [editReturnTela, setEditReturnTela] = React.useState(TELAS.historico);
-  function handleEditar(item, returnTela = TELAS.historico) { setEditReturnTela(returnTela); setEditandoItem(item); setTela(TELAS.editar); }
+  function handleEditar(item, returnTela = TELAS.historico) { if (bloqueadoSemInternet()) return; setEditReturnTela(returnTela); setEditandoItem(item); setTela(TELAS.editar); }
 
   function handleSalvarEdicao({ valor, descricao, categoria, dataLancamento }) {
+    if (bloqueadoSemInternet()) return false;
     haptic('success');
     update(prev => ({ ...prev, transacoes: prev.transacoes.map(t => t.id === editandoItem.id ? { ...t, valor, descricao, categoria, data: dataLancamento ? dataEditadaISO(t.data, dataLancamento) : t.data } : t) }));
     showSnackbar('✅ Lançamento atualizado');
   }
 
   function handleExcluir(id) {
+    if (bloqueadoSemInternet()) return;
     haptic('error');
     deletedRef.current = state.transacoes.find(t => t.id === id) || null;
     update(prev => ({ ...prev, transacoes: prev.transacoes.filter(t => t.id !== id) }));
     showSnackbar('Transação excluída', 'Desfazer', () => {
-      if (deletedRef.current) {
+      const excluida = deletedRef.current; // o React pode rodar a função do update só depois de a ref ser limpa
+      if (excluida) {
         update(prev => ({
           ...prev,
-          transacoes: [...prev.transacoes, deletedRef.current].sort((a, b) => new Date(b.data) - new Date(a.data)),
+          transacoes: [...prev.transacoes, excluida].sort((a, b) => new Date(b.data) - new Date(a.data)),
         }));
         deletedRef.current = null;
       }
@@ -3717,6 +3824,7 @@ function App({ chave = SK }) {
 
     // Arquivar o ciclo atual antes de zerar
     const cicloFechado = {
+      ...(state.cicloId && { id: state.cicloId }),
       dataInicio: state.dataInicio,
       dataFim: new Date().toISOString(),
       diasDoMes: state.diasDoMes,
@@ -3747,6 +3855,7 @@ function App({ chave = SK }) {
   }
 
   function handleEditarCiclo() {
+    if (bloqueadoSemInternet()) return;
     prevStateRef.current = state;
     isNovoCicloRef.current = false;
     setTela(TELAS.config);
@@ -3798,15 +3907,17 @@ function App({ chave = SK }) {
   }
 
   function handleConfirmarImport() {
-    if (!importPending) return;
+    if (!importPending || bloqueadoSemInternet()) return;
     haptic('success');
-    persistir(importPending);
-    setState(importPending);
+    const next = sinc ? prepararImportacao(importPending) : importPending; // no banco não cabem ids repetidos
+    persistir(next);
+    setState(next);
     setImportPending(null);
     showSnackbar('✅ Backup restaurado com sucesso');
   }
 
   function handleRecomecarDoZero() {
+    if (bloqueadoSemInternet()) return;
     haptic('medium');
     const reset = { configurado: false, valorMensal: 0, diasDoMes: 30, dataInicio: null, transacoes: [] };
     persistir(reset); setState(reset); setShowConfirmRecomecar(false);
@@ -3814,10 +3925,10 @@ function App({ chave = SK }) {
     localStorage.removeItem('onboardingSeen'); setOnboardingVisto(false);
   }
 
-  const renderTela = () => {
+  const renderTela = tela => {
     switch (tela) {
       case TELAS.config:    return <TelaConfig onIniciar={handleIniciar} saldoAnterior={state.saldoAnterior || 0} onCancelar={prevStateRef.current ? handleCancelarNovoMes : handleVoltarParaOnboarding} initialConfig={state.configurado ? state : null} />;
-      case TELAS.painel:    return <TelaPainel state={state} flashId={flashId} flashType={flashType} onRegistrarGasto={() => setTela(TELAS.gasto)} onAdicionarExtra={() => setTela(TELAS.extra)} onHistorico={() => setTela(TELAS.historico)} onOpenMenu={() => setShowMenu(true)} onAnalise={() => setTela(TELAS.analise)} onEditar={item => handleEditar(item, TELAS.painel)} onExcluir={handleExcluir} onFechamento={() => setTela(TELAS.fechamento)} lembrarBackup={deveLembrarBackup(state, backupInfo)} onBackup={handleExportarDados} onAdiarBackup={handleAdiarBackup} />;
+      case TELAS.painel:    return <TelaPainel state={state} flashId={flashId} flashType={flashType} onRegistrarGasto={() => setTela(TELAS.gasto)} onAdicionarExtra={() => setTela(TELAS.extra)} onHistorico={() => setTela(TELAS.historico)} onOpenMenu={() => setShowMenu(true)} onAnalise={() => setTela(TELAS.analise)} onEditar={item => handleEditar(item, TELAS.painel)} onExcluir={handleExcluir} onFechamento={() => setTela(TELAS.fechamento)} lembrarBackup={deveLembrarBackup(state, backupInfo)} onBackup={handleExportarDados} onAdiarBackup={handleAdiarBackup} avisoEnvio={envio ? avisoDeEnvio(envio, Date.now()) : null} onReenviar={handleReenviar} />;
       case TELAS.fechamento: return <TelaFechamentoCiclo state={state} onNovoMes={() => setShowNovoMes(true)} onHistorico={() => setTela(TELAS.historico)} onVoltar={() => setTela(TELAS.painel)} />;
       case TELAS.gasto:     return <TelaEntrada tipo="gasto"  minDate={state.dataInicio ? fmtDateKey(new Date(state.dataInicio).toISOString()) : null} onSalvar={v => handleEntrada('gasto', v)}  onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setTela(TELAS.painel); }} />;
       case TELAS.extra:     return <TelaEntrada tipo="extra"  minDate={state.dataInicio ? fmtDateKey(new Date(state.dataInicio).toISOString()) : null} onSalvar={v => handleEntrada('extra', v)}  onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setTela(TELAS.painel); }} />;
@@ -3839,7 +3950,7 @@ function App({ chave = SK }) {
           <div ref={scrollRef} style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
             {!onboardingVisto ? (
               <OnboardingScreen onComecar={handleOnboardingVisto} />
-            ) : renderTela()}
+            ) : renderTela(sinc && !state.configurado ? TELAS.config : tela)}
           </div>
           {onboardingVisto && showTabBar && <TabBar tela={tela} onChange={setTela} />}
           {onboardingVisto && (
@@ -3859,6 +3970,7 @@ function App({ chave = SK }) {
                       { label: 'Importar backup', sub: 'Restaurar dados de um arquivo JSON', ico: '📂', action: () => { setShowMenu(false); handleImportarDados(); }, danger: false },
                       { label: 'Como funciona?', sub: 'Ver o tutorial do app', ico: '💡', action: () => { setShowMenu(false); handleVoltarParaOnboarding(); }, danger: false },
                       { label: 'Recomeçar do zero', sub: 'Apaga tudo e vai para o início', ico: '🗑️', action: () => { setShowMenu(false); openRecomecarDialog(); }, danger: true },
+                      ...(onSair ? [{ label: 'Sair', sub: 'Sair da sua conta neste aparelho', ico: '🚪', action: () => { setShowMenu(false); handleSair(); }, danger: false }] : []),
                     ].map((item, i) => (
                       <button key={i} onClick={item.action} style={{
                         width: '100%', padding: '14px 16px', borderRadius: 14, border: 'none',
@@ -3892,7 +4004,7 @@ function App({ chave = SK }) {
                     <div style={{ width: 36, height: 4, borderRadius: 100, background: T.sep, margin: '12px auto 20px' }} />
                     <div style={{ fontSize: 20, fontWeight: 800, color: T.text, marginBottom: 8 }}>Tem certeza?</div>
                     <div style={{ fontSize: 14, color: T.textSec, lineHeight: 1.55, marginBottom: numCiclos > 0 ? 10 : 24 }}>
-                      Todas as suas movimentações e histórico serão apagados permanentemente. Essa ação não pode ser desfeita.
+                      Todas as suas movimentações e histórico serão apagados permanentemente{sinc ? ', neste aparelho e online' : ''}. Essa ação não pode ser desfeita.
                     </div>
                     {numCiclos > 0 && (
                       <div style={{ background: T.redLight, border: `1px solid ${T.red}33`, borderRadius: 12, padding: '10px 14px', marginBottom: 24, display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -3926,6 +4038,25 @@ function App({ chave = SK }) {
                 </div>
                 );
               })()}
+              {showSair && (
+                <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 100 }}>
+                  <div role="dialog" aria-modal="true" aria-label="Sair com alterações por enviar" className="pop-in" style={{ background: T.card, borderRadius: '20px 20px 0 0', padding: '6px 20px 32px', width: '100%' }}>
+                    <div style={{ width: 36, height: 4, borderRadius: 100, background: T.sep, margin: '12px auto 20px' }} />
+                    <div style={{ fontSize: 20, fontWeight: 800, color: T.text, marginBottom: 8 }}>Sair agora?</div>
+                    <div style={{ fontSize: 14, color: T.textSec, lineHeight: 1.55, marginBottom: 24 }}>
+                      Há alterações que ainda não foram enviadas. Elas ficam guardadas neste aparelho e são enviadas na próxima vez que você entrar aqui com a mesma conta.
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <button onClick={() => { setShowSair(false); onSair(); }} style={{ width: '100%', height: 52, borderRadius: T.r16, border: 'none', background: T.blue, color: '#fff', fontSize: 16, fontWeight: 800, fontFamily: T.font, cursor: 'pointer' }}>
+                        Sair mesmo assim
+                      </button>
+                      <button onClick={() => setShowSair(false)} style={{ width: '100%', height: 44, borderRadius: T.r14, border: 'none', background: 'none', cursor: 'pointer', color: T.textSec, fontSize: 14, fontWeight: 600, fontFamily: T.font }}>
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
               {importPending && (
                 <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 100 }}>
                   <div role="dialog" aria-modal="true" className="pop-in" style={{ background: T.card, borderRadius: '20px 20px 0 0', padding: '6px 20px 32px', width: '100%' }}>
@@ -3957,6 +4088,7 @@ function App({ chave = SK }) {
     </div>
   );
 
+  if (carregando) return <TelaEspera T={T} onTentar={() => window.location.reload()} />;
   if (isMobile) return appContent;
 
   return (
@@ -3971,7 +4103,9 @@ function App({ chave = SK }) {
 // ─── Portão de sessão ─────────────────────────────────────────────────────────
 // Com o Supabase configurado, decide entre o login e o app. Quem já tem dados neste aparelho
 // entra direto por eles, com ou sem rede, enquanto o acesso é conferido.
-const api = supabase && criarApi(supabase);
+
+// As abas dividem a mesma fila: só uma envia por vez, para não retirar o que a outra acrescentou.
+const travaEntreAbas = nome => fn => navigator.locks ? navigator.locks.request(nome, fn) : fn();
 
 function PortaoDeSessao() {
   const [usuario, setUsuario]               = React.useState(() => usuarioSalvo(localStorage));
@@ -3980,6 +4114,15 @@ function PortaoDeSessao() {
   const [acesso, setAcesso]                 = React.useState({}); // { uid, situacao }
   const [tentativa, setTentativa]           = React.useState(0);
   const uid = usuario?.id;
+  const chave = uid && chaveEstado(uid);
+  const conferirDeNovo = () => setTentativa(n => n + 1);
+  const { api, sinc } = React.useMemo(() => {
+    if (!uid) return {};
+    const api = criarApi(supabase, uid);
+    return { api, sinc: criarSincronizador({
+      api, armazenamento: localStorage, uid, aoRecusar: conferirDeNovo, comTrava: travaEntreAbas(chaveFila(uid)),
+    }) };
+  }, [uid]);
 
   React.useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((evento, sessao) => {
@@ -3999,13 +4142,22 @@ function PortaoDeSessao() {
   React.useEffect(() => {
     if (!uid) return;
     let vale = true;
-    const concluir = situacao => { if (vale) setAcesso({ uid, situacao }); };
-    setAcesso({});
-    verificarAcesso(api, usuario).then(concluir, erro => concluir(erro.semRede ? 'semRede' : 'erro'));
+    conferirAcesso({
+      verificar: () => verificarAcesso(api, usuario),
+      temDados: () => Boolean(loadState(chave)),
+      baixar: () => sinc.abrir(),
+    }).then(nova => {
+      if (vale) setAcesso(antes => ({ uid, situacao: proximaSituacao(antes.uid === uid ? antes.situacao : undefined, nova) }));
+    });
     return () => { vale = false; };
   }, [uid, tentativa]);
 
-  const chave = uid && chaveEstado(uid);
+  // Quem abriu sem internet, pelos dados do aparelho, tem o acesso conferido quando ela volta.
+  React.useEffect(() => {
+    window.addEventListener('online', conferirDeNovo);
+    return () => window.removeEventListener('online', conferirDeNovo);
+  }, []);
+
   const temCache = React.useMemo(() => Boolean(chave && loadState(chave)), [chave]);
   const situacao = acesso.uid === uid ? acesso.situacao : undefined; // undefined: conferindo
   const aoSair = () => sair(supabase);
@@ -4013,8 +4165,8 @@ function PortaoDeSessao() {
   switch (decidirTela({ uid, sessaoLida, situacao, temCache })) {
     case 'login':       return <TelaLogin T={T} onEntrar={() => entrarComGoogle(supabase)} falhouAoVoltar={falhouAoVoltar} />;
     case 'negado':      return <TelaLogin T={T} naoAutorizado email={usuario.email} onSair={aoSair} />;
-    case 'app':         return <ErrorBoundary key={chave} chave={chave}><App chave={chave} /></ErrorBoundary>;
-    case 'semServidor': return <TelaSemAcessoAoServidor T={T} semRede={situacao === 'semRede'} onTentar={() => setTentativa(n => n + 1)} onSair={aoSair} />;
+    case 'app':         return <ErrorBoundary key={chave} chave={chave} uid={uid}><App chave={chave} sinc={sinc} onSair={aoSair} /></ErrorBoundary>;
+    case 'semServidor': return <TelaSemAcessoAoServidor T={T} semRede={situacao === 'semRede'} onTentar={() => { setAcesso({}); conferirDeNovo(); }} onSair={aoSair} />;
     // Recarregar também desfaz uma leitura de sessão que ficou presa.
     default:            return <TelaEspera T={T} onTentar={() => window.location.reload()} />;
   }

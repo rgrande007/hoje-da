@@ -357,3 +357,60 @@ test('TelaLogin tem o texto "Entrar com Google" e "Seu acesso ainda não foi lib
   assert.ok(tela.includes('Sem internet. Tente de novo.'));
   assert.ok(!/textTransform: 'uppercase'|→/.test(tela), 'rótulo fora do padrão');
 });
+
+// ─── Sincronização com o banco ──────────────────────────────────────────────
+test('sanitizeState mantém o id do ciclo atual e dos arquivados', () => {
+  const { sanitizeState } = app();
+  const s = sanitizeState({ ...estadoCom(100), cicloId: 'c1', ciclosAnteriores: [{ id: 'c0', transacoes: [] }] });
+  assert.equal(s.cicloId, 'c1');
+  assert.equal(s.ciclosAnteriores[0].id, 'c0');
+});
+
+test('novo ciclo leva o id do ciclo para o arquivado', () => {
+  assert.ok(/id: state\.cicloId/.test(corpoDe('function handleNovoMes(', 'function handleCancelarNovoMes(')));
+});
+
+test('editar o ciclo mantém o id; um ciclo novo não herda o do anterior', () => {
+  const corpo = corpoDe('function handleIniciar(', 'function handleEntrada(');
+  assert.ok(/isEditing && prevStateRef\.current\.cicloId \? \{ cicloId: prevStateRef\.current\.cicloId \} : \{\}/.test(corpo));
+  assert.ok(corpo.indexOf('cicloId') < corpo.indexOf('prevStateRef.current = null'), 'lido depois de limpar a referência');
+});
+
+test('editar e apagar checam a conexão antes de alterar', () => {
+  assert.ok(SCRIPT.includes('Sem internet. Editar e apagar voltam quando a conexão voltar.'));
+  for (const [ini, fim, altera] of [
+    ['function handleEditar(', 'function handleSalvarEdicao(', 'setTela('],
+    ['function handleSalvarEdicao(', 'function handleExcluir(', 'update('],
+    ['function handleExcluir(', 'function handleNovoMes(', 'update('],
+    ['function handleIniciar(', 'function handleEntrada(', 'persistir('],
+    ['function handleEditarCiclo(', 'function handleVoltarParaOnboarding(', 'setTela('],
+    ['function handleConfirmarImport(', 'function handleRecomecarDoZero(', 'persistir('],
+    ['function handleRecomecarDoZero(', 'const renderTela', 'persistir('],
+  ]) {
+    const corpo = corpoDe(ini, fim);
+    const checa = corpo.indexOf('bloqueadoSemInternet()');
+    assert.ok(checa >= 0 && checa < corpo.indexOf(altera), `${ini} altera sem checar a conexão`);
+  }
+  assert.ok(!corpoDe('function handleEntrada(', 'const [editReturnTela').includes('bloqueadoSemInternet'), 'lançar precisa funcionar sem internet');
+});
+
+test('estado baixado do banco só substitui o local com a fila vazia', () => {
+  // A regra em si é testada em sessaoSync.test.mjs; aqui, que o App não troca o estado por fora dela.
+  const corpo = corpoDe('async function sincronizar(', 'function update(');
+  assert.ok(/setState\(prev => sinc\.podeSubstituir\(prev\) \? estado : prev\)/.test(corpo));
+  assert.ok(/prevStateRef\.current/.test(corpo), 'troca o estado com o ciclo em edição');
+});
+
+test('sem sessão, nada da sincronização roda', () => {
+  const corpo = corpoDe('function App(', 'function PortaoDeSessao(');
+  for (const chamada of ['sinc.registrarMudanca(', 'sinc.assinar(']) {
+    const i = corpo.indexOf(chamada);
+    assert.ok(i > 0 && corpo.slice(0, i).slice(-160).includes('if (!sinc) return;'), `${chamada} sem a checagem`);
+  }
+  assert.ok(/onSair \? \[\{ label: 'Sair'/.test(corpo), '"Sair" sem depender da sessão');
+});
+
+test('desfazer exclusão não lê a referência dentro do update (ela já foi limpa quando ele roda)', () => {
+  const corpo = corpoDe('function handleExcluir(', 'function handleNovoMes(');
+  assert.ok(!/update\(prev => \(\{[^;]*deletedRef\.current/.test(corpo));
+});

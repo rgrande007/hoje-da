@@ -28,7 +28,9 @@ function emPartes(lista, tamanho) {
   return partes;
 }
 
-export function criarApi(supabase) {
+// `uid`: só atende enquanto a sessão for desta pessoa. Outra aba pode trocar a conta, e o que está
+// na fila de uma pessoa não pode ser gravado na conta da outra.
+export function criarApi(supabase, uid) {
   // Chamada antes de todo pedido: sem sessão válida o Supabase o enviaria como anônimo, e a
   // recusa pareceria falta de autorização.
   async function idDaPessoa() {
@@ -38,6 +40,7 @@ export function criarApi(supabase) {
     // O mesmo erro serve para conexão perdida (status 0) e servidor fora do ar (5xx).
     if (error) throw error.name === 'AuthRetryableFetchError' && error.status === 0 ? semRede(error) : error;
     if (!data.session) throw new Error('Sessão encerrada');
+    if (uid && data.session.user.id !== uid) throw new Error('Sessão de outra pessoa');
     return data.session.user.id;
   }
 
