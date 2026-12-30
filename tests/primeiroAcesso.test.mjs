@@ -94,7 +94,8 @@ test('importar um backup também espera a importação terminar', async () => {
   assert.equal(avisoAntesDeImportarBackup(null), null);
   ap.api.falha = falharEm('salvar', 'lancamentos');
   await assert.rejects(ap.trazer());
-  assert.match(avisoAntesDeImportarBackup(ap.oferta()), /^Termine de trazer seus dados, ou desista .*backup\.$/);
+  assert.equal(avisoAntesDeImportarBackup(ap.oferta()), 'Termine de trazer seus dados antes de importar um backup.');
+  assert.equal(avisoAntesDeImportarBackup(ap.oferta(), true), 'Termine de trazer seus dados, ou desista de trazer, antes de importar um backup.');
 });
 
 test('recusada pelo banco: troca os ids, guarda antes de repetir e tenta uma vez só', async () => {
@@ -387,6 +388,8 @@ test('textos do resumo e do erro', () => {
   assert.equal(textoDoErro({ semRede: true }), 'Não deu para trazer agora. Tente de novo.');
   assert.match(textoDoErro({ semEspaco: true }), /espaço/);
   assert.match(textoDoErro(new Error(), true), /painel/);
+  // Recusa que não passa (é quando "Desistir de trazer" aparece).
+  assert.equal(textoDoErro(new Error(), false, true), 'A sua conta não aceitou parte destes dados. Tentar de novo não deve resolver.');
 });
 
 test('modo de uso: vai para a conta com nome e foto, e só então fica lembrado', async () => {

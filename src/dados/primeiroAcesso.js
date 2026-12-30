@@ -170,8 +170,9 @@ export const avisoAntesDeTrocarCiclo = oferta =>
   oferta?.interrompida ? 'Termine de trazer seus dados antes de começar um novo ciclo.' : null;
 
 // Restaurar um backup troca tudo o que está na conta, e o resto da importação entraria por cima dele.
-export const avisoAntesDeImportarBackup = oferta =>
-  oferta?.interrompida ? 'Termine de trazer seus dados, ou desista de trazer, antes de importar um backup.' : null;
+// `daParaDesistir`: a última tentativa terminou numa recusa que dá a opção de desistir (ver podeDesistir).
+export const avisoAntesDeImportarBackup = (oferta, daParaDesistir = false) =>
+  oferta?.interrompida ? `Termine de trazer seus dados${daParaDesistir ? ', ou desista de trazer,' : ''} antes de importar um backup.` : null;
 
 const contar = (n, um, varios) => n === 1 ? `1 ${um}` : `${n} ${varios}`;
 
@@ -190,9 +191,11 @@ export function textoDoPeriodo(periodo) {
 }
 
 // `bloqueada`: a conta recusou um item da fila, e nada passa antes de ele ser resolvido.
-export function textoDoErro(erro, bloqueada) {
+// `daParaDesistir`: ver podeDesistir.
+export function textoDoErro(erro, bloqueada, daParaDesistir = false) {
   if (erro.semEspaco) return 'Falta espaço neste aparelho para trazer os dados. Libere um pouco e tente de novo.';
   if (bloqueada) return 'Um item não pôde ser salvo na sua conta. Resolva-o no painel antes de trazer os dados.';
+  if (daParaDesistir) return 'A sua conta não aceitou parte destes dados. Tentar de novo não deve resolver.';
   return 'Não deu para trazer agora. Tente de novo.';
 }
 

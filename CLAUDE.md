@@ -3,14 +3,15 @@
 ## Stack
 - React 18.3.1 (npm, empacotado no build). Não há mais React/Babel por CDN nem compilação no navegador.
 - Vite 5 compila o JSX no build (`esbuild.jsx: 'automatic'`, então JSX não precisa de `import React`).
-- localStorage: chave `orcamento_diario_v6` (estado), `hd_backup` (lembrete de backup), `hd_notif` (lembrete diário).
+- Login com Google, banco no Supabase (`@supabase/supabase-js`) e uma fila de envio por pessoa. Sem `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` (ver `.env.example`) o app é só local, sem login.
+- localStorage: chave `orcamento_diario_v6` (estado sem login), `hd_backup` (lembrete de backup), `hd_notif` (lembrete diário). Com login, chaves `hd_*` por pessoa (`src/dados/cache.js`).
 - PWA: service worker em `sw.js` (estratégia `injectManifest` do `vite-plugin-pwa`). O manifest é gerado pelo plugin a partir do `vite.config.js`; não existe `public/manifest.json`.
 
 ## Comandos
 - `npm run dev` — servidor local (porta 5173). Service worker só roda no build.
 - `npm run build` — build de produção em `dist/`
 - `npm run preview` — serve o build (porta 4173), com service worker e modo offline
-- `npm test` — testes de regressão em `tests/`. `tests/extrair.js` carrega as funções puras de `src/main.jsx` (o código real, não uma cópia) e roda no fuso de Brasília. Uma função nova usada por outra também precisa entrar na lista `NOMES` do teste. O `test-scenarios.js` antigo testa uma *cópia* do `calcStats`.
+- `npm test` — testes em `tests/` (`*.test.js`, `*.test.mjs` e `tests/banco/*.test.mjs`; os de banco rodam localmente em PGlite, sem Docker nem nuvem). `tests/extrair.js` carrega as funções puras de `src/main.jsx` (o código real, não uma cópia) e roda no fuso de Brasília. Uma função nova usada por outra também precisa entrar na lista `NOMES` do teste. O `test-scenarios.js` antigo testa uma *cópia* do `calcStats`.
 - `node scripts/gerar-icones.js` — gera os ícones do PWA a partir de `BRAND/icone.svg`
 
 ## Publicação
@@ -18,10 +19,24 @@ A Vercel publica automaticamente a branch `main` (produção: hoje-da.vercel.app
 
 ## Arquitetura
 - `index.html` — só a casca: metatags, fontes, `src/estilos.css`, tela de abertura (`.boot`, trocada pelo React ao montar) e `<script type="module" src="/src/main.jsx">`.
-- `src/main.jsx` — todo o app: lógica, componentes e `App`. Componentes ficam neste arquivo.
+- `src/main.jsx` — lógica, componentes, `App` e o portão de sessão (`PortaoDeSessao`).
+- `src/telas/` — telas anteriores ao app: `TelaLogin`, `TelaModoUso`, `TelaTrazerDados`.
+- `src/dados/` — dados e sincronização, ESM sem JSX:
+  - `supabase` (cliente, ou `null` sem as variáveis) e `api` (acesso ao banco, entrada e saída da conta)
+  - `converter` (estado ↔ linhas), `fila` (operações a enviar), `sincronizar` (envio, download, importação), `estadoLocal` (ajustes do estado do aparelho)
+  - `sessaoSync` (sincronização de uma pessoa com sessão), `cache` (nomes das chaves locais)
+  - `portao` (que tela mostrar) e `primeiroAcesso` (trazer os dados do aparelho, modo de uso)
+- `supabase/migrations/` — esquema do banco e regras de acesso por linha.
 - `src/android-frame.jsx` — moldura de celular usada no desktop (exporta `AndroidDevice`).
 - `src/estilos.css` — estilos globais (animações, foco visível, `prefers-reduced-motion`). Não coloque `<style>` dentro do `index.html`: no Windows, com caminho `a:\` minúsculo, o Vite falha no build ("No matching HTML proxy module").
 - State centralizado no componente `App` via `React.useState`.
+
+## Conta e sincronização
+- A decisão do portão é uma função pura (`decidirTela`, em `portao.js`) com teste em tabela (`tests/portao.test.mjs`). Estado novo de tela entra lá.
+- Dinheiro: centavos inteiros no banco (`Math.round(reais * 100)`), reais no `state`.
+- No caminho logado, a chave antiga `orcamento_diario_v6` nunca é gravada nem removida (um teste barra isso).
+- O service worker não intercepta o Supabase.
+- Supabase, Google e Vercel são configurados fora do repositório. O repositório é público: nenhum e-mail, valor real ou chave entra nele. As variáveis ficam em `.env.local` e na Vercel.
 
 ## Lógica financeira central
 ```javascript
@@ -48,12 +63,12 @@ valorDiarioBase = valorMensal / diasDoMes
 - Status canônicos: **Passou | Apertado | No plano | Com folga**
 
 ## Regras de desenvolvimento
-- Componentes ficam em `src/main.jsx` (não fragmentar em vários arquivos sem combinar com o dono)
-- Dependências npm: só `react`/`react-dom` em produção; o resto é devDependency de build/teste
+- Componentes do app ficam em `src/main.jsx`; `src/telas/` tem só as telas de entrada (não fragmentar mais sem combinar com o dono)
+- Dependências npm de produção: só `react`, `react-dom` e `@supabase/supabase-js`; o resto é devDependency de build/teste
 - Usar sempre a terminologia canônica acima nos textos visíveis ao usuário
 - Perguntar antes de implementar decisões de layout ou UX ambíguas
 - `corSaldo()` — É USADA em TelaAnalise (não é código morto)
-- Backend (login/sincronização/push) adiado por decisão do dono (nov/2026): o app é 100% local por enquanto
+- Backend: login e sincronização entraram na etapa 1; push e a área Casa ainda não
 
 ## Componentes principais (em `src/main.jsx`)
 | Componente | Responsabilidade |

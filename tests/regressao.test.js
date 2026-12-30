@@ -605,3 +605,21 @@ test('a conexão voltar durante a configuração do próximo ciclo não fecha o 
   assert.ok(/const faltaDados = \(\) => [^\n]*!trocandoCicloRef\.current && faltaBaixar\(/.test(portao));
   assert.ok(portao.includes('trocandoCicloRef={trocandoCicloRef}'));
 });
+
+test('service worker não intercepta o Supabase', () => {
+  const codigo = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'sw.js'), 'utf8');
+  const ouvintes = {};
+  const self = { addEventListener: (tipo, fn) => { ouvintes[tipo] = fn; }, location: new URL('https://app.exemplo.test/sw.js') };
+  const caches = { open: () => new Promise(() => {}) };
+  require('node:vm').runInNewContext(codigo, { self, caches, location: self.location, URL });
+  const interceptou = (url, method = 'GET') => {
+    let respondeu = false;
+    ouvintes.fetch({ request: { url, method }, respondWith: () => { respondeu = true; } });
+    return respondeu;
+  };
+  for (const caminho of ['/rest/v1/lancamentos?select=*', '/auth/v1/user', '/auth/v1/token?grant_type=pkce']) {
+    assert.equal(interceptou('https://projeto.supabase.co' + caminho), false, caminho);
+  }
+  assert.equal(interceptou('https://app.exemplo.test/index.html'), true); // o teste enxerga o que é interceptado
+  assert.ok(!/supabase/i.test(codigo));
+});

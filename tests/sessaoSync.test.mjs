@@ -785,3 +785,15 @@ test('primeiro download com o servidor fora: não insiste sozinho, e o próximo 
   await ap.sincronizar(); // é o que "Novo ciclo" pede (contaNaoConferida)
   assert.equal(ap.sinc.jaBaixou(), true);
 });
+
+test('envio que falha com a fila vazia não faz o download ser repetido sem parar', async () => {
+  let travado = false;
+  const ap = await aparelho({ estado: ciclo([A1]), comTrava: fn => travado ? Promise.reject(new Error('trava')) : fn() });
+  await (await aparelho({ api: ap.api, arm: memoria(), estado: ciclo([A1]) })).mudar(ciclo([A2, A1]));
+  assert.ok((await ap.sinc.sincronizarAgora()).estado);
+  await ap.mudar(ciclo([tx(34), A1])); // atropela o baixado: pede para refazer
+  assert.equal(ap.sinc.situacao().refazer, true);
+  travado = true;
+  assert.ok((await ap.sinc.sincronizarAgora()).erro);
+  assert.deepEqual([ap.sinc.situacao().pendentes, ap.sinc.situacao().refazer], [0, false]);
+});

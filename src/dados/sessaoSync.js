@@ -133,11 +133,11 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
   async function rodar(silencioso) {
     if (naoAnotado) registrarMudanca(naoAnotado);
     if (naoAnotado) return { estado: null, erro: erroDeEnvio };
+    perdido = false; // se o envio ou o download falhar, não insiste sozinho
     const erro = await enviar({ silencioso });
     if (erro) return { estado: null, erro };
 
     const antes = base;
-    perdido = false; // se este falhar, não insiste sozinho
     let novo;
     try {
       novo = manterIgnorados(antes, await baixarEstado(apiComPerfil));

@@ -8,7 +8,7 @@ export const chaveBase = uid => 'hd_base_' + uid;
 export const chaveIgnorados = uid => 'hd_ignorados_' + uid;
 // Modo de uso escolhido, como está na conta.
 export const chaveModo = uid => 'hd_modo_' + uid;
-// Resposta sobre trazer os dados do aparelho ('feita' ou 'pulada') e o estado preparado para isso
+// Resposta sobre trazer os dados do aparelho ('feita', 'pulada' ou 'desistida') e o estado preparado para isso
 // (ver primeiroAcesso.js). Não saem em apagarCopia: sem elas os mesmos dados iriam de novo, com outros ids.
 export const chaveImportacao = uid => 'hd_importacao_' + uid;
 export const chaveImportando = uid => 'hd_importando_' + uid;

@@ -4348,7 +4348,8 @@ const travaEntreAbas = nome => fn => navigator.locks ? navigator.locks.request(n
 // não pode mudar nada, e o que é baixado no fim entra no aparelho sem passar por ele.
 // `aoFalhar`: a oferta precisa ser lida de novo, porque a conta pode ter recebido uma parte.
 // `onFim(refazer)`: `refazer` se a conta recebeu só uma parte e precisa ser baixada de novo.
-function TrazerDados({ api, sinc, uid, email, oferta, reaberta, aoRecusar, aoFalhar, onFim, onSair }) {
+// `aoSaberSeDesiste`: depois de uma falha, se a tela passou a oferecer "Desistir de trazer".
+function TrazerDados({ api, sinc, uid, email, oferta, reaberta, aoRecusar, aoFalhar, aoSaberSeDesiste, onFim, onSair }) {
   const [ocupado, setOcupado]     = React.useState(false);
   const [falha, setFalha]         = React.useState(null); // { erro, bloqueada }
   const { pedirSaida, janelaSair } = useSaida(sinc, onSair);
@@ -4384,10 +4385,13 @@ function TrazerDados({ api, sinc, uid, email, oferta, reaberta, aoRecusar, aoFal
     onFim(true);
   }
 
+  const daParaDesistir = podeDesistir(falha?.erro, oferta, falha?.bloqueada);
+  React.useEffect(() => { if (falha) aoSaberSeDesiste(daParaDesistir); }, [falha, daParaDesistir]);
+
   return <>
     <TelaTrazerDados T={T} email={email} resumo={oferta.resumo} contaTemDados={Boolean(conta?.configurado || conta?.ciclosAnteriores.length)} encerraAtual={cicloAtualSeraEncerrado(oferta.estado, conta)}
-      pelaMetade={oferta.interrompida} semCiclo={!temCiclo} reaberta={reaberta} ocupado={ocupado} erro={falha && textoDoErro(falha.erro, falha.bloqueada)} resultado={resultado}
-      onDesistir={podeDesistir(falha?.erro, oferta, falha?.bloqueada) ? desistir : undefined}
+      pelaMetade={oferta.interrompida} semCiclo={!temCiclo} reaberta={reaberta} ocupado={ocupado} erro={falha && textoDoErro(falha.erro, falha.bloqueada, daParaDesistir)} resultado={resultado}
+      onDesistir={daParaDesistir ? desistir : undefined}
       onTrazer={trazer} onPular={() => onFim(pularImportacao(localStorage, uid))} onContinuar={() => onFim(false)} onSair={pedirSaida} />
     {janelaSair}
   </>;
@@ -4400,6 +4404,7 @@ function PortaoDeSessao() {
   const [acesso, setAcesso]                 = React.useState({}); // { uid, situacao, modo }
   const [pedida, setPedida]                 = React.useState({}); // { uid, tela }: 'trazer' ou 'modo', reaberta pelo menu
   const [respostas, setRespostas]           = React.useState(0);
+  const [podeDesistirDe, setPodeDesistirDe] = React.useState(null); // uid a quem a tela ofereceu desistir
   const trazendoRef = React.useRef(null); // uid de quem está na tela de trazer os dados
   const noAppRef = React.useRef(null); // uid de quem já viu o app desde que a página abriu
   const [tentativa, setTentativa]           = React.useState(0);
@@ -4497,8 +4502,8 @@ function PortaoDeSessao() {
   switch (tela) {
     case 'login':       return <TelaLogin T={T} onEntrar={() => entrarComGoogle(supabase)} falhouAoVoltar={falhouAoVoltar} />;
     case 'negado':      return <TelaLogin T={T} naoAutorizado email={usuario.email} onSair={aoSair} />;
-    case 'app':         return <ErrorBoundary key={chave} chave={chave} uid={uid}><App chave={chave} sinc={sinc} onSair={aoSair} onFaltaConta={recomecar} trocandoCicloRef={trocandoCicloRef} modo={modo} onModoDeUso={pedir('modo')} onTrazerDados={oferta && pedir('trazer')} onTerminarDeTrazer={oferta?.interrompida ? pedir('trazer') : undefined} avisoTrocarCiclo={avisoAntesDeTrocarCiclo(oferta)} avisoImportarBackup={avisoAntesDeImportarBackup(oferta)} /></ErrorBoundary>;
-    case 'trazer':      return <TrazerDados key={uid} api={api} sinc={sinc} uid={uid} email={usuario.email} oferta={oferta} reaberta={reaberta === 'trazer'} aoRecusar={conferirDeNovo} aoFalhar={() => setRespostas(n => n + 1)} onFim={aoTerminarDeTrazer} onSair={aoSair} />;
+    case 'app':         return <ErrorBoundary key={chave} chave={chave} uid={uid}><App chave={chave} sinc={sinc} onSair={aoSair} onFaltaConta={recomecar} trocandoCicloRef={trocandoCicloRef} modo={modo} onModoDeUso={pedir('modo')} onTrazerDados={oferta && pedir('trazer')} onTerminarDeTrazer={oferta?.interrompida ? pedir('trazer') : undefined} avisoTrocarCiclo={avisoAntesDeTrocarCiclo(oferta)} avisoImportarBackup={avisoAntesDeImportarBackup(oferta, podeDesistirDe === uid)} /></ErrorBoundary>;
+    case 'trazer':      return <TrazerDados key={uid} api={api} sinc={sinc} uid={uid} email={usuario.email} oferta={oferta} reaberta={reaberta === 'trazer'} aoRecusar={conferirDeNovo} aoFalhar={() => setRespostas(n => n + 1)} aoSaberSeDesiste={sim => setPodeDesistirDe(sim ? uid : null)} onFim={aoTerminarDeTrazer} onSair={aoSair} />;
     case 'modo':        return <TelaModoUso key={uid} T={T} modoAtual={modo === 'nenhum' || modo === 'desconhecido' ? null : modo} onEscolher={aoEscolherModo} onVoltar={reaberta === 'modo' ? () => setPedida({}) : undefined} />;
     case 'semServidor': return (
       <>
