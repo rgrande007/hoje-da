@@ -42,7 +42,9 @@ const estadoExemplo = () => limpar({
   ciclosAnteriores: [arquivado('10', 1), arquivado('11', 2)],
 });
 
-const idaEVolta = s => linhasParaEstado(estadoParaLinhas(s));
+// O banco numera os lançamentos (`seq`) na ordem em que as linhas são inseridas.
+const comoNoBanco = linhas => ({ ...linhas, lancamentos: linhas.lancamentos.map((l, i) => ({ ...l, seq: i + 1 })) });
+const idaEVolta = s => linhasParaEstado(comoNoBanco(estadoParaLinhas(s)));
 
 test('ida e volta devolve o mesmo estado', () => {
   const s = garantirIds(estadoExemplo());
@@ -74,10 +76,10 @@ test('19,99 e 0,1 + 0,2 viram 1999 e 30 centavos e voltam iguais', () => {
   s.transacoes[0].valor = 19.99;
   s.transacoes[1].valor = 0.1 + 0.2;
   const linhas = estadoParaLinhas(s);
-  const [a, b] = linhas.lancamentos.filter(l => l.ciclo_id === s.cicloId);
+  const [a, b] = [0, 1].map(i => linhas.lancamentos.find(l => l.id === s.transacoes[i].id));
   assert.equal(a.valor_centavos, 1999);
   assert.equal(b.valor_centavos, 30);
-  const volta = linhasParaEstado(linhas);
+  const volta = linhasParaEstado(comoNoBanco(linhas));
   assert.equal(volta.transacoes[0].valor, 19.99);
   assert.equal(volta.transacoes[1].valor, 0.3);
 });
@@ -119,7 +121,7 @@ test('estado não configurado com saldo anterior vira saldo pendente', () => {
   assert.equal(linhas.saldoPendenteCentavos, -8745);
   assert.equal(linhas.ciclos.length, 1);
   assert.notEqual(linhas.ciclos[0].encerrado_em, null);
-  assert.deepEqual(linhasParaEstado(linhas), s);
+  assert.deepEqual(linhasParaEstado(comoNoBanco(linhas)), s);
 });
 
 test('banco vazio devolve estado não configurado', () => {
@@ -131,7 +133,7 @@ test('banco vazio devolve estado não configurado', () => {
 
 test('horário do lançamento volta idêntico (ISO)', () => {
   const s = garantirIds(estadoExemplo());
-  const linhas = estadoParaLinhas(s);
+  const linhas = comoNoBanco(estadoParaLinhas(s));
   assert.equal(idaEVolta(s).transacoes[0].data, '2026-12-08T21:37:42.517Z');
   // o Postgres devolve timestamptz com "+00:00" em vez de "Z"
   const doBanco = v => v && v.replace('Z', '+00:00');
@@ -145,8 +147,7 @@ test('horário do lançamento volta idêntico (ISO)', () => {
 
 test('linhas fora de ordem voltam ordenadas: arquivados por início, lançamentos do mais novo', () => {
   const s = garantirIds(estadoExemplo());
-  s.transacoes.splice(2, 1); // sem empate de horário
-  const { ciclos, lancamentos } = estadoParaLinhas(s);
+  const { ciclos, lancamentos } = comoNoBanco(estadoParaLinhas(s));
   const volta = linhasParaEstado({ ciclos: [...ciclos].reverse(), lancamentos: [...lancamentos].reverse(), saldoPendenteCentavos: 0 });
   assert.deepEqual(volta, s);
 });
@@ -201,4 +202,87 @@ test('mais de um ciclo aberto: o de início mais recente é o atual, os outros f
   assert.equal(v.totalGastos, 300);
   assert.equal(v.totalEntradas, 50);
   assert.equal(v.saldoFinal, 750);
+});
+
+test('mesmo horário: a ordem vem de seq, não da ordem em que o banco devolve', () => {
+  const data = '2026-12-07T15:00:00.000Z';
+  const linha = (id, seq) =>
+    ({ id, ciclo_id: 'c', tipo: 'gasto', valor_centavos: 100, categoria: null, descricao: '', data, origem: 'tela', seq });
+  const ciclos = [{ id: 'c', inicio: data, dias: 30, valor_livre_centavos: 1000, encerrado_em: null }];
+  const ids = lancamentos => linhasParaEstado({ ciclos, lancamentos, saldoPendenteCentavos: 0 }).transacoes.map(t => t.id);
+  const [a, b, c] = [linha('a', 2), linha('b', 3), linha('c', 1)];
+  // maior seq = registrado por último = primeiro da lista, como o app faz ao registrar
+  assert.deepEqual(ids([a, b, c]), ['b', 'a', 'c']);
+  assert.deepEqual(ids([c, b, a]), ['b', 'a', 'c']);
+  // sem seq, desempata por id
+  const semSeq = [a, b, c].map(({ seq, ...l }) => l);
+  assert.deepEqual(ids([...semSeq].reverse()), ['a', 'b', 'c']);
+});
+
+test('as linhas não levam seq e vão do registro mais antigo para o mais novo', () => {
+  const s = garantirIds(estadoExemplo());
+  const { lancamentos } = estadoParaLinhas(s);
+  assert.ok(lancamentos.every(l => !('seq' in l)));
+  assert.deepEqual(lancamentos.filter(l => l.ciclo_id === s.cicloId).map(l => l.id), s.transacoes.map(t => t.id).reverse());
+});
+
+test('sem crypto.randomUUID (HTTP na rede local) os ids continuam sendo UUID', () => {
+  Object.defineProperty(crypto, 'randomUUID', { value: undefined, configurable: true });
+  try {
+    assert.equal(crypto.randomUUID, undefined);
+    const s = garantirIds(estadoExemplo());
+    const ids = [s.cicloId, ...s.ciclosAnteriores.map(c => c.id), s.transacoes[1].id];
+    for (const id of ids) {
+      assert.ok(ehUuid(id), id);
+      assert.match(id, /^.{14}4.{4}[89ab]/, 'versão 4');
+    }
+    assert.equal(new Set(ids).size, ids.length);
+  } finally {
+    delete crypto.randomUUID;
+  }
+});
+
+test('ciclo arquivado incompleto ainda gera linha que o banco aceita', () => {
+  const s = garantirIds(limpar({
+    configurado: false, valorMensal: 0, diasDoMes: 30, dataInicio: null, transacoes: [],
+    ciclosAnteriores: [
+      { transacoes: [tx('a', 'gasto', 10, '2026-10-10T15:00:00.000Z')] },
+      { dataInicio: 'ontem', dataFim: 'x', diasDoMes: -3, valorMensal: -50, transacoes: [] },
+      { dataInicio: '2026-09-05T03:00:00.000Z', diasDoMes: '29.6', valorMensal: 'abc', saldoFinal: 'abc' },
+    ],
+  }));
+  const { ciclos, lancamentos } = estadoParaLinhas(s);
+  assert.equal(ciclos.length, 3);
+  assert.equal(lancamentos.length, 1);
+  assert.deepEqual(ciclos.map(c => c.dias), [1, 1, 30]);
+  assert.deepEqual(ciclos.map(c => c.valor_livre_centavos), [0, 0, 0]);
+  assert.equal(ciclos[2].saldo_final_centavos, null);
+  for (const c of ciclos) {
+    assert.ok(!isNaN(Date.parse(c.inicio)) && !isNaN(Date.parse(c.encerrado_em)));
+  }
+});
+
+test('lançamento que o banco recusaria fica fora das linhas e é devolvido em ignorados', () => {
+  const s = garantirIds(estadoExemplo());
+  const bom = s.transacoes[0];
+  const ruins = [{ valor: 0 }, { valor: -5 }, { valor: 0.004 }, { valor: NaN }, { valor: Infinity },
+    { valor: 'abc' }, { valor: 3e7 }, { tipo: 'outro' }, { data: 'ontem' }]
+    .map(erro => ({ ...bom, id: crypto.randomUUID(), ...erro }));
+  const { lancamentos, ignorados } = estadoParaLinhas({ ...s, transacoes: [bom, ...ruins] });
+  assert.deepEqual(ignorados, ruins);
+  assert.equal(lancamentos.length, 5); // o bom e os 4 arquivados
+  assert.ok(lancamentos.every(l => l.valor_centavos > 0));
+  assert.deepEqual(estadoParaLinhas(s).ignorados, []);
+});
+
+test('ciclos com o mesmo início: o aberto é o atual, depois encerramento e id decidem', () => {
+  const ciclo = (id, encerrado_em) =>
+    ({ id, inicio: '2026-12-05T03:00:00.000Z', dias: 30, valor_livre_centavos: 1000, encerrado_em });
+  const ciclos = [ciclo('c', '2026-12-07T00:00:00.000Z'), ciclo('a', null), ciclo('e', '2026-12-06T00:00:00.000Z'),
+    ciclo('d', '2026-12-07T00:00:00.000Z'), ciclo('b', null)];
+  for (const entrada of [ciclos, [...ciclos].reverse()]) {
+    const s = linhasParaEstado({ ciclos: entrada, lancamentos: [], saldoPendenteCentavos: 0 });
+    assert.equal(s.cicloId, 'b');
+    assert.deepEqual(s.ciclosAnteriores.map(c => c.id), ['e', 'c', 'd', 'a']);
+  }
 });

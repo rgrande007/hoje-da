@@ -51,6 +51,8 @@ create table lancamentos (
   origem text not null default 'tela' check (origem in ('tela','ia','conta_fixa','importado')),
   criado_em timestamptz not null default now(),
   atualizado_em timestamptz not null default now(),
+  -- Ordem de registro: desempata lançamentos com o mesmo horário. Só o banco escreve.
+  seq bigint generated always as identity,
   -- O lançamento e o ciclo são da mesma pessoa, mesmo sem acesso por linha.
   foreign key (ciclo_id, dono) references ciclos (id, dono) on delete cascade
 );

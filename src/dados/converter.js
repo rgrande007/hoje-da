@@ -12,12 +12,23 @@ function mapear(lista, fn) {
   return nova.some((item, i) => item !== lista[i]) ? nova : lista;
 }
 
-const comId = item => ehUuid(item.id) ? item : { ...item, id: crypto.randomUUID() };
+// crypto.randomUUID só existe em HTTPS/localhost (ver `novoId` em main.jsx). Aqui o fallback
+// também precisa ser um UUID v4, porque as colunas `id` do banco são `uuid`.
+function novoUuid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map(n => n.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+const comId = item => ehUuid(item.id) ? item : { ...item, id: novoUuid() };
 
 // Os ids novos são aleatórios: quem chama precisa guardar o estado devolvido.
 export function garantirIds(state) {
   const novo = { ...state };
-  if (state.configurado && !ehUuid(state.cicloId)) novo.cicloId = crypto.randomUUID();
+  if (state.configurado && !ehUuid(state.cicloId)) novo.cicloId = novoUuid();
   if (state.transacoes) novo.transacoes = mapear(state.transacoes, comId);
   if (state.ciclosAnteriores) {
     novo.ciclosAnteriores = mapear(state.ciclosAnteriores, ciclo => {
@@ -31,8 +42,24 @@ export function garantirIds(state) {
   return mudou ? novo : state;
 }
 
-const centavos = reais => reais == null ? null : Math.round(reais * 100);
+const MAX_INTEIRO = 2147483647; // limite das colunas `integer`
+const limitar = (n, min) => Math.min(MAX_INTEIRO, Math.max(min, n));
+
+// Devolve null para o que não cabe numa coluna `integer` (ausente, texto, infinito).
+function centavos(valor) {
+  const c = Math.round(Number(valor) * 100);
+  return valor != null && Math.abs(c) <= MAX_INTEIRO ? c : null;
+}
 const reais = cent => cent / 100;
+
+const dataValida = data => data && !isNaN(new Date(data).getTime()) ? data : null;
+
+// O sanitizeState já garante valor > 0, data válida, algum `tipo` e descrição em texto; falta
+// o valor que arredonda para 0 centavos (ou estoura a coluna) e o tipo desconhecido.
+const aceitoPeloBanco = t =>
+  (t.tipo === 'gasto' || t.tipo === 'extra') && centavos(t.valor) > 0 && dataValida(t.data) !== null;
+
+const ORIGENS = ['tela', 'ia', 'conta_fixa', 'importado'];
 
 const linhaLancamento = (t, cicloId) => ({
   id: t.id,
@@ -42,15 +69,17 @@ const linhaLancamento = (t, cicloId) => ({
   categoria: t.categoria ?? null,
   descricao: t.descricao ?? '',
   data: t.data,
-  origem: t.origem ?? 'tela',
+  origem: ORIGENS.includes(t.origem) ? t.origem : 'tela',
 });
 
+// O sanitizeState não conserta ciclos arquivados: um backup antigo ou editado à mão não pode
+// gerar uma linha recusada, ou o ciclo e os lançamentos dele se perderiam.
 const linhaCiclo = (id, ciclo, encerradoEm) => ({
   id,
   // `inicio` é obrigatório no banco; sem data, o app já trata o ciclo como começando hoje.
-  inicio: ciclo.dataInicio || encerradoEm || new Date().toISOString(),
-  dias: ciclo.diasDoMes,
-  valor_livre_centavos: centavos(ciclo.valorMensal),
+  inicio: dataValida(ciclo.dataInicio) || encerradoEm || new Date().toISOString(),
+  dias: limitar(Math.round(Number(ciclo.diasDoMes)) || 1, 1),
+  valor_livre_centavos: limitar(centavos(ciclo.valorMensal) ?? 0, 0),
   encerrado_em: encerradoEm,
   total_gastos_centavos: centavos(ciclo.totalGastos),
   total_entradas_centavos: centavos(ciclo.totalEntradas),
@@ -61,14 +90,20 @@ const linhaCiclo = (id, ciclo, encerradoEm) => ({
 export function estadoParaLinhas(state) {
   const ciclos = [];
   const lancamentos = [];
+  const ignorados = [];
+  // Do mais antigo para o mais novo (o app guarda o inverso): assim o `seq` que o banco dá
+  // cresce na ordem de registro, tanto na carga inicial quanto a cada lançamento novo.
   const juntar = (linha, transacoes) => {
     ciclos.push(linha);
-    for (const t of transacoes || []) lancamentos.push(linhaLancamento(t, linha.id));
+    for (const t of [...(transacoes || [])].reverse()) {
+      if (aceitoPeloBanco(t)) lancamentos.push(linhaLancamento(t, linha.id));
+      else ignorados.unshift(t);
+    }
   };
 
   for (const c of state.ciclosAnteriores || []) {
     // Arquivado nunca pode ir sem `encerrado_em`: voltaria como o ciclo atual.
-    const fim = c.dataFim || c.dataInicio || new Date().toISOString();
+    const fim = dataValida(c.dataFim) || dataValida(c.dataInicio) || new Date().toISOString();
     juntar(linhaCiclo(c.id, c, fim), c.transacoes);
   }
   if (state.configurado) {
@@ -76,8 +111,9 @@ export function estadoParaLinhas(state) {
   }
 
   // Num ciclo em andamento o saldo anterior já está somado em valorMensal.
-  const saldoPendenteCentavos = state.configurado ? 0 : centavos(state.saldoAnterior || 0);
-  return { ciclos, lancamentos, saldoPendenteCentavos };
+  const saldoPendenteCentavos = state.configurado ? 0 : centavos(state.saldoAnterior || 0) ?? 0;
+  // `ignorados`: lançamentos que o banco recusaria; quem chama decide o que fazer com eles.
+  return { ciclos, lancamentos, saldoPendenteCentavos, ignorados };
 }
 
 // O Postgres devolve timestamptz como "+00:00"; o app guarda e compara o texto com "Z".
@@ -120,14 +156,24 @@ function cicloArquivado(linha, transacoes) {
   return c;
 }
 
+const porId = (a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+
+// Mais novo primeiro, como o app grava. No mesmo horário (dias passados ficam todos ao meio-dia)
+// vale `seq`; sem ele, o id. Comparações que dão NaN (ambos sem `seq`) caem no critério seguinte.
+const ordemLancamentos = (a, b) =>
+  instante(b.data) - instante(a.data) || (b.seq ?? Infinity) - (a.seq ?? Infinity) || porId(a, b);
+
+// Do início mais antigo para o mais recente; no empate, o ciclo aberto fica por último.
+const fim = c => c.encerrado_em ? instante(c.encerrado_em) : Infinity;
+const ordemCiclos = (a, b) => instante(a.inicio) - instante(b.inicio) || fim(a) - fim(b) || porId(a, b);
+
 export function linhasParaEstado({ ciclos, lancamentos, saldoPendenteCentavos }) {
-  // O banco não guarda a ordem da lista: mais novo primeiro, como o app grava.
   const porCiclo = new Map(ciclos.map(c => [c.id, []]));
-  for (const l of [...lancamentos].sort((a, b) => instante(b.data) - instante(a.data))) {
+  for (const l of [...lancamentos].sort(ordemLancamentos)) {
     porCiclo.get(l.ciclo_id)?.push(lancamento(l));
   }
 
-  const ordenados = [...ciclos].sort((a, b) => instante(a.inicio) - instante(b.inicio));
+  const ordenados = [...ciclos].sort(ordemCiclos);
   const atual = ordenados.findLast(c => !c.encerrado_em);
   const ciclosAnteriores = ordenados
     .filter(c => c !== atual)
