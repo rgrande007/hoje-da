@@ -82,9 +82,11 @@ export async function baixarEstado(api) {
   return linhasParaEstado({ ciclos, lancamentos, saldoPendenteCentavos: perfil?.saldo_pendente_centavos ?? 0 });
 }
 
+// `periodo`: datas do primeiro e do último lançamento, ou null se não há nenhum.
 export function resumoLocal(estadoLocal) {
   const { ciclos, lancamentos } = estadoParaLinhas(estadoLocal);
-  return { lancamentos: lancamentos.length, ciclos: ciclos.length };
+  const datas = lancamentos.map(l => l.data).sort((a, b) => new Date(a) - new Date(b));
+  return { lancamentos: lancamentos.length, ciclos: ciclos.length, periodo: datas.length ? [datas[0], datas.at(-1)] : null };
 }
 
 // O ciclo atual do aparelho entra como encerrado quando a conta já tem um aberto.

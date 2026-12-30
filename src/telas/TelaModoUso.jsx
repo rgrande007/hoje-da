@@ -7,12 +7,14 @@ const OPCOES = [
   { modo: 'com_outra_pessoa', emoji: '🏡', titulo: 'Com outra pessoa', descricao: 'Vocês dividem os gastos da casa.', nota: 'A área Casa chega na próxima atualização.' },
 ];
 
+const BORDA = '#8490A5'; // 3,2:1 no branco: o cartão precisa ser visto como algo que se toca
+
 function Opcao({ T, opcao, marcada, onMarcar }) {
   const { modo, emoji, titulo, descricao, nota } = opcao;
   return (
     <label style={{
       position: 'relative', display: 'flex', alignItems: 'center', gap: 14, minHeight: 88, padding: '14px 16px', borderRadius: T.r20, textAlign: 'left', cursor: 'pointer',
-      background: marcada ? T.blueLight : T.card, border: `2px solid ${marcada ? T.blue : T.sep}`, transition: 'background 0.15s, border-color 0.15s',
+      background: marcada ? T.blueLight : T.card, border: `2px solid ${marcada ? T.blue : BORDA}`, transition: 'background 0.15s, border-color 0.15s',
     }}>
       {/* Cobre o cartão: assim o toque e o contorno de foco valem para ele inteiro. */}
       <input type="radio" name="modo" value={modo} checked={marcada} onChange={onMarcar} aria-labelledby={modo + '-titulo'} aria-describedby={modo + '-texto'} style={{
@@ -61,7 +63,7 @@ export function TelaModoUso({ T, modoAtual, onEscolher, onVoltar }) {
           <Opcao key={opcao.modo} T={T} opcao={opcao} marcada={modo === opcao.modo} onMarcar={() => { if (!salvando) setModo(opcao.modo); }} />
         ))}
       </div>
-      <Botao T={T} ocupado={salvando || !modo} textoOcupado={salvando ? 'Salvando…' : undefined} onClick={salvar}>{modo ? 'Continuar' : 'Escolha uma opção'}</Botao>
+      <Botao T={T} ocupado={salvando} textoOcupado="Salvando…" inativo={!modo} onClick={salvar}>{modo ? 'Continuar' : 'Escolha uma opção'}</Botao>
       <Aviso T={T}>{erro && 'Não deu para salvar agora. Tente de novo.'}</Aviso>
       {onVoltar && <Botao T={T} discreto ocupado={salvando} onClick={onVoltar}>Voltar</Botao>}
     </Moldura>

@@ -21,6 +21,9 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 @keyframes fadeIn    { from { opacity:0; } to { opacity:1; } }
 @keyframes popIn     { from { opacity:0; transform:scale(0.92); } to { opacity:1; transform:scale(1); } }
 @keyframes shimmer   { from { background-position: -200% 0; } to { background-position: 200% 0; } }
+@keyframes percorrer { from { transform: translateX(0); } to { transform: translateX(300%); } }
+/* Trecho curto que atravessa a borda de baixo enquanto algo é enviado: não diz quanto falta. */
+.barra-andamento { position: absolute; left: 0; bottom: 0; width: 25%; height: 5px; border-radius: 99px; animation: percorrer 1.1s ease-in-out infinite alternate; }
 .screen-enter { animation: slideUp 0.28s cubic-bezier(.2,.8,.3,1) both; }
 .screen-back  { animation: slideDown 0.22s cubic-bezier(.2,.8,.3,1) both; }
 .pop-in       { animation: popIn 0.2s cubic-bezier(.2,.8,.3,1) both; }
@@ -49,6 +52,7 @@ button:active { transform: scale(0.97); transition: transform 0.08s; }
 
 /* Quem pediu menos movimento no sistema não vê animações */
 @media (prefers-reduced-motion: reduce) {
+  .barra-andamento { display: none; } /* parada, pareceria concluída */
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;

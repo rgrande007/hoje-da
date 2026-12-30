@@ -66,5 +66,7 @@ export function memoria() {
     getItem: k => dados.has(k) ? dados.get(k) : null,
     setItem: (k, v) => { dados.set(k, String(v)); },
     removeItem: k => { dados.delete(k); },
+    get length() { return dados.size; },
+    key: i => [...dados.keys()][i] ?? null,
   };
 }

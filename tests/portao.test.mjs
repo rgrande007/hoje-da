@@ -37,31 +37,36 @@ test('sem pessoa: espera a sessão ser lida e depois pede o login, nunca o app',
 });
 
 // Depois do acesso: trazer os dados do aparelho, escolher o modo e só então o app.
+const SOZINHA = { automatica: true }, NO_MENU = { automatica: false };
 const PRIMEIRO_ACESSO = [
-  // trazer, trocarModo, modo,         noApp, situacao,   online, tela
-  [true,  false, 'nenhum',       false, 'liberado', true,  'trazer'],
-  [true,  false, 'so_eu',        false, undefined,  true,  'trazer'], // recarregou no meio: o app não aparece antes
-  [true,  false, 'desconhecido', false, 'semRede',  false, 'trazer'],
-  [true,  false, 'so_eu',        true,  'liberado', true,  'trazer'], // reaberta pelo menu
-  [false, false, 'nenhum',       false, 'liberado', true,  'modo'],
-  [false, true,  'so_eu',        true,  'liberado', true,  'modo'],   // reaberta pelo menu
-  [false, false, 'nenhum',       true,  'liberado', true,  'app'],    // descobriu com o app já em uso: fica para a próxima abertura
-  [false, false, 'desconhecido', false, undefined,  true,  'espera'],
-  [false, false, 'desconhecido', false, undefined,  false, 'app'],
-  [false, false, 'desconhecido', false, 'semRede',  true,  'app'],
-  [false, false, 'desconhecido', false, 'erro',     true,  'app'],
-  [false, false, 'desconhecido', true,  undefined,  true,  'app'],
-  [false, false, 'so_eu',        false, undefined,  true,  'app'],
-  [false, false, 'com_outra_pessoa', false, 'liberado', true, 'app'],
+  // oferta, reaberta, modo,         noApp, situacao,   online, tela
+  [SOZINHA, null, 'nenhum',       false, 'liberado', true,  'trazer'],
+  [SOZINHA, null, 'so_eu',        false, undefined,  true,  'trazer'], // recarregou no meio: o app não aparece antes
+  [SOZINHA, null, 'desconhecido', false, 'semRede',  false, 'trazer'],
+  [NO_MENU, null, 'nenhum',       false, 'liberado', true,  'modo'],   // pulou, ou outra pessoa já trouxe
+  [NO_MENU, null, 'so_eu',        false, 'liberado', true,  'app'],
+  [NO_MENU, 'trazer', 'so_eu',    true,  'liberado', true,  'trazer'], // reaberta pelo menu
+  [NO_MENU, 'modo', 'so_eu',      true,  'liberado', true,  'modo'],
+  [null, 'trazer', 'so_eu',       true,  'liberado', true,  'app'],    // outra aba já trouxe: não há o que mostrar
+  [null, null,   'nenhum',       false, 'liberado', true,  'modo'],
+  [null, 'modo', 'so_eu',        true,  'liberado', true,  'modo'],   // reaberta pelo menu
+  [null, null,   'nenhum',       true,  'liberado', true,  'app'],    // descobriu com o app já em uso: fica para a próxima abertura
+  [null, null, 'desconhecido', false, undefined,  true,  'espera'],
+  [null, null, 'desconhecido', false, undefined,  false, 'app'],
+  [null, null, 'desconhecido', false, 'semRede',  true,  'app'],
+  [null, null, 'desconhecido', false, 'erro',     true,  'app'],
+  [null, null, 'desconhecido', true,  undefined,  true,  'app'],
+  [null, null, 'so_eu',        false, undefined,  true,  'app'],
+  [null, null, 'com_outra_pessoa', false, 'liberado', true, 'app'],
 ];
-for (const [trazer, trocarModo, modo, noApp, situacao, online, tela] of PRIMEIRO_ACESSO) {
-  test(`primeiro acesso: trazer ${trazer}, trocar modo ${trocarModo}, modo ${modo}, no app ${noApp}, situação ${situacao}, internet ${online}: ${tela}`, () => {
-    assert.equal(decidirTela({ uid, sessaoLida: true, temCache: true, trazer, trocarModo, modo, noApp, situacao, online }), tela);
+for (const [oferta, reaberta, modo, noApp, situacao, online, tela] of PRIMEIRO_ACESSO) {
+  test(`primeiro acesso: oferta ${JSON.stringify(oferta)}, reaberta ${reaberta}, modo ${modo}, no app ${noApp}, situação ${situacao}, internet ${online}: ${tela}`, () => {
+    assert.equal(decidirTela({ uid, sessaoLida: true, temCache: true, oferta, reaberta, modo, noApp, situacao, online }), tela);
   });
 }
 
 test('trazer dados e modo de uso nunca passam na frente do login, da recusa ou do download', () => {
-  for (const pedido of [{ trazer: true }, { trocarModo: true }, { modo: 'nenhum' }]) {
+  for (const pedido of [{ oferta: SOZINHA }, { oferta: NO_MENU, reaberta: 'trazer' }, { reaberta: 'modo' }, { modo: 'nenhum' }]) {
     const tela = resto => decidirTela({ uid, sessaoLida: true, temCache: false, ...pedido, ...resto });
     assert.equal(tela({ uid: undefined }), 'login');
     assert.equal(tela({ situacao: 'negado', temCache: true }), 'negado');

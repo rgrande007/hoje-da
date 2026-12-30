@@ -6,6 +6,36 @@ import { importarLocal, prepararImportacao, resumoLocal } from './sincronizar.js
 
 // ─── Dados do aparelho ───────────────────────────────────────────────────────
 
+// Respostas que não couberam no aparelho, por armazenamento: valem até o app fechar, para a pessoa não
+// ficar presa na tela.
+const semGravar = new WeakMap();
+
+function lerResposta(armazenamento, uid) {
+  const gravada = armazenamento.getItem(chaveImportacao(uid));
+  return gravada === 'feita' ? gravada : semGravar.get(armazenamento)?.get(uid) ?? gravada;
+}
+
+// Devolve se a resposta ficou gravada.
+function responder(armazenamento, uid, resposta) {
+  try {
+    armazenamento.setItem(chaveImportacao(uid), resposta);
+    semGravar.get(armazenamento)?.delete(uid);
+    return true;
+  } catch {
+    if (!semGravar.has(armazenamento)) semGravar.set(armazenamento, new Map());
+    semGravar.get(armazenamento).set(uid, resposta);
+    return false;
+  }
+}
+
+function outraPessoaTrouxe(armazenamento, uid) {
+  for (let i = 0; i < armazenamento.length; i++) {
+    const chave = armazenamento.key(i);
+    if (chave.startsWith(chaveImportacao('')) && chave !== chaveImportacao(uid) && armazenamento.getItem(chave) === 'feita') return true;
+  }
+  return false;
+}
+
 // Preparo de uma importação começada e não concluída, ou null.
 function lerPreparo(armazenamento, uid) {
   try {
@@ -27,23 +57,30 @@ function guardarPreparo(armazenamento, uid, estado) {
 
 // O que há para trazer, ou null se não há nada ou se esta pessoa já trouxe.
 //   estado        o que será importado: o preparo guardado, se uma tentativa parou no meio
-//   interrompida  se é esse o caso
-//   pulada        a pessoa preferiu começar sem eles; o menu ainda oferece
+//   interrompida  se é esse o caso: a conta pode ter só uma parte, e o painel lembra disso até terminar
+//   automatica    a tela aparece sozinha; senão, só pelo menu: a pessoa já respondeu, ou outra pessoa já
+//                 trouxe estes dados, que então devem ser dela
 export function lerOferta(armazenamento, uid, lerCopia) {
-  const resposta = armazenamento.getItem(chaveImportacao(uid));
+  const resposta = lerResposta(armazenamento, uid);
   if (resposta === 'feita') return null;
   const preparo = lerPreparo(armazenamento, uid);
   const estado = preparo ?? lerCopia();
   if (!estado) return null;
-  const { lancamentos, ciclos } = resumoLocal(estado);
+  const { lancamentos, ciclos, periodo } = resumoLocal(estado);
   if (!lancamentos && !ciclos) return null;
   return {
     estado,
-    resumo: { lancamentos, ciclosAnteriores: ciclos - (estado.configurado ? 1 : 0) },
+    resumo: { lancamentos, ciclosAnteriores: ciclos - (estado.configurado ? 1 : 0), periodo },
     interrompida: Boolean(preparo),
-    pulada: resposta === 'pulada',
+    automatica: resposta !== 'pulada' && (Boolean(preparo) || !outraPessoaTrouxe(armazenamento, uid)),
   };
 }
+
+const mesmoId = (a, b) => String(a).toLowerCase() === String(b).toLowerCase(); // como o banco compara uuid
+
+// A conta só pode ter um ciclo aberto. `conta`: o estado da pessoa neste aparelho, ou null.
+export const cicloAtualSeraEncerrado = (estado, conta) =>
+  Boolean(estado.configurado && conta?.configurado) && !mesmoId(estado.cicloId, conta.cicloId);
 
 // Leva os dados para a conta e deixa o aparelho igual a ela. Repetir depois de uma falha, ou de o app
 // fechar no meio, não duplica nada: vale sempre o preparo guardado antes da primeira chamada.
@@ -53,31 +90,43 @@ export function lerOferta(armazenamento, uid, lerCopia) {
 // Devolve o que mostrar, ou null se outra aba já trouxe. Lança se não der.
 export function trazerDados({ api, sinc, armazenamento, uid, estado, lerEstado, comTrava = fn => fn() }) {
   return comTrava(async () => {
-    if (armazenamento.getItem(chaveImportacao(uid)) === 'feita') {
+    if (lerResposta(armazenamento, uid) === 'feita') {
       await sinc.abrir(lerEstado());
       return null;
     }
     // Um ciclo aberto que ainda está na fila precisa estar na conta, ou ela ficaria com dois abertos.
     if (sinc.situacao().pendentes) await sinc.abrir(lerEstado());
-    const preparo = lerPreparo(armazenamento, uid) ?? guardarPreparo(armazenamento, uid, estado);
-    const { lancamentos, ciclos, ignorados, saldoPendente } = await importarLocal(api, preparo);
+    const anterior = lerPreparo(armazenamento, uid);
+    const preparo = anterior ?? guardarPreparo(armazenamento, uid, estado);
+    let gravou = false;
+    const marcar = metodo => (...args) => { gravou = true; return api[metodo](...args); };
+    let importado;
+    try {
+      importado = await importarLocal({ ...api, salvar: marcar('salvar'), salvarPerfil: marcar('salvarPerfil') }, preparo);
+    } catch (erro) {
+      // Nada chegou a ser enviado: não há importação pela metade.
+      if (!anterior && !gravou) armazenamento.removeItem(chaveImportando(uid));
+      throw erro;
+    }
+    const { lancamentos, ciclos, ignorados, saldoPendente } = importado;
     // As linhas já estão na conta: elas voltam como download, sem passar pela fila.
     await sinc.abrir(lerEstado());
-    try {
-      armazenamento.setItem(chaveImportacao(uid), 'feita');
-      armazenamento.removeItem(chaveImportando(uid)); // só com a resposta gravada
-    } catch { /* sem espaço: a tela volta na próxima abertura, e repetir é seguro */ }
-    return { lancamentos, ciclosAnteriores: ciclos - (preparo.configurado ? 1 : 0), ignorados, saldoPendente };
+    // Sem a resposta gravada o preparo fica: a tela volta quando o app reabrir, e repetir é seguro.
+    if (responder(armazenamento, uid, 'feita')) armazenamento.removeItem(chaveImportando(uid));
+    const segueAberto = preparo.configurado && mesmoId(lerEstado().cicloId, preparo.cicloId);
+    return { lancamentos, ciclosAnteriores: ciclos - (segueAberto ? 1 : 0), ignorados, saldoPendente };
   });
 }
 
-// "Começar sem eles". Devolve true se houve uma tentativa: a conta pode ter recebido uma parte, e
+// "Começar sem eles" ou "Terminar depois". Devolve true se houve uma tentativa: a conta pode ter recebido uma parte, e
 // precisa ser baixada de novo. O preparo fica, para o caso de a pessoa trazer os dados depois.
 export function pularImportacao(armazenamento, uid) {
-  if (armazenamento.getItem(chaveImportacao(uid)) === 'feita') return false; // outra aba já trouxe
-  try { armazenamento.setItem(chaveImportacao(uid), 'pulada'); } catch { /* pergunta de novo na próxima abertura */ }
-  return lerPreparo(armazenamento, uid) !== null;
+  if (lerResposta(armazenamento, uid) === 'feita') return false; // outra aba já trouxe
+  responder(armazenamento, uid, 'pulada');
+  return importacaoPelaMetade(armazenamento, uid);
 }
+
+export const importacaoPelaMetade = (armazenamento, uid) => lerPreparo(armazenamento, uid) !== null;
 
 const contar = (n, um, varios) => n === 1 ? `1 ${um}` : `${n} ${varios}`;
 
@@ -86,6 +135,13 @@ export function textoDoResumo({ lancamentos, ciclosAnteriores }) {
     lancamentos && contar(lancamentos, 'lançamento', 'lançamentos'),
     ciclosAnteriores && contar(ciclosAnteriores, 'ciclo anterior', 'ciclos anteriores'),
   ].filter(Boolean).join(' · ') || 'Seu ciclo atual';
+}
+
+// `periodo`: datas do primeiro e do último lançamento, ou null.
+export function textoDoPeriodo(periodo) {
+  if (!periodo) return null;
+  const [de, ate] = periodo.map(d => new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }));
+  return de === ate ? `Em ${de}` : `De ${de} a ${ate}`;
 }
 
 // `bloqueada`: a conta recusou um item da fila, e nada passa antes de ele ser resolvido.

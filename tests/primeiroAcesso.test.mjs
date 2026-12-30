@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chaveBase, chaveEstado, chaveFila, chaveImportacao, chaveImportando, chaveModo } from '../src/dados/cache.js';
-import { lembrarModo, lerOferta, modoLembrado, pularImportacao, salvarModo, textoDoErro, textoDoResumo, trazerDados } from '../src/dados/primeiroAcesso.js';
+import { cicloAtualSeraEncerrado, lembrarModo, lerOferta, modoLembrado, pularImportacao, salvarModo, textoDoErro, textoDoPeriodo, textoDoResumo, trazerDados } from '../src/dados/primeiroAcesso.js';
 import { criarSincronizador } from '../src/dados/sessaoSync.js';
 import { apiFalsa, falharEm, memoria, semRede } from './apoio-sync.mjs';
 
@@ -36,10 +36,12 @@ const gravacoes = api => api.chamadas.filter(c => /salvar|apagar/.test(c.metodo)
 
 test('oferece os dados enquanto a pessoa não respondeu; depois só se ela pulou', async () => {
   const ap = await aparelho();
-  const { resumo, interrompida, pulada } = ap.oferta();
-  assert.deepEqual({ resumo, interrompida, pulada }, { resumo: { lancamentos: 3, ciclosAnteriores: 1 }, interrompida: false, pulada: false });
+  const { resumo, interrompida, automatica } = ap.oferta();
+  assert.deepEqual({ resumo, interrompida, automatica }, {
+    resumo: { lancamentos: 3, ciclosAnteriores: 1, periodo: ['2026-12-01T15:00:00.000Z', '2026-12-03T15:00:00.000Z'] }, interrompida: false, automatica: true,
+  });
   pularImportacao(ap.arm, uid);
-  assert.equal(ap.oferta().pulada, true);
+  assert.equal(ap.oferta().automatica, false);
   ap.arm.setItem(chaveImportacao(uid), 'feita');
   assert.equal(ap.oferta(), null);
 });
@@ -47,12 +49,24 @@ test('oferece os dados enquanto a pessoa não respondeu; depois só se ela pulou
 test('a resposta de uma pessoa não vale para outra no mesmo aparelho', async () => {
   const ap = await aparelho();
   pularImportacao(ap.arm, uid);
-  assert.equal(lerOferta(ap.arm, 'outra', () => copia()).pulada, false);
+  assert.equal(lerOferta(ap.arm, 'outra', () => copia()).automatica, true);
+});
+
+test('quando outra pessoa já trouxe estes dados, a oferta fica só no menu', async () => {
+  const ap = await aparelho();
+  const paraOutra = () => lerOferta(ap.arm, 'outra', () => copia());
+  await ap.trazer();
+  assert.equal(paraOutra().automatica, false);
+  // Quem já tem uma parte na conta precisa terminar, seja de quem for a cópia.
+  ap.arm.setItem(chaveImportando('outra'), JSON.stringify(copia()));
+  assert.equal(paraOutra().automatica, true);
+  pularImportacao(ap.arm, 'outra');
+  assert.deepEqual([paraOutra().automatica, paraOutra().interrompida], [false, true]);
 });
 
 test('sem lançamentos nem ciclos na cópia não há o que oferecer', () => {
   for (const c of [null, VAZIO, { ...VAZIO, ciclosAnteriores: [] }]) assert.equal(lerOferta(memoria(), uid, () => c), null);
-  assert.deepEqual(lerOferta(memoria(), uid, () => ({ ...VAZIO, configurado: true })).resumo, { lancamentos: 0, ciclosAnteriores: 0 });
+  assert.deepEqual(lerOferta(memoria(), uid, () => ({ ...VAZIO, configurado: true })).resumo, { lancamentos: 0, ciclosAnteriores: 0, periodo: null });
 });
 
 test('trazer: a conta recebe tudo, o aparelho fica igual a ela e nenhuma operação vai para a fila', async () => {
@@ -127,11 +141,28 @@ test('pular depois de uma tentativa guarda o preparo para quando a pessoa quiser
   ap.api.falha = falharEm('salvar', 'lancamentos');
   await assert.rejects(ap.trazer());
   assert.equal(pularImportacao(ap.arm, uid), true); // a conta pode ter recebido uma parte
+  // É o que mantém o lembrete no painel até terminar, também depois de reabrir o app.
+  assert.deepEqual([ap.oferta().interrompida, ap.oferta().automatica], [true, false]);
   ap.api.falha = null;
-  await ap.trazer();
+  assert.equal((await ap.trazer()).ciclosAnteriores, 1); // o ciclo aberto na conta é o próprio do aparelho
+  assert.equal(ap.oferta(), null);
   assert.equal(ap.api.tabelas.ciclos.size, 2);
   assert.equal(ap.api.tabelas.lancamentos.size, 3);
   assert.equal(pularImportacao(memoria(), uid), false);
+});
+
+test('falha antes de gravar qualquer coisa não deixa a importação pela metade', async () => {
+  const ap = await aparelho();
+  ap.api.falha = semRede;
+  await assert.rejects(ap.trazer());
+  assert.equal(ap.arm.getItem(chaveImportando(uid)), null);
+  assert.equal(ap.oferta().interrompida, false);
+  // Já com uma parte na conta, a mesma falha não apaga o preparo.
+  ap.api.falha = falharEm('salvar', 'lancamentos');
+  await assert.rejects(ap.trazer());
+  ap.api.falha = semRede;
+  await assert.rejects(ap.trazer());
+  assert.equal(ap.oferta().interrompida, true);
 });
 
 test('duas abas ao mesmo tempo: a segunda não importa de novo', async () => {
@@ -159,10 +190,11 @@ test('o que está na fila vai antes: o ciclo aberto aqui conta, e o do aparelho 
   ap.api.falha = falharEm('salvar', 'ciclos');
   ap.sinc.registrarMudanca({ ...VAZIO, configurado: true, valorMensal: 100, dataInicio: '2026-12-10T03:00:00.000Z' });
   await new Promise(r => setTimeout(r));
+  assert.equal(cicloAtualSeraEncerrado(copia(), { configurado: true, cicloId: 'da-conta' }), true);
   await assert.rejects(ap.trazer()); // a fila não esvaziou: nada é importado
   assert.equal(ap.api.tabelas.ciclos.size, 0);
   ap.api.falha = null;
-  await ap.trazer();
+  assert.equal((await ap.trazer()).ciclosAnteriores, 2); // o atual do aparelho também virou anterior
   assert.equal([...ap.api.tabelas.ciclos.values()].filter(c => !c.encerrado_em).length, 1);
   assert.equal(ap.lerEstado().valorMensal, 100);
 });
@@ -180,8 +212,30 @@ test('sem espaço para a resposta, o preparo continua: a próxima tentativa não
   const { setItem } = ap.arm;
   ap.arm.setItem = (k, v) => { if (k === chaveImportacao(uid)) throw new Error('quota'); setItem(k, v); };
   assert.equal((await ap.trazer()).lancamentos, 3);
-  await ap.trazer();
+  assert.equal(ap.oferta(), null); // nesta sessão a pessoa segue adiante
+  // O app reabre: a resposta se perdeu e a tela volta.
+  const depois = await aparelho({ api: ap.api, arm: { ...ap.arm } });
+  assert.equal(depois.oferta().interrompida, true);
+  await depois.trazer();
   assert.equal(ap.api.tabelas.lancamentos.size, 3);
+});
+
+test('sem espaço para "pulada", a pessoa segue adiante nesta sessão', async () => {
+  const ap = await aparelho();
+  const { setItem } = ap.arm;
+  ap.arm.setItem = (k, v) => { if (k === chaveImportacao(uid)) throw new Error('quota'); setItem(k, v); };
+  pularImportacao(ap.arm, uid);
+  assert.equal(ap.oferta().automatica, false);
+  await ap.trazer(); // e ainda pode trazer pelo menu
+  assert.equal(ap.oferta(), null);
+});
+
+test('o ciclo atual do aparelho entra encerrado só se a conta tem outro aberto', () => {
+  const meu = { ...VAZIO, configurado: true, cicloId: 'ABC' };
+  for (const [conta, sera] of [[null, false], [VAZIO, false], [{ configurado: true, cicloId: 'abc' }, false], [{ configurado: true, cicloId: 'def' }, true]]) {
+    assert.equal(cicloAtualSeraEncerrado(meu, conta), sera);
+    assert.equal(cicloAtualSeraEncerrado(VAZIO, conta), false); // não há ciclo atual no aparelho
+  }
 });
 
 test('o resultado conta os que ficaram de fora e o saldo mantido', async () => {
@@ -197,6 +251,9 @@ test('textos do resumo e do erro', () => {
   assert.equal(r(1, 1), '1 lançamento · 1 ciclo anterior');
   assert.equal(r(5, 0), '5 lançamentos');
   assert.equal(r(0, 0), 'Seu ciclo atual');
+  assert.equal(textoDoPeriodo(['2026-10-21T15:00:00.000Z', '2026-12-29T15:00:00.000Z']), 'De 21/10/2026 a 29/12/2026');
+  assert.equal(textoDoPeriodo(['2026-12-29T14:00:00.000Z', '2026-12-29T15:00:00.000Z']), 'Em 29/12/2026');
+  assert.equal(textoDoPeriodo(null), null);
   assert.equal(textoDoErro(new Error()), 'Não deu para trazer agora. Tente de novo.');
   assert.equal(textoDoErro({ semRede: true }), 'Não deu para trazer agora. Tente de novo.');
   assert.match(textoDoErro({ semEspaco: true }), /espaço/);

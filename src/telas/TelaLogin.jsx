@@ -50,18 +50,20 @@ export const Emoji = ({ children }) => <span aria-hidden="true" style={{ fontSiz
 const OCULTO = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' };
 
 // Ocupado, o botão ignora o toque mas não usa `disabled`, que tiraria o foco do teclado dele.
-// `textoOcupado` aparece no lugar do texto e é anunciado.
-export function Botao({ T, discreto, ocupado, textoOcupado, icone, onClick, children }) {
+// `textoOcupado` aparece no lugar do texto e é anunciado. `inativo`: ainda falta escolher algo na tela.
+export function Botao({ T, discreto, ocupado, inativo, textoOcupado, icone, onClick, children }) {
+  const parado = Boolean(ocupado || inativo);
   const estilo = discreto
     ? { minHeight: 48, marginTop: 8, background: 'none', color: T.textSec, fontSize: 15, fontWeight: 600 }
+    : inativo ? { minHeight: 56, marginTop: 28, background: T.bgAlt, color: T.textSec, fontSize: 17, fontWeight: 600 }
     : { minHeight: 56, marginTop: 28, background: ocupado ? T.textSec : BOTAO, color: '#fff', fontSize: 17, fontWeight: 700,
         boxShadow: ocupado ? 'none' : '0 10px 24px rgba(47,111,237,0.35)' };
   return (
     <>
-      <button onClick={() => { if (!ocupado) onClick(); }} aria-disabled={ocupado} style={{
+      <button onClick={() => { if (!parado) onClick(); }} aria-disabled={parado} style={{
         width: '100%', padding: '8px 20px', borderRadius: 999, border: 'none', fontFamily: T.font,
         display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12,
-        cursor: ocupado ? 'default' : 'pointer', ...estilo,
+        cursor: parado ? 'default' : 'pointer', ...estilo,
       }}>{icone}{(ocupado && textoOcupado) || children}</button>
       <span role="status" style={OCULTO}>{ocupado ? textoOcupado : ''}</span>
     </>

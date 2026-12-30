@@ -389,6 +389,6 @@ test('conta com os ciclos e parte dos lançamentos: só os que faltam são envia
 test('resumoLocal conta ciclos e lançamentos que seriam importados', () => {
   const estado = local();
   estado.transacoes.push(tx('zero', 'gasto', 0, '2026-12-06T15:00:00.000Z'));
-  assert.deepEqual(resumoLocal(estado), { lancamentos: 3, ciclos: 2 });
-  assert.deepEqual(resumoLocal({ configurado: false }), { lancamentos: 0, ciclos: 0 });
+  assert.deepEqual(resumoLocal(estado), { lancamentos: 3, ciclos: 2, periodo: ['2026-11-10T15:00:00.000Z', '2026-12-08T15:00:00.000Z'] });
+  assert.deepEqual(resumoLocal({ configurado: false }), { lancamentos: 0, ciclos: 0, periodo: null });
 });

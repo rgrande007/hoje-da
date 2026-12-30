@@ -4,7 +4,7 @@ import { AndroidDevice } from './android-frame.jsx';
 import { criarApi, entrarComGoogle, sair, verificarAcesso } from './dados/api.js';
 import { apagarCopia, chaveEstado, chaveFila, chaveImportando, usuarioSalvo } from './dados/cache.js';
 import { conferirAcesso, decidirTela, faltaBaixar, proximaSituacao } from './dados/portao.js';
-import { lembrarModo, lerOferta, modoLembrado, pularImportacao, salvarModo, textoDoErro, trazerDados } from './dados/primeiroAcesso.js';
+import { cicloAtualSeraEncerrado, importacaoPelaMetade, lembrarModo, lerOferta, modoLembrado, pularImportacao, salvarModo, textoDoErro, trazerDados } from './dados/primeiroAcesso.js';
 import { avisoDeEnvio, avisoDeIgnorados, criarSincronizador, textoDoBloqueio } from './dados/sessaoSync.js';
 import { prepararImportacao } from './dados/sincronizar.js';
 import { supabase } from './dados/supabase.js';
@@ -1944,6 +1944,30 @@ function LembreteBackup({ onBackup, onAdiar }) {
   );
 }
 
+// A importação dos dados do aparelho parou no meio: fica até terminar, porque os valores podem estar errados.
+function LembreteDeTrazer({ onTerminar }) {
+  return (
+    <div className="fade-in" role="status" style={{
+      marginTop: 16, borderRadius: 20, padding: '16px 18px',
+      background: T.card, border: T.border, boxShadow: '0 4px 16px rgba(15,23,42,0.06)',
+    }}>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+        <div aria-hidden="true" style={{ width: 40, height: 40, borderRadius: 12, background: T.yellowLight, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>📦</div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 15, fontWeight: 800, color: T.text }}>Falta trazer parte dos dados</div>
+          <div style={{ fontSize: 13, color: T.textSec, lineHeight: 1.45, marginTop: 2 }}>
+            Até terminar, os valores podem estar incompletos.
+          </div>
+        </div>
+      </div>
+      <button onClick={onTerminar} style={{
+        width: '100%', height: 44, marginTop: 12, borderRadius: 14, border: 'none', cursor: 'pointer',
+        background: T.blue, color: '#fff', fontSize: 14, fontWeight: 700, fontFamily: T.font,
+      }}>Terminar agora</button>
+    </div>
+  );
+}
+
 // Lançamentos que ainda não chegaram ao banco: discreto enquanto espera, um botão quando foi recusado.
 function AvisoDeEnvio({ aviso, onReenviar }) {
   const erro = aviso.tipo === 'erro';
@@ -1963,7 +1987,7 @@ function AvisoDeEnvio({ aviso, onReenviar }) {
   );
 }
 
-function TelaPainel({ state, flashId, flashType, onRegistrarGasto, onAdicionarExtra, onHistorico, onOpenMenu, onAnalise, onEditar, onExcluir, onFechamento, lembrarBackup = false, onBackup, onAdiarBackup, avisoEnvio = null, onReenviar }) {
+function TelaPainel({ state, flashId, flashType, onRegistrarGasto, onAdicionarExtra, onHistorico, onOpenMenu, onAnalise, onEditar, onExcluir, onFechamento, lembrarBackup = false, onBackup, onAdiarBackup, avisoEnvio = null, onReenviar, onTerminarDeTrazer }) {
   const stats = React.useMemo(() => calcStats(state), [state]);
   const hoje = new Date();
   const dataHoje = hoje.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
@@ -2022,6 +2046,7 @@ function TelaPainel({ state, flashId, flashType, onRegistrarGasto, onAdicionarEx
         </div>
       </div>
 
+      {onTerminarDeTrazer && <LembreteDeTrazer onTerminar={onTerminarDeTrazer} />}
       {avisoEnvio && <AvisoDeEnvio aviso={avisoEnvio} onReenviar={onReenviar} />}
 
       {/* ── Banner ciclo expirado ─────────────────────────────── */}
@@ -3706,7 +3731,8 @@ function estadoRestaurado(backup, preparar) {
 // `onFaltaConta`: o app ficou sem ciclo antes de baixar a conta; o portão assume até o download.
 // `trocandoCicloRef`: avisa o portão para não assumir enquanto o próximo ciclo é configurado.
 // `modo`, `onModoDeUso` e `onTrazerDados`: do primeiro acesso; o último só enquanto há o que trazer.
-function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCicloRef, modo, onModoDeUso, onTrazerDados }) {
+// `onTerminarDeTrazer`: só enquanto uma importação está pela metade.
+function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCicloRef, modo, onModoDeUso, onTrazerDados, onTerminarDeTrazer }) {
   const TELAS = { config: 'config', painel: 'painel', gasto: 'gasto', extra: 'extra', historico: 'historico', editar: 'editar', analise: 'analise', fechamento: 'fechamento' };
 
   const estadoInicial = () => loadState(chave) || { configurado: false, valorMensal: 0, diasDoMes: 30, dataInicio: null, transacoes: [] };
@@ -4086,7 +4112,7 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
   const renderTela = tela => {
     switch (tela) {
       case TELAS.config:    return <TelaConfig onIniciar={handleIniciar} saldoAnterior={state.saldoAnterior || 0} onCancelar={prevStateRef.current ? handleCancelarNovoMes : handleVoltarParaOnboarding} initialConfig={state.configurado ? state : null} />;
-      case TELAS.painel:    return <TelaPainel state={state} flashId={flashId} flashType={flashType} onRegistrarGasto={() => setTela(TELAS.gasto)} onAdicionarExtra={() => setTela(TELAS.extra)} onHistorico={() => setTela(TELAS.historico)} onOpenMenu={() => setShowMenu(true)} onAnalise={() => setTela(TELAS.analise)} onEditar={item => handleEditar(item, TELAS.painel)} onExcluir={handleExcluir} onFechamento={() => setTela(TELAS.fechamento)} lembrarBackup={deveLembrarBackup(state, backupInfo, new Date(), Boolean(sinc))} onBackup={handleExportarDados} onAdiarBackup={handleAdiarBackup} avisoEnvio={envio ? avisoDeEnvio(envio, Date.now()) : null} onReenviar={envio?.bloqueada ? () => setShowRecusa(true) : handleReenviar} />;
+      case TELAS.painel:    return <TelaPainel state={state} flashId={flashId} flashType={flashType} onRegistrarGasto={() => setTela(TELAS.gasto)} onAdicionarExtra={() => setTela(TELAS.extra)} onHistorico={() => setTela(TELAS.historico)} onOpenMenu={() => setShowMenu(true)} onAnalise={() => setTela(TELAS.analise)} onEditar={item => handleEditar(item, TELAS.painel)} onExcluir={handleExcluir} onFechamento={() => setTela(TELAS.fechamento)} lembrarBackup={deveLembrarBackup(state, backupInfo, new Date(), Boolean(sinc))} onBackup={handleExportarDados} onAdiarBackup={handleAdiarBackup} avisoEnvio={envio ? avisoDeEnvio(envio, Date.now()) : null} onReenviar={envio?.bloqueada ? () => setShowRecusa(true) : handleReenviar} onTerminarDeTrazer={onTerminarDeTrazer} />;
       case TELAS.fechamento: return <TelaFechamentoCiclo state={state} onNovoMes={() => setShowNovoMes(true)} onHistorico={() => setTela(TELAS.historico)} onVoltar={() => setTela(TELAS.painel)} />;
       case TELAS.gasto:     return <TelaEntrada tipo="gasto"  minDate={state.dataInicio ? fmtDateKey(new Date(state.dataInicio).toISOString()) : null} onSalvar={v => handleEntrada('gasto', v)}  onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setTela(TELAS.painel); }} />;
       case TELAS.extra:     return <TelaEntrada tipo="extra"  minDate={state.dataInicio ? fmtDateKey(new Date(state.dataInicio).toISOString()) : null} onSalvar={v => handleEntrada('extra', v)}  onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setTela(TELAS.painel); }} />;
@@ -4271,13 +4297,14 @@ const travaEntreAbas = nome => fn => navigator.locks ? navigator.locks.request(n
 // Leva os dados da oferta para a conta e mostra o resultado. O app fica fora da tela enquanto isso: ele
 // não pode mudar nada, e o que é baixado no fim entra no aparelho sem passar por ele.
 // `onFim(refazer)`: `refazer` se a conta recebeu só uma parte e precisa ser baixada de novo.
-function TrazerDados({ api, sinc, uid, oferta, reaberta, aoRecusar, onFim }) {
+function TrazerDados({ api, sinc, uid, email, oferta, reaberta, aoRecusar, onFim, onSair }) {
   const [ocupado, setOcupado]     = React.useState(false);
   const [erro, setErro]           = React.useState(null);
   const [resultado, setResultado] = React.useState(null);
   const chave = chaveEstado(uid);
   const lerEstado = () => loadState(chave);
-  const [contaTemDados] = React.useState(() => { const conta = lerEstado(); return Boolean(conta?.configurado || conta?.ciclosAnteriores.length); });
+  const [pelaMetade, setPelaMetade] = React.useState(oferta.interrompida);
+  const [conta] = React.useState(lerEstado);
 
   async function trazer() {
     setOcupado(true);
@@ -4290,12 +4317,14 @@ function TrazerDados({ api, sinc, uid, oferta, reaberta, aoRecusar, onFim }) {
     } catch (e) {
       if (e.code === '42501') aoRecusar();
       setErro(textoDoErro(e, sinc.situacao().bloqueada));
+      setPelaMetade(importacaoPelaMetade(localStorage, uid));
     }
     setOcupado(false);
   }
 
-  return <TelaTrazerDados T={T} resumo={oferta.resumo} contaTemDados={contaTemDados} interrompida={oferta.interrompida} ocupado={ocupado} erro={erro} resultado={resultado}
-    onTrazer={trazer} onPular={() => onFim(pularImportacao(localStorage, uid))} textoPular={reaberta ? 'Voltar' : undefined} onContinuar={() => onFim(false)} />;
+  return <TelaTrazerDados T={T} email={email} resumo={oferta.resumo} contaTemDados={Boolean(conta?.configurado || conta?.ciclosAnteriores.length)} encerraAtual={cicloAtualSeraEncerrado(oferta.estado, conta)}
+    pelaMetade={pelaMetade} reaberta={reaberta} ocupado={ocupado} erro={erro} resultado={resultado}
+    onTrazer={trazer} onPular={() => onFim(pularImportacao(localStorage, uid))} onContinuar={() => onFim(false)} onSair={onSair} />;
 }
 
 function PortaoDeSessao() {
@@ -4392,15 +4421,15 @@ function PortaoDeSessao() {
 
   const tela = decidirTela({
     uid, sessaoLida, situacao, temCache, faltaBaixar: faltaDados(), online: navigator.onLine !== false,
-    trazer: Boolean(oferta) && (!oferta.pulada || reaberta === 'trazer'), trocarModo: reaberta === 'modo', modo, noApp: Boolean(uid) && noAppRef.current === uid,
+    oferta, reaberta, modo, noApp: Boolean(uid) && noAppRef.current === uid,
   });
   React.useEffect(() => { if (tela === 'app') noAppRef.current = uid; }, [tela, uid]);
 
   switch (tela) {
     case 'login':       return <TelaLogin T={T} onEntrar={() => entrarComGoogle(supabase)} falhouAoVoltar={falhouAoVoltar} />;
     case 'negado':      return <TelaLogin T={T} naoAutorizado email={usuario.email} onSair={aoSair} />;
-    case 'app':         return <ErrorBoundary key={chave} chave={chave} uid={uid}><App chave={chave} sinc={sinc} onSair={aoSair} onFaltaConta={recomecar} trocandoCicloRef={trocandoCicloRef} modo={modo} onModoDeUso={pedir('modo')} onTrazerDados={oferta && pedir('trazer')} /></ErrorBoundary>;
-    case 'trazer':      return <TrazerDados key={uid} api={api} sinc={sinc} uid={uid} oferta={oferta} reaberta={reaberta === 'trazer'} aoRecusar={conferirDeNovo} onFim={aoTerminarDeTrazer} />;
+    case 'app':         return <ErrorBoundary key={chave} chave={chave} uid={uid}><App chave={chave} sinc={sinc} onSair={aoSair} onFaltaConta={recomecar} trocandoCicloRef={trocandoCicloRef} modo={modo} onModoDeUso={pedir('modo')} onTrazerDados={oferta && pedir('trazer')} onTerminarDeTrazer={oferta?.interrompida ? pedir('trazer') : undefined} /></ErrorBoundary>;
+    case 'trazer':      return <TrazerDados key={uid} api={api} sinc={sinc} uid={uid} email={usuario.email} oferta={oferta} reaberta={reaberta === 'trazer'} aoRecusar={conferirDeNovo} onFim={aoTerminarDeTrazer} onSair={aoSair} />;
     case 'modo':        return <TelaModoUso key={uid} T={T} modoAtual={modo === 'nenhum' || modo === 'desconhecido' ? null : modo} onEscolher={aoEscolherModo} onVoltar={reaberta === 'modo' ? () => setPedida({}) : undefined} />;
     case 'semServidor': return (
       <>

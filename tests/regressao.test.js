@@ -380,8 +380,10 @@ test('TelaModoUso tem as duas opções e a nota da Casa', () => {
 
 test('TelaTrazerDados promete que a cópia do aparelho continua guardada', () => {
   const tela = lerTela('TelaTrazerDados.jsx');
-  for (const texto of ['Encontramos dados neste aparelho', 'Trazer para minha conta', 'Começar sem eles', 'A cópia deste aparelho continua guardada.',
-    'Sua conta já tem dados. Os deste aparelho serão somados.', 'O saldo que já estava na sua conta foi mantido.']) {
+  for (const texto of ['Achamos dados neste aparelho', 'Trazer para minha conta', 'Começar sem eles', 'A cópia deste aparelho continua guardada.',
+    'Sua conta já tem dados. Os deste aparelho serão somados.', 'O saldo que já estava na sua conta foi mantido.',
+    'Entrou como', 'Traga só se estes dados forem seus.', 'Dá para trazer depois, nas opções.', 'O ciclo atual deste aparelho entra como encerrado.',
+    'Terminar depois', 'Parte dos dados já está na sua conta. Os valores podem estar incompletos.']) {
     assert.ok(tela.includes(texto), texto);
   }
   assert.ok(!/textTransform: 'uppercase'|→/.test(tela), 'rótulo fora do padrão');
@@ -420,6 +422,9 @@ test('"Trazer dados deste aparelho" e "Modo de uso" só entram no menu quando o 
   const corpo = corpoDe('function App(', 'function PortaoDeSessao(');
   assert.ok(/onModoDeUso \? \[\{ label: 'Modo de uso'/.test(corpo));
   assert.ok(/onTrazerDados \? \[\{ label: 'Trazer dados deste aparelho'/.test(corpo));
+  // O lembrete no painel depende só de haver uma importação pela metade.
+  assert.ok(SCRIPT.includes('onTerminarDeTrazer={oferta?.interrompida ? '));
+  assert.ok(SCRIPT.includes('{onTerminarDeTrazer && <LembreteDeTrazer'));
   // Sem as variáveis do Supabase o App é montado sem nenhum dos dois.
   assert.ok(SCRIPT.includes('<ErrorBoundary chave={SK}><App /></ErrorBoundary>'));
 });
