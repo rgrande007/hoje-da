@@ -77,6 +77,7 @@ export function criarFila(armazenamento, chave) {
     ler,
     acrescentar: ops => gravar([...ler(), ...ops]),
     retirar: n => gravar(ler().slice(n)),
+    trocar: gravar,
     tamanho: () => ler().length,
   };
 }

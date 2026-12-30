@@ -1,25 +1,26 @@
 // Que tela o portão de sessão mostra (src/dados/portao.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { conferirAcesso, decidirTela, proximaSituacao } from '../src/dados/portao.js';
+import { conferirAcesso, decidirTela, faltaBaixar, proximaSituacao } from '../src/dados/portao.js';
 
 const uid = '00000000-0000-4000-8000-00000000000a';
 
 // situacao undefined: acesso ainda sendo conferido.
 const COM_PESSOA = [
-  // situacao,   sem cache,     com cache
-  [undefined,   'espera',      'app'],
-  ['liberado',  'app',         'app'],
-  ['negado',    'negado',      'negado'],
-  ['semRede',   'semServidor', 'app'],
-  ['erro',      'semServidor', 'app'],
+  // situacao,   sem cache,     com cache, com cache mas sem ciclo e sem nenhum download
+  [undefined,   'espera',      'app',     'espera'],
+  ['liberado',  'app',         'app',     'app'],
+  ['negado',    'negado',      'negado',  'negado'],
+  ['semRede',   'semServidor', 'app',     'app'],
+  ['erro',      'semServidor', 'app',     'semServidor'],
 ];
 
-for (const [situacao, semCache, comCache] of COM_PESSOA) {
-  test(`com pessoa e situação ${situacao}: ${semCache} sem cache, ${comCache} com cache`, () => {
+for (const [situacao, semCache, comCache, semBaixar] of COM_PESSOA) {
+  test(`com pessoa e situação ${situacao}: ${semCache} sem cache, ${comCache} com cache, ${semBaixar} se falta baixar`, () => {
     for (const sessaoLida of [false, true]) {
       assert.equal(decidirTela({ uid, sessaoLida, situacao, temCache: false }), semCache);
       assert.equal(decidirTela({ uid, sessaoLida, situacao, temCache: true }), comCache);
+      assert.equal(decidirTela({ uid, sessaoLida, situacao, temCache: true, faltaBaixar: true }), semBaixar);
     }
   });
 }
@@ -66,4 +67,11 @@ test('proximaSituacao: uma falha ao conferir de novo não desfaz a resposta do s
     ['liberado', 'semRede', 'liberado'], ['liberado', 'erro', 'liberado'], ['liberado', 'negado', 'negado'],
     ['negado', 'semRede', 'negado'], ['negado', 'erro', 'negado'], ['negado', 'liberado', 'liberado'],
   ]) assert.equal(proximaSituacao(anterior, nova), fica, `${anterior} e depois ${nova}`);
+});
+
+test('faltaBaixar: só para cópia sem ciclo de quem nunca baixou neste aparelho', () => {
+  assert.equal(faltaBaixar({ configurado: false }, false), true);
+  assert.equal(faltaBaixar({ configurado: false }, true), false);
+  assert.equal(faltaBaixar({ configurado: true }, false), false);
+  assert.equal(faltaBaixar(null, false), false); // sem cópia, temCache já resolve
 });

@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { AndroidDevice } from './android-frame.jsx';
 import { criarApi, entrarComGoogle, sair, verificarAcesso } from './dados/api.js';
 import { apagarCopia, chaveEstado, chaveFila, usuarioSalvo } from './dados/cache.js';
-import { conferirAcesso, decidirTela, proximaSituacao } from './dados/portao.js';
+import { conferirAcesso, decidirTela, faltaBaixar, proximaSituacao } from './dados/portao.js';
 import { avisoDeEnvio, avisoDeIgnorados, criarSincronizador, textoDoBloqueio } from './dados/sessaoSync.js';
 import { prepararImportacao } from './dados/sincronizar.js';
 import { supabase } from './dados/supabase.js';
@@ -3583,6 +3583,79 @@ function TabBar({ tela, onChange }) {
 // App Root
 // ═══════════════════════════════════════════════════════════════
 // `sinc` e `onSair` só existem com sessão; sem eles o app é só local.
+// ─── Próximo estado de cada ação do App ───────────────────────────────────────
+// Funções puras, testadas em tests/regressao.test.js.
+
+// `achou` falso: o lançamento saiu do ciclo atual (apagado ou encerrado em outro aparelho).
+function aplicarEdicao(state, id, { valor, descricao, categoria, dataLancamento }) {
+  if (!state.transacoes.some(t => t.id === id)) return { achou: false, estado: state };
+  const editar = t => ({ ...t, valor, descricao, categoria, data: dataLancamento ? dataEditadaISO(t.data, dataLancamento) : t.data });
+  return { achou: true, estado: { ...state, transacoes: state.transacoes.map(t => t.id === id ? editar(t) : t) } };
+}
+
+// O lançamento é guardado aqui, e não numa ref: o React pode rodar a função do update só mais tarde.
+function exclusaoComDesfazer(state, id) {
+  const excluida = state.transacoes.find(t => t.id === id);
+  return {
+    excluir: prev => ({ ...prev, transacoes: prev.transacoes.filter(t => t.id !== id) }),
+    desfazer: prev => !excluida || prev.transacoes.some(t => t.id === id) ? prev : {
+      ...prev,
+      transacoes: [...prev.transacoes, excluida].sort((a, b) => new Date(b.data) - new Date(a.data)),
+    },
+  };
+}
+
+// O estado do banco não entra por baixo de um lançamento sendo digitado, nem com o ciclo em edição ou
+// sendo trocado (`cicloAnterior`): o formulário parte do estado de antes. A configuração do primeiro
+// ciclo não segura a troca: se a conta já tem um ciclo, ele deve aparecer.
+function podeTrocarEstado(tela, cicloAnterior) {
+  return !cicloAnterior && !['gasto', 'extra', 'editar'].includes(tela);
+}
+
+// Arquiva o ciclo atual e zera, à espera da configuração do próximo.
+function estadoNovoCiclo(state, { carregarSaldo }) {
+  const stats = calcStats(state);
+  const cicloFechado = {
+    ...(state.cicloId && { id: state.cicloId }),
+    dataInicio: state.dataInicio,
+    dataFim: new Date().toISOString(),
+    diasDoMes: state.diasDoMes,
+    valorMensal: state.valorMensal,
+    transacoes: state.transacoes,
+    totalGastos: stats.totalGastos,
+    totalEntradas: stats.totalEntradas,
+    saldoFinal: stats.saldoTotalRestante,
+  };
+  return {
+    configurado: false, valorMensal: 0, diasDoMes: 30,
+    dataInicio: null, transacoes: [],
+    saldoAnterior: carregarSaldo ? stats.saldoTotalRestante : 0,
+    ciclosAnteriores: arquivarCiclo(state.ciclosAnteriores, cicloFechado),
+  };
+}
+
+// `emEdicao`: o ciclo cuja configuração está sendo editada, ou null para um ciclo novo.
+function estadoIniciado(state, emEdicao, { valorMensal, diasDoMes, dataInicio }) {
+  return {
+    configurado: true,
+    // O mesmo ciclo mantém o id; sem isso o banco ficaria com dois ciclos abertos.
+    ...(emEdicao?.cicloId && { cicloId: emEdicao.cicloId }),
+    valorMensal, diasDoMes,
+    dataInicio: dataInicio ? new Date(dataInicio + 'T00:00:00').toISOString() : new Date().toISOString(),
+    transacoes: emEdicao?.transacoes ?? [],
+    ciclosAnteriores: state.ciclosAnteriores || [],
+  };
+}
+
+function estadoAoCancelar(state, anterior) {
+  return anterior ?? state;
+}
+
+// `preparar`: com sessão, completa os ids e troca os repetidos, que não cabem no banco.
+function estadoRestaurado(backup, preparar) {
+  return preparar ? preparar(backup) : backup;
+}
+
 function App({ chave = SK, sinc = null, onSair = null }) {
   const TELAS = { config: 'config', painel: 'painel', gasto: 'gasto', extra: 'extra', historico: 'historico', editar: 'editar', analise: 'analise', fechamento: 'fechamento' };
 
@@ -3656,11 +3729,13 @@ function App({ chave = SK, sinc = null, onSair = null }) {
     }
   }, []);
   const snackTimerRef  = React.useRef(null);
-  const deletedRef     = React.useRef(null);
   const prevStateRef   = React.useRef(null);
   const isNovoCicloRef = React.useRef(false); // distingue "novo ciclo" de "editar config"
   const scrollRef      = React.useRef(null);
   const baixadoRef     = React.useRef(null); // último estado do banco aplicado
+  const trocaAdiadaRef = React.useRef(false); // há um estado do banco esperando um formulário fechar
+  const telaRef        = React.useRef(tela);
+  telaRef.current = tela;
 
   React.useEffect(() => { scrollRef.current?.scrollTo(0, 0); }, [tela]);
 
@@ -3688,6 +3763,10 @@ function App({ chave = SK, sinc = null, onSair = null }) {
     };
   }, []);
 
+  // A fila destravou por conta própria (outra aba, por exemplo): a janela não pode reabrir na próxima recusa.
+  const temBloqueio = Boolean(envio?.bloqueada);
+  React.useEffect(() => { if (!temBloqueio) setShowRecusa(false); }, [temBloqueio]);
+
   // Com algo na fila: atualiza o aviso e, se faltou rede sem o aparelho perceber, tenta de novo.
   const temPendentes = Boolean(envio?.pendentes);
   const faltouRede = Boolean(envio?.ultimoErro?.semRede);
@@ -3700,15 +3779,27 @@ function App({ chave = SK, sinc = null, onSair = null }) {
     return () => clearInterval(relogio);
   }, [temPendentes, faltouRede]);
 
+  React.useEffect(() => {
+    if (!trocaAdiadaRef.current || !podeTrocarEstado(tela, prevStateRef.current)) return;
+    trocaAdiadaRef.current = false;
+    sincronizar();
+  }, [tela]);
+
+  // Espera o aviso que estiver na tela sair: ele pode ter o "Desfazer".
   const ignorados = envio?.ignorados || 0;
   React.useEffect(() => {
-    if (ignorados) showSnackbar(avisoDeIgnorados(ignorados), null, null, 8000);
-  }, [ignorados]);
+    if (!sinc || snackbar) return;
+    const novos = sinc.novosIgnorados();
+    if (novos) showSnackbar(avisoDeIgnorados(novos), null, null, 8000);
+  }, [ignorados, snackbar]);
 
   async function sincronizar() {
     const { estado } = await sinc.sincronizarAgora();
-    // Com o ciclo em edição ou sendo trocado, o formulário parte do estado de antes: fica para a próxima.
-    if (!estado || prevStateRef.current) return;
+    if (!estado) return;
+    if (!podeTrocarEstado(telaRef.current, prevStateRef.current)) {
+      trocaAdiadaRef.current = true;
+      return;
+    }
     baixadoRef.current = estado;
     setState(prev => sinc.podeSubstituir(prev) ? estado : prev);
   }
@@ -3718,6 +3809,7 @@ function App({ chave = SK, sinc = null, onSair = null }) {
     setShowRecusa(false);
     const troca = await sinc.descartarBloqueada(operacao);
     if (troca) setState(prev => prev === troca.antes ? troca.depois : prev);
+    if (troca && !troca.depois.configurado) setTela(TELAS.config); // saiu o ciclo atual
     await sincronizar();
     showSnackbar(troca ? 'Descartado' : 'Nada foi descartado: o envio já tinha seguido.');
   }
@@ -3778,14 +3870,9 @@ function App({ chave = SK, sinc = null, onSair = null }) {
     const isEditing = !isNovoCicloRef.current && prevStateRef.current?.configurado === true;
     if (isEditing && bloqueadoSemInternet()) return;
     haptic('success');
-    const transacoesExistentes = prevStateRef.current?.transacoes ?? [];
-    // O mesmo ciclo mantém o id; sem isso o banco ficaria com dois ciclos abertos.
-    const mesmoCiclo = isEditing && prevStateRef.current.cicloId ? { cicloId: prevStateRef.current.cicloId } : {};
-    const ciclosAnteriores = state.ciclosAnteriores || [];
+    const next = estadoIniciado(state, isEditing ? prevStateRef.current : null, { valorMensal, diasDoMes, dataInicio });
     isNovoCicloRef.current = false;
     prevStateRef.current = null;
-    const inicio = dataInicio ? new Date(dataInicio + 'T00:00:00').toISOString() : new Date().toISOString();
-    const next = { configurado: true, ...mesmoCiclo, valorMensal, diasDoMes, dataInicio: inicio, transacoes: isEditing ? transacoesExistentes : [], ciclosAnteriores };
     persistir(next); setState(next); setTela(TELAS.painel);
   }
 
@@ -3803,27 +3890,26 @@ function App({ chave = SK, sinc = null, onSair = null }) {
   const [editReturnTela, setEditReturnTela] = React.useState(TELAS.historico);
   function handleEditar(item, returnTela = TELAS.historico) { if (bloqueadoSemInternet()) return; setEditReturnTela(returnTela); setEditandoItem(item); setTela(TELAS.editar); }
 
-  function handleSalvarEdicao({ valor, descricao, categoria, dataLancamento }) {
+  function handleSalvarEdicao(campos) {
     if (bloqueadoSemInternet()) return false;
+    const { id } = editandoItem;
+    if (!aplicarEdicao(state, id, campos).achou) {
+      haptic('error');
+      showSnackbar('⚠️ Não foi salvo: este lançamento não está mais no ciclo atual. Ele foi apagado, ou o ciclo mudou em outro aparelho.', null, null, 8000);
+      return false;
+    }
     haptic('success');
-    update(prev => ({ ...prev, transacoes: prev.transacoes.map(t => t.id === editandoItem.id ? { ...t, valor, descricao, categoria, data: dataLancamento ? dataEditadaISO(t.data, dataLancamento) : t.data } : t) }));
+    update(prev => aplicarEdicao(prev, id, campos).estado);
     showSnackbar('✅ Lançamento atualizado');
   }
 
   function handleExcluir(id) {
     if (bloqueadoSemInternet()) return;
     haptic('error');
-    deletedRef.current = state.transacoes.find(t => t.id === id) || null;
-    update(prev => ({ ...prev, transacoes: prev.transacoes.filter(t => t.id !== id) }));
+    const { excluir, desfazer } = exclusaoComDesfazer(state, id);
+    update(excluir);
     showSnackbar('Transação excluída', 'Desfazer', () => {
-      const excluida = deletedRef.current; // o React pode rodar a função do update só depois de a ref ser limpa
-      if (excluida) {
-        update(prev => ({
-          ...prev,
-          transacoes: [...prev.transacoes, excluida].sort((a, b) => new Date(b.data) - new Date(a.data)),
-        }));
-        deletedRef.current = null;
-      }
+      update(desfazer);
       setSnackbar(null);
       if (snackTimerRef.current) { clearTimeout(snackTimerRef.current); snackTimerRef.current = null; }
     });
@@ -3833,36 +3919,15 @@ function App({ chave = SK, sinc = null, onSair = null }) {
     haptic('medium');
     prevStateRef.current = state;
     isNovoCicloRef.current = true;
-    const stats = calcStats(state);
-    const saldoParaCarregar = carregarSaldo ? stats.saldoTotalRestante : 0;
-
-    // Arquivar o ciclo atual antes de zerar
-    const cicloFechado = {
-      ...(state.cicloId && { id: state.cicloId }),
-      dataInicio: state.dataInicio,
-      dataFim: new Date().toISOString(),
-      diasDoMes: state.diasDoMes,
-      valorMensal: state.valorMensal,
-      transacoes: state.transacoes,
-      totalGastos: stats.totalGastos,
-      totalEntradas: stats.totalEntradas,
-      saldoFinal: stats.saldoTotalRestante,
-    };
-    const ciclosAnteriores = arquivarCiclo(state.ciclosAnteriores, cicloFechado);
-
-    const reset = {
-      configurado: false, valorMensal: 0, diasDoMes: 30,
-      dataInicio: null, transacoes: [],
-      saldoAnterior: saldoParaCarregar,
-      ciclosAnteriores,
-    };
+    const reset = estadoNovoCiclo(state, { carregarSaldo });
     persistir(reset); setState(reset); setShowNovoMes(false); setTela(TELAS.config);
   }
 
   function handleCancelarNovoMes() {
     if (prevStateRef.current) {
-      persistir(prevStateRef.current);
-      setState(prevStateRef.current);
+      const anterior = estadoAoCancelar(state, prevStateRef.current);
+      persistir(anterior);
+      setState(anterior);
       prevStateRef.current = null;
       setTela(TELAS.painel);
     }
@@ -3923,7 +3988,7 @@ function App({ chave = SK, sinc = null, onSair = null }) {
   function handleConfirmarImport() {
     if (!importPending || bloqueadoSemInternet()) return;
     haptic('success');
-    const next = sinc ? prepararImportacao(importPending) : importPending; // no banco não cabem ids repetidos
+    const next = estadoRestaurado(importPending, sinc && prepararImportacao);
     persistir(next);
     setState(next);
     setImportPending(null);
@@ -4003,7 +4068,7 @@ function App({ chave = SK, sinc = null, onSair = null }) {
                   </div>
                 </div>
               )}
-              {snackbar && (
+              {snackbar && !showRecusa && ( /* cobriria a consequência de descartar */
                 <Snackbar
                   message={snackbar.message}
                   action={snackbar.action}
@@ -4053,10 +4118,10 @@ function App({ chave = SK, sinc = null, onSair = null }) {
                 );
               })()}
               {showRecusa && envio?.bloqueada && (() => {
-                const { item, botao, consequencia } = textoDoBloqueio(envio.bloqueada, { dinheiro: fmt, dia: d => new Date(d).toLocaleDateString('pt-BR') });
+                const { item, botao, consequencia } = textoDoBloqueio(envio.bloqueada, { dinheiro: fmt, dia: d => new Date(d).toLocaleDateString('pt-BR') }, envio.lancamentosDoBloqueio);
                 return (
                 <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 100 }}>
-                  <div role="dialog" aria-modal="true" aria-labelledby="recusa-titulo" className="pop-in" style={{ background: T.card, borderRadius: '20px 20px 0 0', padding: '6px 20px 32px', width: '100%' }}>
+                  <div role="dialog" aria-modal="true" aria-labelledby="recusa-titulo" className="pop-in" style={{ maxWidth: 480, background: T.card, borderRadius: '20px 20px 0 0', padding: '6px 20px 32px', width: '100%' }}>
                     <div style={{ width: 36, height: 4, borderRadius: 100, background: T.sep, margin: '12px auto 20px' }} />
                     <div id="recusa-titulo" style={{ fontSize: 20, fontWeight: 800, color: T.text, marginBottom: 8 }}>Não foi possível enviar</div>
                     <div style={{ fontSize: 14, color: T.textSec, lineHeight: 1.55, marginBottom: 12 }}>
@@ -4106,7 +4171,7 @@ function App({ chave = SK, sinc = null, onSair = null }) {
                     <div style={{ width: 36, height: 4, borderRadius: 100, background: T.sep, margin: '12px auto 20px' }} />
                     <div style={{ fontSize: 20, fontWeight: 800, color: T.text, marginBottom: 8 }}>Restaurar backup?</div>
                     <div style={{ fontSize: 14, color: T.textSec, lineHeight: 1.55, marginBottom: 16 }}>
-                      Os dados atuais serão substituídos pelo backup. Considere exportar primeiro se quiser guardar o histórico atual.
+                      Os dados atuais serão substituídos pelo backup{sinc ? ', também os que estão salvos online, em todos os aparelhos' : ''}. Considere exportar primeiro se quiser guardar o histórico atual.
                     </div>
                     <div style={{ background: T.blueLight, border: `1px solid ${T.blue}33`, borderRadius: 12, padding: '10px 14px', marginBottom: 24, display: 'flex', alignItems: 'center', gap: 10 }}>
                       <span style={{ fontSize: 16 }}>📂</span>
@@ -4187,8 +4252,8 @@ function PortaoDeSessao() {
     let vale = true;
     conferirAcesso({
       verificar: () => verificarAcesso(api, usuario),
-      temDados: () => Boolean(loadState(chave)),
-      baixar: () => sinc.abrir(),
+      temDados: () => { const copia = loadState(chave); return Boolean(copia) && !faltaBaixar(copia, sinc.jaBaixouAntes()); },
+      baixar: () => sinc.abrir(loadState(chave)),
     }).then(nova => {
       if (vale) setAcesso(antes => ({ uid, situacao: proximaSituacao(antes.uid === uid ? antes.situacao : undefined, nova) }));
     });
@@ -4205,7 +4270,7 @@ function PortaoDeSessao() {
   const situacao = acesso.uid === uid ? acesso.situacao : undefined; // undefined: conferindo
   const aoSair = () => sair(supabase);
 
-  switch (decidirTela({ uid, sessaoLida, situacao, temCache })) {
+  switch (decidirTela({ uid, sessaoLida, situacao, temCache, faltaBaixar: Boolean(uid) && faltaBaixar(loadState(chave), sinc.jaBaixouAntes()) })) {
     case 'login':       return <TelaLogin T={T} onEntrar={() => entrarComGoogle(supabase)} falhouAoVoltar={falhouAoVoltar} />;
     case 'negado':      return <TelaLogin T={T} naoAutorizado email={usuario.email} onSair={aoSair} />;
     case 'app':         return <ErrorBoundary key={chave} chave={chave} uid={uid}><App chave={chave} sinc={sinc} onSair={aoSair} /></ErrorBoundary>;

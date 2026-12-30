@@ -194,3 +194,19 @@ test('api de uma pessoa não atende com a sessão de outra', async () => {
   await assert.rejects(daOutra.salvar('ciclos', linhas(1)), e => !e.semRede);
   assert.equal(cliente.pedidos.length, 1);
 });
+
+test('a sessão trocar de pessoa no meio de uma chamada interrompe as partes seguintes', async () => {
+  for (const [chamar, resposta] of [
+    [api => api.listar('lancamentos'), { data: linhas(1000), count: 3000 }],
+    [api => api.salvar('lancamentos', linhas(1500)), {}],
+    [api => api.apagar('lancamentos', linhas(300).map(l => l.id)), {}],
+  ]) {
+    const sessao = { data: { session: { user: { id: UID } } }, error: null };
+    const cliente = clienteFalso(() => {
+      sessao.data = { session: { user: { id: '00000000-0000-4000-8000-00000000000b' } } };
+      return resposta;
+    }, sessao);
+    await assert.rejects(chamar(criarApi(cliente, UID)), /outra pessoa/);
+    assert.equal(cliente.pedidos.length, 1);
+  }
+});

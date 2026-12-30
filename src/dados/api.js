@@ -31,7 +31,7 @@ function emPartes(lista, tamanho) {
 // `uid`: só atende enquanto a sessão for desta pessoa. Outra aba pode trocar a conta, e o que está
 // na fila de uma pessoa não pode ser gravado na conta da outra.
 export function criarApi(supabase, uid) {
-  // Chamada antes de todo pedido: sem sessão válida o Supabase o enviaria como anônimo, e a
+  // Chamada antes de todo pedido, inclusive de cada página ou parte: a conta pode mudar no meio. Sem sessão válida o Supabase o enviaria como anônimo, e a
   // recusa pareceria falta de autorização.
   async function idDaPessoa() {
     // Sem isto, com o token vencido, o cliente insiste por até 30 segundos antes de desistir.
@@ -46,9 +46,9 @@ export function criarApi(supabase, uid) {
 
   return {
     async listar(tabela) {
-      await idDaPessoa();
       const linhas = [];
       for (;;) {
+        await idDaPessoa();
         let consulta = supabase.from(tabela).select('*', { count: 'exact' });
         for (const coluna of ORDEM[tabela]) consulta = consulta.order(coluna);
         const { data, count } = await executar(consulta.range(linhas.length, linhas.length + POR_PAGINA - 1));
@@ -58,15 +58,15 @@ export function criarApi(supabase, uid) {
     },
 
     async salvar(tabela, linhas) {
-      await idDaPessoa();
       for (const parte of emPartes(linhas, POR_GRAVACAO)) {
+        await idDaPessoa();
         await executar(supabase.from(tabela).upsert(parte, { onConflict: 'id' }));
       }
     },
 
     async apagar(tabela, ids) {
-      await idDaPessoa();
       for (const parte of emPartes(ids, POR_EXCLUSAO)) {
+        await idDaPessoa();
         await executar(supabase.from(tabela).delete().in('id', parte));
       }
     },

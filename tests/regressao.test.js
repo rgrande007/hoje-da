@@ -9,7 +9,8 @@ const assert = require('node:assert/strict');
 const { SCRIPT, carregar, criarLocalStorage, dateFixa } = require('./extrair');
 
 const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'novoId', 'parseValorBR', 'dataLancamentoISO', 'dataEditadaISO',
-  'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem'];
+  'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem',
+  'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado'];
 
 function app(opts) {
   const a = carregar(NOMES, opts);
@@ -374,14 +375,78 @@ test('sanitizeState mantém o id do ciclo atual e dos arquivados', () => {
   assert.equal(s.ciclosAnteriores[0].id, 'c0');
 });
 
-test('novo ciclo leva o id do ciclo para o arquivado', () => {
-  assert.ok(/id: state\.cicloId/.test(corpoDe('function handleNovoMes(', 'function handleCancelarNovoMes(')));
+// Objetos criados no contexto isolado têm outro protótipo: compara o conteúdo.
+const plano = v => JSON.parse(JSON.stringify(v));
+const cicloAtual = () => ({ ...estadoCom(1000), cicloId: 'c1', transacoes: [{ id: 't1', tipo: 'gasto', valor: 100, data: '2026-12-02T15:00:00.000Z' }], ciclosAnteriores: [{ id: 'c0', transacoes: [] }] });
+const CONFIG = { valorMensal: 2000, diasDoMes: 15, dataInicio: '2026-12-10' };
+
+test('novo ciclo: o arquivado leva o id do ciclo, e o próximo começa sem id', () => {
+  const { estadoNovoCiclo } = app();
+  exige(estadoNovoCiclo, 'estadoNovoCiclo');
+  const n = plano(estadoNovoCiclo(cicloAtual(), { carregarSaldo: true }));
+  assert.deepEqual(n.ciclosAnteriores.map(c => c.id), ['c0', 'c1']);
+  assert.deepEqual([n.configurado, n.cicloId, n.transacoes.length, n.saldoAnterior], [false, undefined, 0, 900]);
+  const fechado = n.ciclosAnteriores[1];
+  assert.deepEqual([fechado.transacoes.length, fechado.totalGastos, fechado.saldoFinal, fechado.valorMensal], [1, 100, 900, 1000]);
+  assert.equal(plano(estadoNovoCiclo(cicloAtual(), { carregarSaldo: false })).saldoAnterior, 0);
+  const { cicloId, ...semId } = cicloAtual();
+  assert.ok(!('id' in plano(estadoNovoCiclo(semId, {})).ciclosAnteriores[1]));
 });
 
-test('editar o ciclo mantém o id; um ciclo novo não herda o do anterior', () => {
-  const corpo = corpoDe('function handleIniciar(', 'function handleEntrada(');
-  assert.ok(/isEditing && prevStateRef\.current\.cicloId \? \{ cicloId: prevStateRef\.current\.cicloId \} : \{\}/.test(corpo));
-  assert.ok(corpo.indexOf('cicloId') < corpo.indexOf('prevStateRef.current = null'), 'lido depois de limpar a referência');
+test('editar o ciclo mantém o id e os lançamentos; um ciclo novo não herda nada do anterior', () => {
+  const { estadoIniciado, estadoNovoCiclo } = app();
+  exige(estadoIniciado, 'estadoIniciado');
+  const atual = cicloAtual();
+  const editado = plano(estadoIniciado(atual, atual, CONFIG));
+  assert.deepEqual([editado.cicloId, editado.transacoes.length, editado.valorMensal, editado.diasDoMes], ['c1', 1, 2000, 15]);
+  assert.equal(editado.dataInicio, '2026-12-10T03:00:00.000Z');
+  const novo = plano(estadoIniciado(estadoNovoCiclo(atual, {}), null, CONFIG));
+  assert.deepEqual([novo.configurado, novo.cicloId, novo.transacoes.length], [true, undefined, 0]);
+  assert.deepEqual(novo.ciclosAnteriores.map(c => c.id), ['c0', 'c1']);
+});
+
+test('cancelar o novo ciclo devolve o ciclo com o mesmo id e sem o arquivado', () => {
+  const { estadoNovoCiclo, estadoAoCancelar } = app();
+  exige(estadoAoCancelar, 'estadoAoCancelar');
+  const atual = cicloAtual();
+  const volta = estadoAoCancelar(estadoNovoCiclo(atual, {}), atual);
+  assert.equal(volta.cicloId, 'c1');
+  assert.deepEqual(plano(volta), cicloAtual());
+  assert.equal(estadoAoCancelar(atual, null), atual);
+});
+
+test('restaurar backup com sessão passa pelo preparo; sem sessão entra como está', () => {
+  const { estadoRestaurado } = app();
+  exige(estadoRestaurado, 'estadoRestaurado');
+  const backup = cicloAtual();
+  assert.deepEqual(plano(estadoRestaurado(backup, b => ({ ...b, preparado: true }))), { ...backup, preparado: true });
+  assert.equal(estadoRestaurado(backup, null), backup);
+  assert.ok(corpoDe('function handleConfirmarImport(', 'function handleRecomecarDoZero(').includes('estadoRestaurado(importPending, sinc && prepararImportacao)'));
+});
+
+test('salvar edição diz se o lançamento ainda existe, e só muda ele', () => {
+  const { aplicarEdicao } = app();
+  exige(aplicarEdicao, 'aplicarEdicao');
+  const campos = { valor: 5, descricao: 'x', categoria: 'outros', dataLancamento: '' };
+  const r = plano(aplicarEdicao(cicloAtual(), 't1', campos));
+  assert.equal(r.achou, true);
+  assert.deepEqual(r.estado.transacoes, [{ id: 't1', tipo: 'gasto', valor: 5, descricao: 'x', categoria: 'outros', data: '2026-12-02T15:00:00.000Z' }]);
+  const atual = cicloAtual();
+  const nada = aplicarEdicao(atual, 'apagado', campos);
+  assert.equal(nada.achou, false);
+  assert.equal(nada.estado, atual);
+  const corpo = corpoDe('function handleSalvarEdicao(', 'function handleExcluir(');
+  assert.ok(corpo.indexOf('.achou') < corpo.indexOf('✅ Lançamento atualizado'), 'avisa sucesso sem conferir');
+});
+
+test('estado baixado espera enquanto há formulário aberto ou ciclo sendo trocado', () => {
+  const { podeTrocarEstado } = app();
+  exige(podeTrocarEstado, 'podeTrocarEstado');
+  for (const tela of ['editar', 'gasto', 'extra']) assert.equal(podeTrocarEstado(tela, null), false, tela);
+  for (const tela of ['painel', 'historico', 'analise', 'config']) {
+    assert.equal(podeTrocarEstado(tela, null), true, tela);
+    assert.equal(podeTrocarEstado(tela, cicloAtual()), false, tela);
+  }
 });
 
 test('editar e apagar checam a conexão antes de alterar', () => {
@@ -403,10 +468,10 @@ test('editar e apagar checam a conexão antes de alterar', () => {
 });
 
 test('estado baixado do banco só substitui o local com a fila vazia', () => {
-  // A regra em si é testada em sessaoSync.test.mjs; aqui, que o App não troca o estado por fora dela.
+  // As regras são testadas em sessaoSync.test.mjs e em podeTrocarEstado; aqui, que o App as usa.
   const corpo = corpoDe('async function sincronizar(', 'function update(');
   assert.ok(/setState\(prev => sinc\.podeSubstituir\(prev\) \? estado : prev\)/.test(corpo));
-  assert.ok(/prevStateRef\.current/.test(corpo), 'troca o estado com o ciclo em edição');
+  assert.ok(corpo.indexOf('podeTrocarEstado(telaRef.current, prevStateRef.current)') < corpo.indexOf('setState('));
 });
 
 test('sem sessão, nada da sincronização roda', () => {
@@ -418,7 +483,21 @@ test('sem sessão, nada da sincronização roda', () => {
   assert.ok(/onSair \? \[\{ label: 'Sair'/.test(corpo), '"Sair" sem depender da sessão');
 });
 
-test('desfazer exclusão não lê a referência dentro do update (ela já foi limpa quando ele roda)', () => {
-  const corpo = corpoDe('function handleExcluir(', 'function handleNovoMes(');
-  assert.ok(!/update\(prev => \(\{[^;]*deletedRef\.current/.test(corpo));
+test('desfazer exclusão funciona mesmo rodando depois, e duas vezes não duplica', () => {
+  const { exclusaoComDesfazer } = app();
+  exige(exclusaoComDesfazer, 'exclusaoComDesfazer');
+  const antes = { ...cicloAtual(), transacoes: [{ id: 't2', data: '2026-12-03T15:00:00.000Z' }, ...cicloAtual().transacoes] };
+  const { excluir, desfazer } = exclusaoComDesfazer(antes, 't2');
+  const sem = excluir(antes);
+  assert.deepEqual(plano(sem.transacoes.map(t => t.id)), ['t1']);
+  const volta = desfazer(sem);
+  assert.deepEqual(plano(volta.transacoes.map(t => t.id)), ['t2', 't1']);
+  assert.equal(desfazer(volta), volta);
+  assert.equal(exclusaoComDesfazer(antes, 'outro').desfazer(antes), antes);
+  assert.ok(!corpoDe('function handleExcluir(', 'function handleNovoMes(').includes('Ref.current.'), 'a exclusão voltou a depender de uma referência');
+});
+
+test('restaurar backup com sessão avisa que o que está online também é trocado', () => {
+  const i = SCRIPT.indexOf('Restaurar backup?');
+  assert.ok(/\{sinc \? '[^']*online[^']*todos os aparelhos/.test(SCRIPT.slice(i, i + 700)));
 });

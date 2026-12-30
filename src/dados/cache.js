@@ -4,10 +4,14 @@ export const chaveEstado = uid => 'hd_estado_' + uid;
 export const chaveFila = uid => 'hd_fila_' + uid;
 // Último estado cujas mudanças já foram para a fila (ver sessaoSync.js).
 export const chaveBase = uid => 'hd_base_' + uid;
+// Existe se algum download desta pessoa já deu certo neste aparelho.
+export const chaveBaixou = uid => 'hd_baixou_' + uid;
+// Quantos lançamentos ficavam só no aparelho no último aviso sobre isso.
+export const chaveIgnorados = uid => 'hd_ignorados_' + uid;
 
 // Apaga deste aparelho os dados da pessoa, inclusive o que ainda não foi enviado.
 export function apagarCopia(armazenamento, uid) {
-  for (const chave of [chaveFila(uid), chaveFila(uid) + '_corrompida', chaveBase(uid), chaveEstado(uid)]) {
+  for (const chave of [chaveFila(uid), chaveFila(uid) + '_corrompida', chaveBase(uid), chaveBaixou(uid), chaveIgnorados(uid), chaveEstado(uid)]) {
     armazenamento.removeItem(chave);
   }
 }

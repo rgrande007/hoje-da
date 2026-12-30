@@ -4,12 +4,18 @@
 //   sessaoLida  o Supabase já disse se há sessão
 //   situacao    'liberado' (com os dados já no aparelho), 'negado', 'semRede', 'erro' ou undefined enquanto confere
 //   temCache    há dados desta pessoa neste aparelho
-export function decidirTela({ uid, sessaoLida, situacao, temCache }) {
+//   faltaBaixar ver a função abaixo. Com internet, o app só abre depois do download; sem ela, abre pela cópia
+export function decidirTela({ uid, sessaoLida, situacao, temCache, faltaBaixar = false }) {
   if (!uid) return sessaoLida ? 'login' : 'espera';
   if (situacao === 'negado') return 'negado';
-  if (situacao === 'liberado' || temCache) return 'app';
+  const cacheServe = temCache && (!faltaBaixar || situacao === 'semRede');
+  if (situacao === 'liberado' || cacheServe) return 'app';
   return situacao ? 'semServidor' : 'espera';
 }
+
+// A cópia não tem ciclo e nunca foi comparada com a conta: ela pode ter um, e pedir a configuração
+// criaria um segundo ciclo aberto.
+export const faltaBaixar = (estado, jaBaixouAntes) => Boolean(estado) && !estado.configurado && !jaBaixouAntes;
 
 // Confere o acesso e, em aparelho sem dados da pessoa, baixa-os antes de liberar: assim o app nunca
 // abre vazio. Nunca lança.
