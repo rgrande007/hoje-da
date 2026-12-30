@@ -5,7 +5,7 @@
 //   listar(tabela)          todas as linhas da conta
 //   lerPerfil() / salvarPerfil(campos)
 // Falhas são lançadas; `erro.semRede === true` quando for falta de conexão.
-import { estadoParaLinhas, garantirIds, linhasParaEstado } from './converter.js';
+import { estadoParaLinhas, garantirIds, linhasParaEstado, novoUuid } from './converter.js';
 
 // Operações do começo da fila que cabem numa só chamada: vizinhas, da mesma tabela e tipo, sem
 // repetir id (o banco recusa mexer duas vezes na mesma linha num único upsert).
@@ -135,12 +135,37 @@ function semIdsRepetidos(state) {
 // aplicada de novo devolve o mesmo.
 export const prepararImportacao = estadoLocal => semIdsRepetidos(garantirIds(structuredClone(estadoLocal)));
 
+// Ids do que já está na conta, em minúsculas, ou null se ela não responde como de quem tem acesso: sem
+// acesso o banco devolve listas vazias, e tudo pareceria faltar. Por isso o perfil é lido por último.
+export async function idsNaConta(api) {
+  const linhas = [...await api.listar('ciclos'), ...await api.listar('lancamentos')];
+  return await api.lerPerfil() ? new Set(linhas.map(l => l.id.toLowerCase())) : null;
+}
+
+// Os ids são únicos no banco inteiro: se outra conta já trouxe a mesma cópia, as linhas dela têm estes
+// ids e o banco recusa as nossas. Aqui, o que ainda não está na conta (`naConta`) ganha um id novo; os
+// lançamentos ficam dentro do ciclo deles, então seguem o id dele. Uma vez basta, porque id sorteado não
+// se repete: a marca faz a próxima chamada devolver o mesmo.
+export function trocarIds(preparo, naConta) {
+  if (preparo.idsTrocados) return preparo;
+  const trocar = id => naConta.has(String(id).toLowerCase()) ? id : novoUuid();
+  const lista = itens => itens.map(item => ({ ...item, id: trocar(item.id), ...(item.transacoes && { transacoes: lista(item.transacoes) }) }));
+  return {
+    ...preparo,
+    idsTrocados: true,
+    ...(preparo.configurado && { cicloId: trocar(preparo.cicloId) }),
+    ...(preparo.transacoes && { transacoes: lista(preparo.transacoes) }),
+    ...(preparo.ciclosAnteriores && { ciclosAnteriores: lista(preparo.ciclosAnteriores) }),
+  };
+}
+
 // Contrato para não duplicar: os ids que faltam (ou se repetem) são sorteados no preparo. Quem
 // chama grava `prepararImportacao(estado)` ANTES da primeira chamada (fora da cópia antiga, que
 // não se altera) e passa sempre esse estado salvo, sem relê-lo do aparelho: assim repetir é
 // seguro mesmo que o app feche no meio. O estado salvo não pode ser editado entre as tentativas:
 // o que mudar no aparelho não é reenviado, e encerrar um ciclo deixa a conta errada.
-// O estado usado também volta em `estadoComIds`, no resultado ou no erro lançado.
+// O estado usado também volta em `estadoComIds`, no resultado ou no erro lançado; o erro traz ainda
+// `saldoPendente`, como estava quando a importação parou.
 // Só entra o que a conta ainda não tem: repetir não desfaz o que já foi editado no banco.
 // `lancamentos` e `ciclos` contam o que o aparelho tem e agora está na conta; `ignorados`, os
 // lançamentos que o banco recusaria. `saldoPendente`: 'gravado'; 'mantido_da_conta' (a conta já
@@ -177,6 +202,7 @@ export async function importarLocal(api, estadoLocal) {
     if (novosLancamentos.length) await api.salvar('lancamentos', novosLancamentos);
   } catch (erro) {
     erro.estadoComIds = estadoComIds;
+    erro.saldoPendente = saldoPendente;
     throw erro;
   }
   return { lancamentos: lancamentos.length, ciclos: ciclos.length, ignorados: ignorados.length, saldoPendente, estadoComIds };

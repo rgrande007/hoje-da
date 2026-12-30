@@ -4,7 +4,7 @@ import { AndroidDevice } from './android-frame.jsx';
 import { criarApi, entrarComGoogle, sair, verificarAcesso } from './dados/api.js';
 import { apagarCopia, chaveEstado, chaveFila, chaveImportando, usuarioSalvo } from './dados/cache.js';
 import { conferirAcesso, decidirTela, faltaBaixar, proximaSituacao } from './dados/portao.js';
-import { avisoAntesDeTrocarCiclo, cicloAtualSeraEncerrado, lembrarModo, lerOferta, modoLembrado, pularImportacao, salvarModo, textoDoErro, trazerDados } from './dados/primeiroAcesso.js';
+import { avisoAntesDeImportarBackup, avisoAntesDeTrocarCiclo, cicloAtualSeraEncerrado, desistirDeTrazer, lembrarModo, lerOferta, modoLembrado, podeDesistir, pularImportacao, salvarModo, textoDoErro, trazerDados } from './dados/primeiroAcesso.js';
 import { avisoDeEnvio, avisoDeIgnorados, criarSincronizador, textoDoBloqueio } from './dados/sessaoSync.js';
 import { prepararImportacao } from './dados/sincronizar.js';
 import { supabase } from './dados/supabase.js';
@@ -3676,6 +3676,39 @@ function JanelaTerminarDeTrazer({ texto, onTerminar, onFechar }) {
   );
 }
 
+// Sair da conta, no menu e na tela de trazer os dados: com alterações por enviar, confirma antes.
+function useSaida(sinc, onSair) {
+  const [aberta, setAberta] = React.useState(false);
+  function pedirSaida() {
+    if (sinc.situacao().pendentes) setAberta(true);
+    else onSair();
+  }
+  return { pedirSaida, janelaSair: aberta && <JanelaSair onSair={onSair} onFechar={() => setAberta(false)} /> };
+}
+
+function JanelaSair({ onSair, onFechar }) {
+  useEsc(onFechar);
+  return (
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 100 }}>
+      <div role="dialog" aria-modal="true" aria-label="Sair com alterações por enviar" className="pop-in" style={{ maxWidth: 480, background: T.card, borderRadius: '20px 20px 0 0', padding: '6px 20px 32px', width: '100%' }}>
+        <div style={{ width: 36, height: 4, borderRadius: 100, background: T.sep, margin: '12px auto 20px' }} />
+        <div style={{ fontSize: 20, fontWeight: 800, color: T.text, marginBottom: 8 }}>Sair agora?</div>
+        <div style={{ fontSize: 14, color: T.textSec, lineHeight: 1.55, marginBottom: 24 }}>
+          Há alterações que ainda não foram enviadas. Elas ficam guardadas neste aparelho e são enviadas na próxima vez que você entrar aqui com a mesma conta.
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <button autoFocus onClick={() => { onFechar(); onSair(); }} style={{ width: '100%', height: 52, borderRadius: T.r16, border: 'none', background: T.blue, color: '#fff', fontSize: 16, fontWeight: 800, fontFamily: T.font, cursor: 'pointer' }}>
+            Sair mesmo assim
+          </button>
+          <button onClick={onFechar} style={{ width: '100%', height: 44, borderRadius: T.r14, border: 'none', background: 'none', cursor: 'pointer', color: T.textSec, fontSize: 14, fontWeight: 600, fontFamily: T.font }}>
+            Cancelar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── Próximo estado de cada ação do App ───────────────────────────────────────
 // Funções puras, testadas em tests/regressao.test.js.
 
@@ -3754,8 +3787,8 @@ function estadoRestaurado(backup, preparar) {
 // `trocandoCicloRef`: avisa o portão para não assumir enquanto o próximo ciclo é configurado.
 // `modo`, `onModoDeUso` e `onTrazerDados`: do primeiro acesso; o último só enquanto há o que trazer.
 // `onTerminarDeTrazer`: só enquanto uma importação está pela metade; `avisoTrocarCiclo` é o texto que
-// recusa trocar ou apagar o ciclo nesse tempo.
-function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCicloRef, modo, onModoDeUso, onTrazerDados, onTerminarDeTrazer, avisoTrocarCiclo = null }) {
+// recusa trocar ou apagar o ciclo nesse tempo, e `avisoImportarBackup`, o que recusa restaurar um backup.
+function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCicloRef, modo, onModoDeUso, onTrazerDados, onTerminarDeTrazer, avisoTrocarCiclo = null, avisoImportarBackup = null }) {
   const TELAS = { config: 'config', painel: 'painel', gasto: 'gasto', extra: 'extra', historico: 'historico', editar: 'editar', analise: 'analise', fechamento: 'fechamento' };
 
   const estadoInicial = () => loadState(chave) || { configurado: false, valorMensal: 0, diasDoMes: 30, dataInicio: null, transacoes: [] };
@@ -3777,10 +3810,10 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
   const importInputRef                              = React.useRef(null);
   const [recomecarCountdown, setRecomecarCountdown] = React.useState(0);
   const recomecarTimerRef = React.useRef(null);
-  const [showTerminar, setShowTerminar] = React.useState(false);
-  function faltaTerminarDeTrazer() {
-    if (avisoTrocarCiclo) setShowTerminar(true);
-    return Boolean(avisoTrocarCiclo);
+  const [showTerminar, setShowTerminar] = React.useState(null); // o texto da recusa
+  function faltaTerminarDeTrazer(aviso = avisoTrocarCiclo) {
+    if (aviso) setShowTerminar(aviso);
+    return Boolean(aviso);
   }
   function pedirNovoCiclo() {
     if (faltaTerminarDeTrazer()) return;
@@ -3809,13 +3842,12 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
   const [showNotif, setShowNotif]                   = React.useState(false);
   const [backupInfo, setBackupInfo]                 = React.useState(getBackupInfo);
   const [envio, setEnvio]                           = React.useState(() => sinc?.situacao());
-  const [showSair, setShowSair]                     = React.useState(false);
+  const { pedirSaida, janelaSair }                  = useSaida(sinc, onSair);
   const [showRecusa, setShowRecusa]                 = React.useState(false); // 'ciclo': impediu trocar ou apagar o ciclo
   const [, setMinuto]                               = React.useState(0);
   useEsc(showMenu ? () => setShowMenu(false)
        : showConfirmRecomecar ? closeRecomecarDialog
        : importPending ? () => setImportPending(null)
-       : showSair ? () => setShowSair(false)
        : null);
 
   React.useEffect(() => {
@@ -3965,11 +3997,6 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
     return true;
   }
 
-  function handleSair() {
-    if (sinc.situacao().pendentes) setShowSair(true);
-    else onSair();
-  }
-
   function update(fn) {
     setState(prev => {
       const next = fn(prev);
@@ -4101,6 +4128,7 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
   }
 
   function handleImportarDados() {
+    if (faltaTerminarDeTrazer(avisoImportarBackup)) return;
     importInputRef.current?.click();
   }
 
@@ -4127,6 +4155,7 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
   }
 
   function handleConfirmarImport() {
+    if (faltaTerminarDeTrazer(avisoImportarBackup)) return setImportPending(null);
     if (!importPending || bloqueadoSemInternet()) return;
     haptic('success');
     const next = estadoRestaurado(importPending, sinc && prepararImportacao);
@@ -4194,7 +4223,7 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
                       ...(onModoDeUso ? [{ label: 'Modo de uso', sub: modo === 'com_outra_pessoa' ? 'Com outra pessoa' : modo === 'so_eu' ? 'Só eu' : 'Só você ou com outra pessoa', ico: '👥', action: onModoDeUso, danger: false }] : []),
                       { label: 'Como funciona?', sub: 'Ver o tutorial do app', ico: '💡', action: () => { setShowMenu(false); handleVoltarParaOnboarding(); }, danger: false },
                       { label: 'Recomeçar do zero', sub: 'Apaga tudo e vai para o início', ico: '🗑️', action: () => { setShowMenu(false); openRecomecarDialog(); }, danger: true },
-                      ...(onSair ? [{ label: 'Sair', sub: 'Sair da sua conta neste aparelho', ico: '🚪', action: () => { setShowMenu(false); handleSair(); }, danger: false }] : []),
+                      ...(onSair ? [{ label: 'Sair', sub: 'Sair da sua conta neste aparelho', ico: '🚪', action: () => { setShowMenu(false); pedirSaida(); }, danger: false }] : []),
                     ].map((item, i) => (
                       <button key={i} onClick={item.action} style={{
                         width: '100%', padding: '14px 16px', borderRadius: 14, border: 'none',
@@ -4263,26 +4292,8 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
                 );
               })()}
               {showRecusa && envio?.bloqueada && <JanelaRecusa envio={envio} antesDeSeguir={showRecusa === 'ciclo'} onTentar={handleReenviar} onDescartar={handleDescartar} onFechar={() => setShowRecusa(false)} />}
-              {showTerminar && avisoTrocarCiclo && <JanelaTerminarDeTrazer texto={avisoTrocarCiclo} onTerminar={onTerminarDeTrazer} onFechar={() => setShowTerminar(false)} />}
-              {showSair && (
-                <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 100 }}>
-                  <div role="dialog" aria-modal="true" aria-label="Sair com alterações por enviar" className="pop-in" style={{ background: T.card, borderRadius: '20px 20px 0 0', padding: '6px 20px 32px', width: '100%' }}>
-                    <div style={{ width: 36, height: 4, borderRadius: 100, background: T.sep, margin: '12px auto 20px' }} />
-                    <div style={{ fontSize: 20, fontWeight: 800, color: T.text, marginBottom: 8 }}>Sair agora?</div>
-                    <div style={{ fontSize: 14, color: T.textSec, lineHeight: 1.55, marginBottom: 24 }}>
-                      Há alterações que ainda não foram enviadas. Elas ficam guardadas neste aparelho e são enviadas na próxima vez que você entrar aqui com a mesma conta.
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                      <button onClick={() => { setShowSair(false); onSair(); }} style={{ width: '100%', height: 52, borderRadius: T.r16, border: 'none', background: T.blue, color: '#fff', fontSize: 16, fontWeight: 800, fontFamily: T.font, cursor: 'pointer' }}>
-                        Sair mesmo assim
-                      </button>
-                      <button onClick={() => setShowSair(false)} style={{ width: '100%', height: 44, borderRadius: T.r14, border: 'none', background: 'none', cursor: 'pointer', color: T.textSec, fontSize: 14, fontWeight: 600, fontFamily: T.font }}>
-                        Cancelar
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
+              {showTerminar && onTerminarDeTrazer && <JanelaTerminarDeTrazer texto={showTerminar} onTerminar={onTerminarDeTrazer} onFechar={() => setShowTerminar(null)} />}
+              {janelaSair}
               {importPending && (
                 <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 100 }}>
                   <div role="dialog" aria-modal="true" className="pop-in" style={{ background: T.card, borderRadius: '20px 20px 0 0', padding: '6px 20px 32px', width: '100%' }}>
@@ -4339,7 +4350,8 @@ const travaEntreAbas = nome => fn => navigator.locks ? navigator.locks.request(n
 // `onFim(refazer)`: `refazer` se a conta recebeu só uma parte e precisa ser baixada de novo.
 function TrazerDados({ api, sinc, uid, email, oferta, reaberta, aoRecusar, aoFalhar, onFim, onSair }) {
   const [ocupado, setOcupado]     = React.useState(false);
-  const [erro, setErro]           = React.useState(null);
+  const [falha, setFalha]         = React.useState(null); // { erro, bloqueada }
+  const { pedirSaida, janelaSair } = useSaida(sinc, onSair);
   const [resultado, setResultado] = React.useState(null);
   const chave = chaveEstado(uid);
   const lerEstado = () => loadState(chave);
@@ -4348,7 +4360,7 @@ function TrazerDados({ api, sinc, uid, email, oferta, reaberta, aoRecusar, aoFal
 
   async function trazer() {
     setOcupado(true);
-    setErro(null);
+    setFalha(null);
     try {
       const feito = await trazerDados({ api, sinc, armazenamento: localStorage, uid, estado: oferta.estado, lerEstado, comTrava: travaEntreAbas(chaveImportando(uid)) });
       if (!feito) return onFim(false); // outra aba já trouxe
@@ -4359,16 +4371,26 @@ function TrazerDados({ api, sinc, uid, email, oferta, reaberta, aoRecusar, aoFal
       const aberto = Boolean(lerEstado()?.configurado);
       // Sem ciclo não há painel onde resolver o item recusado: o portão o mostra.
       if (!aberto && sinc.situacao().bloqueada) return onFim(true);
-      setErro(textoDoErro(e, sinc.situacao().bloqueada));
+      setFalha({ erro: e, bloqueada: Boolean(sinc.situacao().bloqueada) });
       setTemCiclo(aberto);
       aoFalhar();
     }
     setOcupado(false);
   }
 
-  return <TelaTrazerDados T={T} email={email} resumo={oferta.resumo} contaTemDados={Boolean(conta?.configurado || conta?.ciclosAnteriores.length)} encerraAtual={cicloAtualSeraEncerrado(oferta.estado, conta)}
-    pelaMetade={oferta.interrompida} semCiclo={!temCiclo} reaberta={reaberta} ocupado={ocupado} erro={erro} resultado={resultado}
-    onTrazer={trazer} onPular={() => onFim(pularImportacao(localStorage, uid))} onContinuar={() => onFim(false)} onSair={onSair} />;
+  // A conta recebeu só uma parte: baixa de novo antes de abrir o app.
+  function desistir() {
+    desistirDeTrazer(localStorage, uid);
+    onFim(true);
+  }
+
+  return <>
+    <TelaTrazerDados T={T} email={email} resumo={oferta.resumo} contaTemDados={Boolean(conta?.configurado || conta?.ciclosAnteriores.length)} encerraAtual={cicloAtualSeraEncerrado(oferta.estado, conta)}
+      pelaMetade={oferta.interrompida} semCiclo={!temCiclo} reaberta={reaberta} ocupado={ocupado} erro={falha && textoDoErro(falha.erro, falha.bloqueada)} resultado={resultado}
+      onDesistir={podeDesistir(falha?.erro, oferta, falha?.bloqueada) ? desistir : undefined}
+      onTrazer={trazer} onPular={() => onFim(pularImportacao(localStorage, uid))} onContinuar={() => onFim(false)} onSair={pedirSaida} />
+    {janelaSair}
+  </>;
 }
 
 function PortaoDeSessao() {
@@ -4475,7 +4497,7 @@ function PortaoDeSessao() {
   switch (tela) {
     case 'login':       return <TelaLogin T={T} onEntrar={() => entrarComGoogle(supabase)} falhouAoVoltar={falhouAoVoltar} />;
     case 'negado':      return <TelaLogin T={T} naoAutorizado email={usuario.email} onSair={aoSair} />;
-    case 'app':         return <ErrorBoundary key={chave} chave={chave} uid={uid}><App chave={chave} sinc={sinc} onSair={aoSair} onFaltaConta={recomecar} trocandoCicloRef={trocandoCicloRef} modo={modo} onModoDeUso={pedir('modo')} onTrazerDados={oferta && pedir('trazer')} onTerminarDeTrazer={oferta?.interrompida ? pedir('trazer') : undefined} avisoTrocarCiclo={avisoAntesDeTrocarCiclo(oferta)} /></ErrorBoundary>;
+    case 'app':         return <ErrorBoundary key={chave} chave={chave} uid={uid}><App chave={chave} sinc={sinc} onSair={aoSair} onFaltaConta={recomecar} trocandoCicloRef={trocandoCicloRef} modo={modo} onModoDeUso={pedir('modo')} onTrazerDados={oferta && pedir('trazer')} onTerminarDeTrazer={oferta?.interrompida ? pedir('trazer') : undefined} avisoTrocarCiclo={avisoAntesDeTrocarCiclo(oferta)} avisoImportarBackup={avisoAntesDeImportarBackup(oferta)} /></ErrorBoundary>;
     case 'trazer':      return <TrazerDados key={uid} api={api} sinc={sinc} uid={uid} email={usuario.email} oferta={oferta} reaberta={reaberta === 'trazer'} aoRecusar={conferirDeNovo} aoFalhar={() => setRespostas(n => n + 1)} onFim={aoTerminarDeTrazer} onSair={aoSair} />;
     case 'modo':        return <TelaModoUso key={uid} T={T} modoAtual={modo === 'nenhum' || modo === 'desconhecido' ? null : modo} onEscolher={aoEscolherModo} onVoltar={reaberta === 'modo' ? () => setPedida({}) : undefined} />;
     case 'semServidor': return (

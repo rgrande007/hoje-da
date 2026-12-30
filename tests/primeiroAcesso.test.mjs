@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chaveBase, chaveEstado, chaveFila, chaveImportacao, chaveImportando, chaveModo } from '../src/dados/cache.js';
-import { avisoAntesDeTrocarCiclo, cicloAtualSeraEncerrado, lembrarModo, lerOferta, modoLembrado, pularImportacao, salvarModo, textoDoErro, textoDoPeriodo, textoDoResumo, trazerDados } from '../src/dados/primeiroAcesso.js';
+import { avisoAntesDeImportarBackup, avisoAntesDeTrocarCiclo, cicloAtualSeraEncerrado, desistirDeTrazer, lembrarModo, lerOferta, modoLembrado, podeDesistir, pularImportacao, salvarModo, textoDoErro, textoDoPeriodo, textoDoResumo, trazerDados } from '../src/dados/primeiroAcesso.js';
 import { criarSincronizador } from '../src/dados/sessaoSync.js';
 import { apiFalsa, falharEm, memoria, semRede } from './apoio-sync.mjs';
 
@@ -84,6 +84,100 @@ test('trocar ou apagar o ciclo espera a importação terminar', async () => {
   ap.api.falha = null;
   await ap.trazer();
   assert.equal(avisoAntesDeTrocarCiclo(ap.oferta()), null);
+});
+
+const recusa = () => Object.assign(new Error('recusado'), { code: '42501' });
+
+test('importar um backup também espera a importação terminar', async () => {
+  const ap = await aparelho();
+  assert.equal(avisoAntesDeImportarBackup(ap.oferta()), null);
+  assert.equal(avisoAntesDeImportarBackup(null), null);
+  ap.api.falha = falharEm('salvar', 'lancamentos');
+  await assert.rejects(ap.trazer());
+  assert.match(avisoAntesDeImportarBackup(ap.oferta()), /^Termine de trazer seus dados, ou desista .*backup\.$/);
+});
+
+test('recusada pelo banco: troca os ids, guarda antes de repetir e tenta uma vez só', async () => {
+  const ap = await aparelho();
+  const guardados = [];
+  ap.api.falha = c => { if (c.metodo !== 'salvar' || c.tabela !== 'lancamentos') return null; guardados.push([ap.arm.getItem(chaveImportando(uid)), c.ids]); return recusa(); };
+  await assert.rejects(ap.trazer(), e => e.code === '42501');
+  assert.equal(guardados.length, 2);
+  assert.notDeepEqual(guardados[0][1], guardados[1][1]);
+  for (const [preparo, ids] of guardados) assert.ok(ids.every(id => preparo.includes(id)));
+  // Outra recusa não troca de novo.
+  await assert.rejects(ap.trazer());
+  assert.equal(guardados.length, 3);
+  assert.deepEqual(guardados[2], guardados[1]);
+  ap.api.falha = null;
+  await ap.trazer();
+  assert.deepEqual([ap.api.tabelas.ciclos.size, ap.api.tabelas.lancamentos.size], [2, 3]);
+});
+
+test('falta de rede não troca os ids', async () => {
+  const ap = await aparelho();
+  ap.api.falha = falharEm('salvar', 'lancamentos');
+  await assert.rejects(ap.trazer());
+  const preparo = ap.arm.getItem(chaveImportando(uid));
+  await assert.rejects(ap.trazer());
+  assert.equal(ap.arm.getItem(chaveImportando(uid)), preparo);
+});
+
+test('o saldo gravado antes da recusa conta como gravado', async () => {
+  const antiga = { ...VAZIO, saldoAnterior: 50, ciclosAnteriores: copia().ciclosAnteriores };
+  const ap = await aparelho({ antiga });
+  let vezes = 0;
+  ap.api.falha = c => c.metodo === 'salvar' && c.tabela === 'lancamentos' && !vezes++ ? recusa() : null;
+  assert.equal((await ap.trazer()).saldoPendente, 'gravado');
+});
+
+test('desistir só é oferecido quando a conta recusa mesmo com os ids trocados', async () => {
+  const ap = await aparelho();
+  const tentar = async falha => { ap.api.falha = falha; return ap.trazer().then(assert.fail, e => e); };
+  const rede = await tentar(falharEm('salvar', 'lancamentos'));
+  assert.equal(podeDesistir(rede, ap.oferta()), false);
+  assert.equal(podeDesistir(recusa(), ap.oferta()), false); // os ids ainda não foram trocados
+  const recusada = await tentar(falharEm('salvar', 'lancamentos', recusa()));
+  assert.equal(podeDesistir(recusada, ap.oferta()), true);
+  assert.equal(podeDesistir(recusada, ap.oferta(), true), false); // é um item da fila, que se resolve no painel
+  assert.equal(podeDesistir(semRede(), ap.oferta()), false);
+  assert.equal(podeDesistir(null, ap.oferta()), false);
+  assert.equal(podeDesistir(recusada, null), false);
+});
+
+test('desistir libera o app e deixa a oferta no menu; tentar depois não duplica o que já entrou', async () => {
+  const ap = await aparelho();
+  ap.api.falha = falharEm('salvar', 'lancamentos', recusa());
+  await assert.rejects(ap.trazer());
+  assert.equal(ap.api.tabelas.ciclos.size, 2);
+  desistirDeTrazer(ap.arm, uid);
+  const depois = ap.oferta();
+  assert.deepEqual([depois.interrompida, depois.automatica], [false, false]);
+  assert.equal(avisoAntesDeTrocarCiclo(depois), null);
+  assert.equal(avisoAntesDeImportarBackup(depois), null);
+  // Os dados continuam sendo de quem desistiu, e abrir a tela e voltar não traz os bloqueios de novo.
+  assert.equal(lerOferta(ap.arm, 'outra', () => copia()).automatica, false);
+  assert.equal(pularImportacao(ap.arm, uid), false);
+  assert.equal(ap.oferta().interrompida, false);
+
+  // Sem chegar a gravar, continua como estava; gravando uma parte, volta a faltar terminar.
+  ap.api.falha = semRede;
+  await assert.rejects(ap.trazer());
+  assert.equal(ap.oferta().interrompida, false);
+  ap.api.falha = falharEm('salvar', 'lancamentos');
+  await assert.rejects(ap.trazer());
+  assert.deepEqual([ap.oferta().interrompida, ap.oferta().automatica], [true, false]);
+  ap.api.falha = null;
+  assert.equal((await ap.trazer()).lancamentos, 3);
+  assert.deepEqual([ap.api.tabelas.ciclos.size, ap.api.tabelas.lancamentos.size], [2, 3]);
+  assert.equal(ap.oferta(), null);
+});
+
+test('desistir numa aba depois de trazer na outra não desfaz a resposta', async () => {
+  const ap = await aparelho();
+  await ap.trazer();
+  desistirDeTrazer(ap.arm, uid);
+  assert.equal(ap.oferta(), null);
 });
 
 test('depois de parar no meio, o aparelho recebe o que já está na conta', async () => {

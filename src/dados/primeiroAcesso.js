@@ -2,9 +2,10 @@
 // modo de uso. Sem React.
 import { dadosDaConta } from './api.js';
 import { chaveImportacao, chaveImportando, chaveModo } from './cache.js';
-import { importarLocal, prepararImportacao, resumoLocal } from './sincronizar.js';
+import { foiRecusada, idsNaConta, importarLocal, prepararImportacao, resumoLocal, trocarIds } from './sincronizar.js';
 
 // ─── Dados do aparelho ───────────────────────────────────────────────────────
+// Resposta da pessoa: 'feita', 'pulada' ou 'desistida' (parou no meio e não vai terminar).
 
 // Respostas que não couberam no aparelho, por armazenamento: valem até o app fechar, para a pessoa não
 // ficar presa na tela.
@@ -47,8 +48,7 @@ function lerPreparo(armazenamento, uid) {
   }
 }
 
-function guardarPreparo(armazenamento, uid, estado) {
-  const preparo = prepararImportacao(estado);
+function guardarPreparo(armazenamento, uid, preparo) {
   try {
     armazenamento.setItem(chaveImportando(uid), JSON.stringify(preparo));
   } catch (erro) {
@@ -59,7 +59,8 @@ function guardarPreparo(armazenamento, uid, estado) {
 
 // O que há para trazer, ou null se não há nada ou se esta pessoa já trouxe.
 //   estado        o que será importado: o preparo guardado, se uma tentativa parou no meio
-//   interrompida  se é esse o caso: a conta pode ter só uma parte, e o painel lembra disso até terminar
+//   interrompida  se é esse o caso: a conta pode ter só uma parte, e o painel lembra disso até terminar.
+//                 Quem desistiu não precisa terminar, mas o preparo continua valendo se tentar de novo
 //   automatica    a tela aparece sozinha; senão, só pelo menu: a pessoa já respondeu, ou outra pessoa já
 //                 trouxe estes dados, que então devem ser dela
 export function lerOferta(armazenamento, uid, lerCopia) {
@@ -73,8 +74,8 @@ export function lerOferta(armazenamento, uid, lerCopia) {
   return {
     estado,
     resumo: { lancamentos, ciclosAnteriores: ciclos - (estado.configurado ? 1 : 0), periodo },
-    interrompida: Boolean(preparo),
-    automatica: resposta !== 'pulada' && (Boolean(preparo) || !outraPessoaTrouxe(armazenamento, uid)),
+    interrompida: Boolean(preparo) && resposta !== 'desistida',
+    automatica: !resposta && (Boolean(preparo) || !outraPessoaTrouxe(armazenamento, uid)),
   };
 }
 
@@ -86,25 +87,46 @@ export const cicloAtualSeraEncerrado = (estado, conta) =>
 
 // Leva os dados para a conta e deixa o aparelho igual a ela. Repetir depois de uma falha, ou de o app
 // fechar no meio, não duplica nada: vale sempre o preparo guardado antes da primeira chamada.
+// Se outra conta já tem estes ids (ver trocarIds), eles são trocados: antes de começar, quando este
+// aparelho sabe disso; senão, quando o banco recusa, e a importação é repetida uma vez.
 //   estado     o da oferta, usado só se ainda não houver preparo
 //   lerEstado  o estado da pessoa guardado neste aparelho
 //   comTrava   roda uma por vez entre as abas: cada uma sortearia ids diferentes para a mesma cópia
 // Devolve o que mostrar, ou null se outra aba já trouxe. Lança se não der.
 export function trazerDados({ api, sinc, armazenamento, uid, estado, lerEstado, comTrava = fn => fn() }) {
   return comTrava(async () => {
-    if (lerResposta(armazenamento, uid) === 'feita') {
+    const resposta = lerResposta(armazenamento, uid);
+    if (resposta === 'feita') {
       await sinc.abrir(lerEstado());
       return null;
     }
     // Um ciclo aberto que ainda está na fila precisa estar na conta, ou ela ficaria com dois abertos.
     if (sinc.situacao().pendentes) await sinc.abrir(lerEstado());
     const anterior = lerPreparo(armazenamento, uid);
-    const preparo = anterior ?? guardarPreparo(armazenamento, uid, estado);
+    let preparo = anterior;
+    if (!preparo) {
+      preparo = prepararImportacao(estado);
+      const naConta = outraPessoaTrouxe(armazenamento, uid) && await idsNaConta(api);
+      preparo = guardarPreparo(armazenamento, uid, naConta ? trocarIds(preparo, naConta) : preparo);
+    }
     let gravou = false;
-    const marcar = metodo => (...args) => { gravou = true; return api[metodo](...args); };
+    const marcar = metodo => (...args) => {
+      // Quem tinha desistido começou de novo: volta a precisar terminar.
+      if (!gravou && resposta === 'desistida') responder(armazenamento, uid, 'pulada');
+      gravou = true;
+      return api[metodo](...args);
+    };
+    const importar = () => importarLocal({ ...api, salvar: marcar('salvar'), salvarPerfil: marcar('salvarPerfil') }, preparo);
     let importado;
     try {
-      importado = await importarLocal({ ...api, salvar: marcar('salvar'), salvarPerfil: marcar('salvarPerfil') }, preparo);
+      importado = await importar().catch(async recusa => {
+        const naConta = foiRecusada(recusa) && !preparo.idsTrocados && await idsNaConta(api);
+        if (!naConta) throw recusa;
+        preparo = guardarPreparo(armazenamento, uid, trocarIds(preparo, naConta));
+        const repetida = await importar();
+        // Na repetição, o saldo que a primeira tentativa gravou parece ser da conta.
+        return recusa.saldoPendente === 'gravado' ? { ...repetida, saldoPendente: 'gravado' } : repetida;
+      });
     } catch (erro) {
       // Nada chegou a ser enviado: não há importação pela metade.
       if (!anterior && !gravou) armazenamento.removeItem(chaveImportando(uid));
@@ -125,15 +147,31 @@ export function trazerDados({ api, sinc, armazenamento, uid, estado, lerEstado, 
 // "Começar sem eles" ou "Terminar depois". Devolve true se houve uma tentativa: a conta pode ter recebido uma parte, e
 // precisa ser baixada de novo. O preparo fica, para o caso de a pessoa trazer os dados depois.
 export function pularImportacao(armazenamento, uid) {
-  if (lerResposta(armazenamento, uid) === 'feita') return false; // outra aba já trouxe
+  // Outra aba já trouxe, ou a pessoa já tinha desistido e só voltou da tela.
+  if (['feita', 'desistida'].includes(lerResposta(armazenamento, uid))) return false;
   responder(armazenamento, uid, 'pulada');
   return lerPreparo(armazenamento, uid) !== null;
+}
+
+// A saída de quem não consegue terminar: a conta recusou mesmo com os ids trocados, e repetir não
+// adianta. `oferta`: lida depois da falha. `bloqueada`: a recusa foi de um item da fila.
+export const podeDesistir = (erro, oferta, bloqueada = false) =>
+  Boolean(foiRecusada(erro) && !bloqueada && oferta?.interrompida && oferta.estado.idsTrocados);
+
+// Só por escolha da pessoa. O preparo fica guardado: sem os ids dele, trazer de novo pelo menu
+// duplicaria o que já entrou.
+export function desistirDeTrazer(armazenamento, uid) {
+  if (lerResposta(armazenamento, uid) !== 'feita') responder(armazenamento, uid, 'desistida'); // senão, outra aba já trouxe
 }
 
 // Encerrar ou apagar um ciclo sem parte dos lançamentos gravaria totais errados. `oferta`: ver lerOferta.
 // Devolve o texto da recusa, ou null se pode seguir.
 export const avisoAntesDeTrocarCiclo = oferta =>
   oferta?.interrompida ? 'Termine de trazer seus dados antes de começar um novo ciclo.' : null;
+
+// Restaurar um backup troca tudo o que está na conta, e o resto da importação entraria por cima dele.
+export const avisoAntesDeImportarBackup = oferta =>
+  oferta?.interrompida ? 'Termine de trazer seus dados, ou desista de trazer, antes de importar um backup.' : null;
 
 const contar = (n, um, varios) => n === 1 ? `1 ${um}` : `${n} ${varios}`;
 

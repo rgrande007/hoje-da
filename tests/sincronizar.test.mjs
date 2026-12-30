@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { garantirIds } from '../src/dados/converter.js';
 import { calcularOperacoes, criarFila } from '../src/dados/fila.js';
-import { baixarEstado, enviarFila, importarLocal, prepararImportacao, resumoLocal } from '../src/dados/sincronizar.js';
+import { baixarEstado, enviarFila, importarLocal, prepararImportacao, resumoLocal, trocarIds } from '../src/dados/sincronizar.js';
 import { apiFalsa, falharEm, memoria, semRede } from './apoio-sync.mjs';
 
 function filaCom(ops) {
@@ -391,4 +391,31 @@ test('resumoLocal conta ciclos e lançamentos que seriam importados', () => {
   estado.transacoes.push(tx('zero', 'gasto', 0, '2026-12-06T15:00:00.000Z'));
   assert.deepEqual(resumoLocal(estado), { lancamentos: 3, ciclos: 2, periodo: ['2026-11-10T15:00:00.000Z', '2026-12-08T15:00:00.000Z'] });
   assert.deepEqual(resumoLocal({ configurado: false }), { lancamentos: 0, ciclos: 0, periodo: null });
+});
+
+test('trocarIds: o que já está na conta mantém o id, o resto ganha outro, e o lançamento segue no seu ciclo', () => {
+  const uuid = n => `10000000-0000-4000-8000-${String(n).padStart(11, '0')}a`;
+  const t = n => ({ id: uuid(n), tipo: 'gasto', valor: n, descricao: 't' + n, data: '2026-12-02T15:00:00.000Z' });
+  const preparo = prepararImportacao({
+    configurado: true, cicloId: uuid(1), valorMensal: 100, diasDoMes: 30, dataInicio: '2026-12-01T03:00:00.000Z', transacoes: [t(10), t(11)],
+    ciclosAnteriores: [2, 3].map(n => ({ id: uuid(n), dataInicio: `2026-1${n - 2}-01T03:00:00.000Z`, dataFim: `2026-1${n - 2}-28T03:00:00.000Z`, diasDoMes: 28, valorMensal: 50, transacoes: [t(n * 10)] })),
+  });
+  const antes = structuredClone(preparo);
+  const naConta = new Set([uuid(1), uuid(2), uuid(10)]);
+  const novo = trocarIds(preparo, naConta);
+  assert.deepEqual(preparo, antes, 'alterou o recebido');
+
+  const pares = e => [[e.cicloId, e.transacoes], ...e.ciclosAnteriores.map(c => [c.id, c.transacoes])].flatMap(([c, l]) => [c, ...l.map(x => x.id)]);
+  pares(preparo).forEach((id, i) => assert.equal(pares(novo)[i] === id, naConta.has(id), id));
+  assert.equal(new Set(pares(novo)).size, pares(preparo).length);
+  // O conteúdo e a ligação com o ciclo são os mesmos.
+  const nomes = e => [e.transacoes, ...e.ciclosAnteriores.map(c => c.transacoes)].map(l => l.map(x => x.descricao));
+  assert.deepEqual(nomes(novo), nomes(preparo));
+
+  // De novo, com a mesma conta ou depois de guardar e reler, nada muda.
+  assert.deepEqual(trocarIds(novo, naConta), novo);
+  assert.deepEqual(trocarIds(prepararImportacao(JSON.parse(JSON.stringify(novo))), new Set()), novo);
+  // Para o banco, maiúsculas não diferenciam uuid.
+  const maiusculo = trocarIds({ ...preparo, cicloId: uuid(1).toUpperCase() }, naConta);
+  assert.equal(maiusculo.cicloId, uuid(1).toUpperCase());
 });

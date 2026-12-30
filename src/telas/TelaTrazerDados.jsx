@@ -29,7 +29,8 @@ const ficaramDeFora = n => n === 1
 // semCiclo           pela metade e sem ciclo aberto para mostrar: só resta terminar ou sair
 // reaberta           pelo menu: a saída é voltar
 // erro               texto a mostrar, ou null
-export function TelaTrazerDados({ T, email, resumo, contaTemDados, encerraAtual, pelaMetade, semCiclo, reaberta, ocupado, erro, resultado, onTrazer, onPular, onContinuar, onSair }) {
+// onDesistir         só quando a conta recusa os dados e repetir não adianta
+export function TelaTrazerDados({ T, email, resumo, contaTemDados, encerraAtual, pelaMetade, semCiclo, reaberta, ocupado, erro, resultado, onTrazer, onPular, onDesistir, onContinuar, onSair }) {
   if (resultado) {
     return (
       <Moldura T={T} ancora={<Emoji>✅</Emoji>} titulo="Dados trazidos" apoio="Agora eles estão na sua conta, em qualquer aparelho.">
@@ -46,6 +47,7 @@ export function TelaTrazerDados({ T, email, resumo, contaTemDados, encerraAtual,
     : contaTemDados ? 'Sua conta já tem dados. Os deste aparelho serão somados.'
     : 'Leve tudo para a sua conta e veja em qualquer aparelho.';
   const preso = pelaMetade && semCiclo;
+  const sairEmbaixo = !preso || onDesistir; // preso, sair é a única outra saída, e fica no lugar do botão
   return (
     <Moldura T={T} ancora={<Emoji>📦</Emoji>} titulo="Dados neste aparelho" apoio={apoio}>
       <Resumo T={T} resumo={resumo} andamento={ocupado} />
@@ -57,11 +59,17 @@ export function TelaTrazerDados({ T, email, resumo, contaTemDados, encerraAtual,
       <Aviso T={T}>{erro}</Aviso>
       {ocupado
         ? <p style={{ minHeight: 48, marginTop: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, color: T.textSec }}>Deixe o app aberto até terminar.</p>
-        : <Botao T={T} discreto onClick={preso ? onSair : onPular}>{preso ? 'Sair' : pelaMetade ? 'Terminar depois' : reaberta ? 'Voltar' : 'Começar sem eles'}</Botao>}
+        : (!preso || !onDesistir) && <Botao T={T} discreto onClick={preso ? onSair : onPular}>{preso ? 'Sair' : pelaMetade ? 'Terminar depois' : reaberta ? 'Voltar' : 'Começar sem eles'}</Botao>}
+      {!ocupado && onDesistir && (
+        <>
+          <Botao T={T} discreto onClick={onDesistir}>Desistir de trazer</Botao>
+          <p style={{ ...nota(T, 0), marginBottom: 12 }}>O que já entrou na sua conta fica lá. O resto não será trazido.</p>
+        </>
+      )}
       <p style={nota(T, 4)}>{!pelaMetade && !reaberta && <>Dá para trazer depois, nas opções.<br /></>}A cópia deste aparelho continua guardada.</p>
       <div style={{ marginTop: 16, paddingTop: 8, borderTop: T.border, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 4, fontSize: 14, color: T.textSec }}>
         <span style={{ overflowWrap: 'anywhere' }}>Entrou como {email || 'sua conta'}</span>
-        {!ocupado && !preso && (
+        {!ocupado && sairEmbaixo && (
           <button onClick={onSair} style={{ minHeight: 44, padding: '0 12px', border: 'none', background: 'none', cursor: 'pointer', color: T.blueText, fontFamily: T.font, fontSize: 14, fontWeight: 700 }}>Sair</button>
         )}
       </div>

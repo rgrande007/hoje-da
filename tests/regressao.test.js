@@ -383,7 +383,8 @@ test('TelaTrazerDados promete que a cópia do aparelho continua guardada', () =>
   for (const texto of ['titulo="Dados neste aparelho"', 'Trazer para minha conta', 'Começar sem eles', 'A cópia deste aparelho continua guardada.',
     'Sua conta já tem dados. Os deste aparelho serão somados.', 'O saldo que já estava na sua conta foi mantido.',
     'Entrou como', 'Traga só se estes dados forem seus.', 'Dá para trazer depois, nas opções.', 'O ciclo atual deste aparelho entra como encerrado.',
-    'Terminar depois', 'Parte dos dados já está na sua conta. Termine de trazer para continuar.', 'Parte dos dados já está na sua conta. Os valores podem estar incompletos.']) {
+    'Terminar depois', 'Parte dos dados já está na sua conta. Termine de trazer para continuar.', 'Parte dos dados já está na sua conta. Os valores podem estar incompletos.',
+    'Desistir de trazer', 'O que já entrou na sua conta fica lá. O resto não será trazido.']) {
     assert.ok(tela.includes(texto), texto);
   }
   assert.ok(!/textTransform: 'uppercase'|→/.test(tela), 'rótulo fora do padrão');
@@ -430,6 +431,9 @@ test('"Trazer dados deste aparelho" e "Modo de uso" só entram no menu quando o 
     assert.match(corpo, new RegExp(`function ${f}\\([^\\n]*\\n    if \\(faltaTerminarDeTrazer\\(\\)\\)`), f);
   }
   assert.equal(corpo.split('setShowNovoMes(true)').length, 2, 'há outro caminho para o novo ciclo');
+  for (const f of ['handleImportarDados', 'handleConfirmarImport']) {
+    assert.match(corpo, new RegExp(`function ${f}\\([^\\n]*\\n    if \\(faltaTerminarDeTrazer\\(avisoImportarBackup\\)\\)`), f);
+  }
   // Sem as variáveis do Supabase o App é montado sem nenhum dos dois.
   assert.ok(SCRIPT.includes('<ErrorBoundary chave={SK}><App /></ErrorBoundary>'));
 });
@@ -582,9 +586,18 @@ test('com sessão e internet, o App não mostra a configuração antes de um dow
 });
 
 test('conta ainda não conferida: o app confere na hora, e um item recusado abre a janela dele', () => {
-  const f = corpoDe('function contaNaoConferida(', 'function handleSair(');
+  const f = corpoDe('function contaNaoConferida(', 'function update(');
   assert.ok(/situacao\(\)\.bloqueada[\s\S]*setShowRecusa\([\s\S]*sincronizar\(\)/.test(f));
   assert.ok(/if \(refazer\) sincronizar\(\);/.test(SCRIPT));
+});
+
+test('"Sair" confirma antes se há alterações por enviar, no menu e na tela de trazer os dados', () => {
+  assert.ok(/situacao\(\)\.pendentes\) setAberta\(true\);\s*else onSair\(\);/.test(corpoDe('function useSaida(', 'function JanelaSair(')));
+  for (const [ini, fim] of [['function App(', 'function TrazerDados('], ['function TrazerDados(', 'function PortaoDeSessao(']]) {
+    const f = corpoDe(ini, fim);
+    assert.ok(f.includes('useSaida(sinc, onSair)') && f.includes('{janelaSair}'), ini);
+    assert.ok(!/onClick=\{onSair\}|onSair=\{onSair\}/.test(f), ini);
+  }
 });
 
 test('a conexão voltar durante a configuração do próximo ciclo não fecha o app', () => {
