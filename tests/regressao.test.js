@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const { SCRIPT, carregar, criarLocalStorage, dateFixa } = require('./extrair');
 
 const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'novoId', 'parseValorBR', 'dataLancamentoISO', 'dataEditadaISO',
-  'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem', 'usoDoCiclo', 'contaDoDia', 'comAlfa',
+  'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem', 'usoDoCiclo', 'contaDoDia', 'comAlfa', 'TEMPO_AVISO_COM_ACAO',
   'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado'];
 
 function app(opts) {
@@ -875,4 +875,23 @@ test('a folha não fala em folga quando a entrada de hoje ou o negativo explicam
   const folha = corpoDe('function CalculationBreakdownSheet(', 'function UsoDoDiaBar(');
   assert.ok(folha.includes("'É o resultado da conta abaixo'"));
   assert.ok(folha.includes('{!withinQuota && (hasCarry || !temEntrada) && ('));
+});
+
+// ─── A30: aviso inferior anunciado, com mais tempo e sem cobrir janela ──────
+test('A30: aviso com ação dura de 6 a 8 segundos, é anunciado e tem área de toque', () => {
+  const { TEMPO_AVISO_COM_ACAO } = app();
+  assert.ok(TEMPO_AVISO_COM_ACAO >= 6000 && TEMPO_AVISO_COM_ACAO <= 8000);
+  assert.ok(corpoDe('function App(', 'function TrazerDados(').includes('duration = action ? TEMPO_AVISO_COM_ACAO : 4000'));
+  const aviso = corpoDe('function Snackbar(', 'class ErrorBoundary');
+  assert.ok(aviso.includes('role="status"'));
+  assert.ok(aviso.includes('minWidth: 44, minHeight: 44'));
+});
+
+test('A30: abrir uma janela fecha o aviso que já estava na tela', () => {
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  assert.ok(noApp.includes('const algoAberto = Object.values(aberto).some(Boolean)'));
+  assert.match(noApp, /React\.useEffect\(\(\) => \{ if \(algoAberto\) fecharAviso\(\); \}, \[algoAberto\]\);/);
+  for (const chave of ['recusa', 'sairDaConta', 'terminar', 'restaurar', 'recomecar', 'novoCiclo', 'lembretes', 'menu']) {
+    assert.match(noApp, new RegExp(`\\b${chave}: `), chave);
+  }
 });

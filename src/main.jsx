@@ -3471,6 +3471,8 @@ function DialogNotificacoes({ onFechar }) {
 }
 
 // ─── Snackbar ─────────────────────────────────────────────────────────────────
+const TEMPO_AVISO_COM_ACAO = 7000; // com botão, dá tempo de ler e tocar
+
 function Snackbar({ message, action, onAction }) {
   return (
     <div className="pop-in fundo-escuro" style={{
@@ -3479,11 +3481,12 @@ function Snackbar({ message, action, onAction }) {
       display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
       boxShadow: '0 8px 28px rgba(0,0,0,0.35)', zIndex: 300,
     }}>
-      <span style={{ fontSize: 14, color: '#F1F5F9', fontWeight: 500, flex: 1 }}>{message}</span>
+      <span role="status" style={{ fontSize: 14, color: '#F1F5F9', fontWeight: 500, flex: 1 }}>{message}</span>
       {action && (
         <button onClick={onAction} style={{
           background: 'none', border: 'none', cursor: 'pointer', flexShrink: 0,
           fontSize: 13, fontWeight: 800, color: T.blueMid, fontFamily: T.font, padding: '2px 4px',
+          minWidth: 44, minHeight: 44, margin: '-11.6px 0', // área de toque sem mudar a altura do aviso
         }}>{action}</button>
       )}
     </div>
@@ -3969,7 +3972,7 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
     if (!saveState(next, chave)) showSnackbar('⚠️ Não foi possível salvar. Verifique o armazenamento do dispositivo.', null, null, 6000);
   }
 
-  function showSnackbar(message, action, onAction, duration = 4000) {
+  function showSnackbar(message, action, onAction, duration = action ? TEMPO_AVISO_COM_ACAO : 4000) {
     if (snackTimerRef.current) clearTimeout(snackTimerRef.current);
     setSnackbar({ message, action, onAction });
     snackTimerRef.current = setTimeout(() => { setSnackbar(null); snackTimerRef.current = null; }, duration);
@@ -4156,6 +4159,25 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
       default: return null;
     }
   };
+
+  // Um aviso que já estava na tela ficaria por cima da janela recém-aberta. O que nasce com ela aberta continua.
+  const aberto = {
+    recusa: Boolean(showRecusa && envio?.bloqueada),
+    sairDaConta: Boolean(janelaSair),
+    terminar: Boolean(showTerminar && onTerminarDeTrazer),
+    restaurar: Boolean(importPending),
+    recomecar: showConfirmRecomecar,
+    novoCiclo: showNovoMes,
+    lembretes: showNotif,
+    menu: showMenu,
+  };
+  const algoAberto = Object.values(aberto).some(Boolean);
+  function fecharAviso() {
+    if (snackTimerRef.current) clearTimeout(snackTimerRef.current);
+    snackTimerRef.current = null;
+    setSnackbar(null);
+  }
+  React.useEffect(() => { if (algoAberto) fecharAviso(); }, [algoAberto]);
 
   const showTabBar = ['painel', 'historico', 'analise'].includes(tela);
   const isMobile = useIsMobile();
