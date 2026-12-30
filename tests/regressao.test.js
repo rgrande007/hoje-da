@@ -10,7 +10,7 @@ const { SCRIPT, carregar, criarLocalStorage, dateFixa } = require('./extrair');
 
 const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'novoId', 'parseValorBR', 'dataLancamentoISO', 'dataEditadaISO',
   'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem', 'usoDoCiclo', 'contaDoDia', 'comAlfa', 'TEMPO_AVISO_COM_ACAO',
-  'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado'];
+  'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado', 'saidaDoFormulario'];
 
 function app(opts) {
   const a = carregar(NOMES, opts);
@@ -905,4 +905,37 @@ test('A30: a região anunciada fica sempre na tela; só o texto muda', () => {
   assert.ok(!aviso.includes('return null'));
   assert.match(aviso, /return \(\s*<div [^<]*>\s*<span role="status"/);
   assert.equal(aviso.split('role="status"').length, 2);
+});
+
+// ─── A06, A07: sair do lançamento com a pergunta à vista, também na edição ──
+test('saidaDoFormulario: quando perguntar antes de sair', () => {
+  const { saidaDoFormulario: s } = app();
+  exige(s, 'saidaDoFormulario');
+  const base = { valor: 45.9, descricao: 'Mercado', categoria: 'alimentacao', data: '2026-12-30' };
+  const vazio = { ...base, valor: 0, descricao: '' };
+  // lançamento novo
+  assert.equal(s({ editando: false, inicial: vazio, atual: vazio }), 'sair');
+  assert.equal(s({ editando: false, inicial: vazio, atual: base }), 'perguntar');
+  assert.equal(s({ editando: false, inicial: vazio, atual: { ...vazio, descricao: 'Mercado' } }), 'sair');
+  // edição
+  assert.equal(s({ editando: true, inicial: base, atual: { ...base } }), 'sair');
+  assert.equal(s({ editando: true, inicial: base, atual: { ...base, descricao: 'Mercado ' } }), 'sair');
+  assert.equal(s({ editando: true, inicial: base, atual: { ...base, valor: 45.900000001 } }), 'sair');
+  for (const troca of [{ valor: 46 }, { valor: 0 }, { descricao: 'Feira' }, { categoria: 'lazer' }, { data: '2026-12-29' }]) {
+    assert.equal(s({ editando: true, inicial: base, atual: { ...base, ...troca } }), 'perguntar', JSON.stringify(troca));
+  }
+  // pergunta já na tela, ou lançamento já salvo: voltar de novo não faz nada
+  assert.equal(s({ editando: false, inicial: vazio, atual: base, perguntando: true }), 'esperar');
+  assert.equal(s({ editando: true, inicial: base, atual: { ...base, valor: 46 }, perguntando: true }), 'esperar');
+  assert.equal(s({ editando: false, inicial: vazio, atual: base, salvo: true }), 'esperar');
+});
+
+test('A06: a pergunta de saída fica presa ao cabeçalho e é anunciada', () => {
+  assert.ok(corpoDe('function ScreenHeader(', 'function MoneyInput(').includes('{abaixo}'));
+  const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
+  assert.ok(tela.includes('abaixo={confirmSaida && ('));
+  assert.ok(tela.includes('role="alert"'));
+  assert.ok(tela.includes('saidaDoFormulario({'));
+  assert.ok(tela.includes("isEdit ? 'Descartar as alterações?' : 'Sair sem salvar?'"));
+  assert.ok(!tela.includes('if (!isEdit && valor > 0 && !confirmSaida)'));
 });

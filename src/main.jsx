@@ -570,26 +570,29 @@ function Divider({ left = 60 }) {
   return <div style={{ height: 1, background: T.sep, marginLeft: left }} />;
 }
 
-function ScreenHeader({ title, onBack, right }) {
+// `abaixo`: faixa presa junto com o cabeçalho (continua à vista quando a tela rola).
+function ScreenHeader({ title, onBack, right, abaixo }) {
   return (
-    <header style={{
-      background: '#FFFFFF', padding: '14px 20px',
-      display: 'flex', alignItems: 'center', gap: 6,
-      borderBottom: `1px solid rgba(15,23,42,0.06)`,
-      position: 'sticky', top: 0, zIndex: 10,
-    }}>
-      {onBack && (
-        <button onClick={onBack} aria-label="Voltar" style={{
-          background: 'none', border: 'none', cursor: 'pointer',
-          width: 44, height: 44, borderRadius: 14,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          marginLeft: -8, flexShrink: 0,
-        }}>
-          <IcoBack c={T.blue} s={22} />
-        </button>
-      )}
-      <h1 style={{ flex: 1, fontSize: 18, fontWeight: 800, color: '#0F172A', letterSpacing: -0.4 }}>{title}</h1>
-      {right}
+    <header style={{ position: 'sticky', top: 0, zIndex: 10 }}>
+      <div style={{
+        background: '#FFFFFF', padding: '14px 20px',
+        display: 'flex', alignItems: 'center', gap: 6,
+        borderBottom: `1px solid rgba(15,23,42,0.06)`,
+      }}>
+        {onBack && (
+          <button onClick={onBack} aria-label="Voltar" style={{
+            background: 'none', border: 'none', cursor: 'pointer',
+            width: 44, height: 44, borderRadius: 14,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            marginLeft: -8, flexShrink: 0,
+          }}>
+            <IcoBack c={T.blue} s={22} />
+          </button>
+        )}
+        <h1 style={{ flex: 1, fontSize: 18, fontWeight: 800, color: '#0F172A', letterSpacing: -0.4 }}>{title}</h1>
+        {right}
+      </div>
+      {abaixo}
     </header>
   );
 }
@@ -2313,15 +2316,20 @@ function TelaEntrada({ tipo, onSalvar, onVoltar, initialData = null, minDate = n
   const [saved, setSaved]       = React.useState(false);
   const [confirmSaida, setConfirmSaida] = React.useState(false);
 
-  function handleBack() {
-    if (!isEdit && valor > 0 && !confirmSaida) { setConfirmSaida(true); return; }
-    onVoltar();
-  }
-
   const todayStr = fmtDateKey(new Date().toISOString());
   const [dataLancamento, setDataLancamento] = React.useState(
     initialData?.data ? fmtDateKey(initialData.data) : todayStr
   );
+
+  const atual = { valor, descricao: desc, categoria: isGasto ? categoria : incomeCategoria, data: dataLancamento };
+  const inicial = React.useRef(atual); // o formulário como abriu
+
+  function handleBack() {
+    const destino = saidaDoFormulario({ editando: isEdit, inicial: inicial.current, atual, perguntando: confirmSaida, salvo: saved });
+    if (destino === 'perguntar') setConfirmSaida(true);
+    else if (destino === 'sair') onVoltar();
+  }
+
   const isRetroativo = dataLancamento !== todayStr;
   const cor  = isGasto ? T.red   : T.green;
   const bgCor = isGasto ? T.redLight : T.greenLight;
@@ -2346,30 +2354,30 @@ function TelaEntrada({ tipo, onSalvar, onVoltar, initialData = null, minDate = n
       <ScreenHeader
         title={isEdit ? 'Editar lançamento' : (isGasto ? 'Quanto você gastou? 💸' : 'Quanto entrou? 💰')}
         onBack={handleBack}
-      />
-      {confirmSaida && (
-        <div className="fade-in" style={{
-          background: T.yellowLight, padding: '12px 16px',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-          borderBottom: `1px solid ${T.yellow}44`,
-        }}>
-          <span style={{ fontSize: 13, fontWeight: 600, color: '#7A5A00', flex: 1 }}>
-            {isEdit ? 'Descartar as alterações?' : 'Sair sem salvar?'}
-          </span>
-          <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-            <button type="button" onClick={() => setConfirmSaida(false)} style={{
-              height: 32, padding: '0 12px', borderRadius: 99, border: `1.5px solid ${T.blue}`,
-              background: T.blueLight, color: textoCor(T.blue), fontSize: 12, fontWeight: 700,
-              fontFamily: T.font, cursor: 'pointer',
-            }}>Continuar</button>
-            <button type="button" onClick={() => onVoltar()} style={{
-              height: 32, padding: '0 12px', borderRadius: 99, border: 'none',
-              background: T.red, color: '#fff', fontSize: 12, fontWeight: 700,
-              fontFamily: T.font, cursor: 'pointer',
-            }}>Descartar</button>
+        abaixo={confirmSaida && (
+          <div role="alert" className="fade-in" style={{
+            background: T.yellowLight, padding: '12px 16px',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+            borderBottom: `1px solid ${T.yellow}44`,
+          }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: '#7A5A00', flex: 1 }}>
+              {isEdit ? 'Descartar as alterações?' : 'Sair sem salvar?'}
+            </span>
+            <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+              <button type="button" onClick={() => setConfirmSaida(false)} style={{
+                height: 32, padding: '0 12px', borderRadius: 99, border: `1.5px solid ${T.blue}`,
+                background: T.blueLight, color: textoCor(T.blue), fontSize: 12, fontWeight: 700,
+                fontFamily: T.font, cursor: 'pointer',
+              }}>Continuar</button>
+              <button type="button" onClick={() => onVoltar()} style={{
+                height: 32, padding: '0 12px', borderRadius: 99, border: 'none',
+                background: T.red, color: '#fff', fontSize: 12, fontWeight: 700,
+                fontFamily: T.font, cursor: 'pointer',
+              }}>Descartar</button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      />
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
 
         {/* Badge tipo */}
@@ -3743,6 +3751,19 @@ function estadoAoCancelar(state, anterior) {
 // `preparar`: com sessão, deixa os ids como o banco aceita (ver prepararRestauracao).
 function estadoRestaurado(backup, preparar) {
   return preparar ? preparar(backup) : backup;
+}
+
+// O que "voltar" faz na tela de lançamento. `inicial` e `atual`: { valor, descricao, categoria, data }.
+// 'esperar': a pergunta já está na tela, ou o lançamento acabou de ser salvo e a tela vai fechar sozinha.
+function saidaDoFormulario({ editando, inicial, atual, perguntando = false, salvo = false }) {
+  if (perguntando || salvo) return 'esperar';
+  const centavos = v => Math.round(v * 100);
+  if (!editando) return centavos(atual.valor) > 0 ? 'perguntar' : 'sair';
+  const mudou = centavos(atual.valor) !== centavos(inicial.valor)
+    || atual.descricao.trim() !== inicial.descricao.trim()
+    || atual.categoria !== inicial.categoria
+    || atual.data !== inicial.data;
+  return mudou ? 'perguntar' : 'sair';
 }
 
 // `sinc` e `onSair` só existem com sessão; sem eles o app é só local.
