@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chaveBase, chaveEstado, chaveFila, chaveImportacao, chaveImportando, chaveModo } from '../src/dados/cache.js';
-import { cicloAtualSeraEncerrado, lembrarModo, lerOferta, modoLembrado, pularImportacao, salvarModo, textoDoErro, textoDoPeriodo, textoDoResumo, trazerDados } from '../src/dados/primeiroAcesso.js';
+import { avisoAntesDeTrocarCiclo, cicloAtualSeraEncerrado, lembrarModo, lerOferta, modoLembrado, pularImportacao, salvarModo, textoDoErro, textoDoPeriodo, textoDoResumo, trazerDados } from '../src/dados/primeiroAcesso.js';
 import { criarSincronizador } from '../src/dados/sessaoSync.js';
 import { apiFalsa, falharEm, memoria, semRede } from './apoio-sync.mjs';
 
@@ -62,6 +62,41 @@ test('quando outra pessoa já trouxe estes dados, a oferta fica só no menu', as
   assert.equal(paraOutra().automatica, true);
   pularImportacao(ap.arm, 'outra');
   assert.deepEqual([paraOutra().automatica, paraOutra().interrompida], [false, true]);
+});
+
+test('a importação de outra pessoa que parou no meio também tira a oferta automática', async () => {
+  const ap = await aparelho();
+  const paraOutra = () => lerOferta(ap.arm, 'outra', () => copia()).automatica;
+  ap.api.falha = falharEm('salvar', 'lancamentos');
+  await assert.rejects(ap.trazer());
+  assert.equal(paraOutra(), false);
+  pularImportacao(ap.arm, uid);
+  assert.equal(paraOutra(), false);
+  assert.equal(lerOferta(memoria(), 'outra', () => copia()).automatica, true);
+});
+
+test('trocar ou apagar o ciclo espera a importação terminar', async () => {
+  const ap = await aparelho();
+  assert.equal(avisoAntesDeTrocarCiclo(ap.oferta()), null);
+  ap.api.falha = falharEm('salvar', 'lancamentos');
+  await assert.rejects(ap.trazer());
+  assert.equal(avisoAntesDeTrocarCiclo(ap.oferta()), 'Termine de trazer seus dados antes de começar um novo ciclo.');
+  ap.api.falha = null;
+  await ap.trazer();
+  assert.equal(avisoAntesDeTrocarCiclo(ap.oferta()), null);
+});
+
+test('depois de parar no meio, o aparelho recebe o que já está na conta', async () => {
+  const ap = await aparelho();
+  ap.api.falha = falharEm('salvar', 'lancamentos');
+  await assert.rejects(ap.trazer());
+  assert.equal(ap.lerEstado().configurado, true); // dá para "Terminar depois"
+  // Sem conseguir baixar, o aparelho não sabe que há um ciclo; o erro é o da importação.
+  const outro = await aparelho();
+  const erro = semRede();
+  outro.api.falha = c => c.metodo === 'salvar' && c.tabela === 'lancamentos' ? erro : c.metodo === 'listar' && outro.api.tabelas.ciclos.size ? semRede() : null;
+  await assert.rejects(outro.trazer(), e => e === erro);
+  assert.equal(outro.lerEstado().configurado, false);
 });
 
 test('sem lançamentos nem ciclos na cópia não há o que oferecer', () => {

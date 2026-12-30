@@ -8,12 +8,16 @@
 //   online      navigator.onLine: falso só quando o aparelho sabe que está sem internet
 //   oferta      dados deste aparelho que dá para trazer (ver lerOferta em primeiroAcesso.js), ou null
 //   reaberta    tela que a pessoa reabriu pelo menu: 'trazer', 'modo' ou null
+//   temCiclo    a conta, como está neste aparelho, tem um ciclo aberto
+//   trazendo    a tela de trazer os dados já está aberta: fica até a pessoa sair dela
 //   modo        ver primeiroAcesso.js
 //   noApp       o app já foi mostrado a esta pessoa: a escolha do modo não toma o lugar dele
-export function decidirTela({ oferta = null, reaberta = null, modo = 'so_eu', noApp = false, ...sessao }) {
+export function decidirTela({ oferta = null, reaberta = null, temCiclo = false, trazendo = false, modo = 'so_eu', noApp = false, ...sessao }) {
   const tela = telaDaSessao(sessao);
   if (tela !== 'app') return tela;
-  if (oferta && (oferta.automatica || reaberta === 'trazer')) return 'trazer';
+  // Pela metade e sem ciclo aberto, o app pediria para configurar outro: primeiro termina de trazer.
+  const semSaida = oferta?.interrompida && !temCiclo;
+  if (oferta && (trazendo || semSaida || oferta.automatica || reaberta === 'trazer')) return 'trazer';
   if (reaberta === 'modo') return 'modo';
   if (noApp) return 'app';
   if (modo === 'nenhum') return 'modo';

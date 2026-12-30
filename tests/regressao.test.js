@@ -380,10 +380,10 @@ test('TelaModoUso tem as duas opções e a nota da Casa', () => {
 
 test('TelaTrazerDados promete que a cópia do aparelho continua guardada', () => {
   const tela = lerTela('TelaTrazerDados.jsx');
-  for (const texto of ['Achamos dados neste aparelho', 'Trazer para minha conta', 'Começar sem eles', 'A cópia deste aparelho continua guardada.',
+  for (const texto of ['titulo="Dados neste aparelho"', 'Trazer para minha conta', 'Começar sem eles', 'A cópia deste aparelho continua guardada.',
     'Sua conta já tem dados. Os deste aparelho serão somados.', 'O saldo que já estava na sua conta foi mantido.',
     'Entrou como', 'Traga só se estes dados forem seus.', 'Dá para trazer depois, nas opções.', 'O ciclo atual deste aparelho entra como encerrado.',
-    'Terminar depois', 'Parte dos dados já está na sua conta. Os valores podem estar incompletos.']) {
+    'Terminar depois', 'Parte dos dados já está na sua conta. Termine de trazer para continuar.', 'Parte dos dados já está na sua conta. Os valores podem estar incompletos.']) {
     assert.ok(tela.includes(texto), texto);
   }
   assert.ok(!/textTransform: 'uppercase'|→/.test(tela), 'rótulo fora do padrão');
@@ -425,6 +425,11 @@ test('"Trazer dados deste aparelho" e "Modo de uso" só entram no menu quando o 
   // O lembrete no painel depende só de haver uma importação pela metade.
   assert.ok(SCRIPT.includes('onTerminarDeTrazer={oferta?.interrompida ? '));
   assert.ok(SCRIPT.includes('{onTerminarDeTrazer && <LembreteDeTrazer'));
+  // Todo caminho que encerra ou apaga o ciclo passa pela mesma recusa.
+  for (const f of ['pedirNovoCiclo', 'openRecomecarDialog', 'handleNovoMes', 'handleRecomecarDoZero']) {
+    assert.match(corpo, new RegExp(`function ${f}\\([^\\n]*\\n    if \\(faltaTerminarDeTrazer\\(\\)\\)`), f);
+  }
+  assert.equal(corpo.split('setShowNovoMes(true)').length, 2, 'há outro caminho para o novo ciclo');
   // Sem as variáveis do Supabase o App é montado sem nenhum dos dois.
   assert.ok(SCRIPT.includes('<ErrorBoundary chave={SK}><App /></ErrorBoundary>'));
 });

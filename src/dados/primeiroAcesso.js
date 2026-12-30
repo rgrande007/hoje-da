@@ -28,10 +28,12 @@ function responder(armazenamento, uid, resposta) {
   }
 }
 
+// Também conta quem começou e parou no meio: os dados já são de alguém.
 function outraPessoaTrouxe(armazenamento, uid) {
   for (let i = 0; i < armazenamento.length; i++) {
     const chave = armazenamento.key(i);
     if (chave.startsWith(chaveImportacao('')) && chave !== chaveImportacao(uid) && armazenamento.getItem(chave) === 'feita') return true;
+    if (chave.startsWith(chaveImportando('')) && chave !== chaveImportando(uid)) return true;
   }
   return false;
 }
@@ -106,6 +108,8 @@ export function trazerDados({ api, sinc, armazenamento, uid, estado, lerEstado, 
     } catch (erro) {
       // Nada chegou a ser enviado: não há importação pela metade.
       if (!anterior && !gravou) armazenamento.removeItem(chaveImportando(uid));
+      // O que já chegou à conta diz se há um ciclo aberto para mostrar. Sem conseguir baixar, vale que não há.
+      else await sinc.abrir(lerEstado()).catch(() => {});
       throw erro;
     }
     const { lancamentos, ciclos, ignorados, saldoPendente } = importado;
@@ -123,10 +127,13 @@ export function trazerDados({ api, sinc, armazenamento, uid, estado, lerEstado, 
 export function pularImportacao(armazenamento, uid) {
   if (lerResposta(armazenamento, uid) === 'feita') return false; // outra aba já trouxe
   responder(armazenamento, uid, 'pulada');
-  return importacaoPelaMetade(armazenamento, uid);
+  return lerPreparo(armazenamento, uid) !== null;
 }
 
-export const importacaoPelaMetade = (armazenamento, uid) => lerPreparo(armazenamento, uid) !== null;
+// Encerrar ou apagar um ciclo sem parte dos lançamentos gravaria totais errados. `oferta`: ver lerOferta.
+// Devolve o texto da recusa, ou null se pode seguir.
+export const avisoAntesDeTrocarCiclo = oferta =>
+  oferta?.interrompida ? 'Termine de trazer seus dados antes de começar um novo ciclo.' : null;
 
 const contar = (n, um, varios) => n === 1 ? `1 ${um}` : `${n} ${varios}`;
 

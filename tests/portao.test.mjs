@@ -37,7 +37,7 @@ test('sem pessoa: espera a sessão ser lida e depois pede o login, nunca o app',
 });
 
 // Depois do acesso: trazer os dados do aparelho, escolher o modo e só então o app.
-const SOZINHA = { automatica: true }, NO_MENU = { automatica: false };
+const SOZINHA = { automatica: true }, NO_MENU = { automatica: false }, PARADA = { automatica: false, interrompida: true };
 const PRIMEIRO_ACESSO = [
   // oferta, reaberta, modo,         noApp, situacao,   online, tela
   [SOZINHA, null, 'nenhum',       false, 'liberado', true,  'trazer'],
@@ -65,8 +65,25 @@ for (const [oferta, reaberta, modo, noApp, situacao, online, tela] of PRIMEIRO_A
   });
 }
 
+// Importação pela metade: sem um ciclo aberto na conta, o app pediria para configurar outro.
+for (const [oferta, temCiclo, reaberta, trazendo, noApp, tela] of [
+  [PARADA,  false, null,     false, false, 'trazer'], // já tinha escolhido "Terminar depois" ou o ciclo foi encerrado em outro aparelho
+  [PARADA,  false, null,     false, true,  'trazer'],
+  [PARADA,  false, 'modo',   false, true,  'trazer'],
+  [PARADA,  true,  null,     false, false, 'app'],    // há o que mostrar: o painel lembra de terminar
+  [PARADA,  true,  'trazer', false, true,  'trazer'],
+  [NO_MENU, false, null,     false, false, 'app'],    // nada foi enviado: pode começar um ciclo
+  [null,    false, null,     false, false, 'app'],
+  [PARADA,  true,  null,     true,  false, 'trazer'], // o ciclo chegou durante a importação: a tela fica até o resultado
+  [null,    true,  null,     true,  false, 'app'],
+]) {
+  test(`importação pela metade: oferta ${JSON.stringify(oferta)}, tem ciclo ${temCiclo}, reaberta ${reaberta}, trazendo ${trazendo}, no app ${noApp}: ${tela}`, () => {
+    assert.equal(decidirTela({ uid, sessaoLida: true, temCache: true, situacao: 'liberado', oferta, temCiclo, reaberta, trazendo, noApp }), tela);
+  });
+}
+
 test('trazer dados e modo de uso nunca passam na frente do login, da recusa ou do download', () => {
-  for (const pedido of [{ oferta: SOZINHA }, { oferta: NO_MENU, reaberta: 'trazer' }, { reaberta: 'modo' }, { modo: 'nenhum' }]) {
+  for (const pedido of [{ oferta: SOZINHA }, { oferta: NO_MENU, reaberta: 'trazer' }, { oferta: PARADA, temCiclo: false }, { oferta: PARADA, trazendo: true }, { reaberta: 'modo' }, { modo: 'nenhum' }]) {
     const tela = resto => decidirTela({ uid, sessaoLida: true, temCache: false, ...pedido, ...resto });
     assert.equal(tela({ uid: undefined }), 'login');
     assert.equal(tela({ situacao: 'negado', temCache: true }), 'negado');
