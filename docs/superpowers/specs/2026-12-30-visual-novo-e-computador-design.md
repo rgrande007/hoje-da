@@ -134,9 +134,28 @@ O dono viu três direções lado a lado, no celular e no computador, e escolheu 
 
 No ponto mais claro da faixa do topo o branco mede 4,82:1: é a menor folga da paleta, e o teste de contraste cobre esse ponto.
 
+### Versão suave **[dono: "diminuir um pouquinho a saturação, mais pastel"]**
+
+Depois de escolher a direção, o dono pediu as cores um pouco menos saturadas (2026-12-30). A versão suave mantém a luminosidade de cada cor e reduz a saturação em cerca de um quinto (croma × 0,78 em OKLCH). Ele recebeu o antes e depois e ainda não respondeu: se aprovar, estes valores substituem os da tabela acima; os fundos claros, os cinzas e o texto não mudam.
+
+| Papel | Valor suave |
+|---|---|
+| Marca | `#5464CE` |
+| Marca como texto e número | `#4250B4` |
+| Tinta escura da marca | `#29327B` |
+| Gradiente da faixa do topo | `#2F50B1` → `#4F59C6` → `#7651CC`, com o brilho quente em `rgba(255,150,140,.20)` |
+| Gradiente do botão principal | `#3958BF` → `#6A4FC7` |
+| Botão de lançar | `#F6CBAE` → `#F1A589`, com o "+" em `#3A1206` |
+| Acento quente | `#F1A290` |
+| Estados | verde `#509F74`, amarelo `#DFB965`, vermelho `#D36C73` |
+| Pessoas | turquesa `#3E8EA8` (texto `#2E697D`) e magenta `#B9408E` (texto `#90306B`) |
+
+Contraste medido na versão suave: branco sobre a faixa do topo 7,23, 5,87 e 5,50:1; branco sobre o botão principal 6,32 e 5,91:1; marca como texto sobre branco 6,91:1; "+" sobre o pêssego 8,26:1. As cores de texto dos estados precisam ser medidas de novo antes de entrar no código.
+
 Regras:
 
 - Papéis separados no código: **marca** (ação principal, item ativo, links, foco), **estado** (Passou, Apertado, No plano, Com folga) e **dados** (categorias e gráficos). Cada papel tem o seu token. "No plano" ganha token próprio, que começa com o mesmo valor da marca como texto, como nos desenhos aprovados: o estado normal veste a cor da marca, e os desvios vestem verde, amarelo e vermelho [A11].
+- Gráficos de barra vestem a família da marca, não as cores de estado **[dono: achou feia a mistura de verde e roxo no gráfico da semana]**: dias anteriores no tom médio da marca, hoje na cor cheia da marca, e só o pedaço que passa da cota no acento quente. A legenda diz "Hoje", "Dias anteriores", "Acima da cota" e "Futuro". Verde, amarelo e vermelho ficam para o que é estado: a etiqueta do dia, "Deve sobrar", a barra "Uso do dia".
 - Gradiente só em poucas superfícies grandes: o cartão "Disponível hoje", o botão de lançar, a tela de login, o fechamento do ciclo e as boas-vindas. O resto é claro e neutro.
 - Texto sobre gradiente é branco sólido e mede 4,5:1 nas duas pontas [A43]. Botões "Confirmar" verde e vermelho escurecem até passar [A14].
 - Texto colorido continua por `textoCor()`. Cor nova entra no mapa `COR_DE_TEXTO`.
