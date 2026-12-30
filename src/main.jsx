@@ -470,6 +470,32 @@ function contaDoDia(stats, gastosHoje = 0, entradasHoje = 0) {
   return { total: total / 100, linhas };
 }
 
+// O que "Como chegamos aqui?" diz sobre a conta de `contaDoDia`. Só cita folga ou cota que as linhas
+// mostram. `cota` é a real: a linha da cota pode levar um centavo de arredondamento.
+function textosDaConta({ total, linhas }, cota, gastosHoje) {
+  const folga       = linhas.find(l => l.id === 'folga')?.valor ?? 0;
+  const temEntrada  = linhas.some(l => l.id === 'entradas');
+  const acimaDaCota = Math.round(gastosHoje * 100) > Math.round(cota * 100);
+  if (total < 0) return {
+    titulo: 'Saiu do plano',
+    subtitulo: 'Você gastou mais do que tinha disponível hoje',
+    nota: acimaDaCota && folga === 0 && !temEntrada
+      ? 'Você gastou mais do que o valor de hoje e não havia folga acumulada para cobrir a diferença.' : null,
+  };
+  return {
+    titulo: 'Disponível hoje',
+    subtitulo: temEntrada || folga < 0 || (acimaDaCota && folga === 0)
+      ? 'É o resultado da conta abaixo'
+      : acimaDaCota
+        ? 'É o que sobra da folga dos dias anteriores'
+        : folga > 0
+          ? 'É a folga dos dias anteriores mais o que sobra da cota de hoje'
+          : 'É o que ainda sobra da sua cota de hoje',
+    nota: acimaDaCota && folga > 0
+      ? 'Você gastou mais do que o valor de hoje, então usamos sua folga acumulada para manter o plano equilibrado.' : null,
+  };
+}
+
 function getPlanRhythmStatus(stats) {
   const { mediaGastoPorDia, valorDiarioBase, projecaoDiff, diaAtual, totalGastos } = stats;
   const poucosDados = diaAtual < 3 || totalGastos === 0;
@@ -1541,24 +1567,9 @@ function CalculationBreakdownSheet({ stats, gastosHoje, entradasHoje, onClose })
 
   const conta     = contaDoDia(stats, gastosHoje, entradasHoje);
   const { total } = conta;
-  const valorDe   = id => conta.linhas.find(l => l.id === id)?.valor ?? 0;
-  // Compara com a cota real: a linha da cota pode levar um centavo de arredondamento
-  const withinQuota    = Math.round(gastosHoje * 100) <= Math.round(stats.valorDiarioBase * 100);
-  const hasCarry       = valorDe('folga') > 0;
-  const temEntrada     = valorDe('entradas') > 0;
+  const { titulo: resultTitle, subtitulo: resultSubtitle, nota } = textosDaConta(conta, stats.valorDiarioBase, gastosHoje);
   const resultPositive = total >= 0;
-
-  const resultTitle    = total < 0 ? 'Saiu do plano' : 'Disponível hoje';
   const resultValue    = total < 0 ? `−${fmt(Math.abs(total))}` : fmt(total);
-  const resultSubtitle = total < 0
-    ? 'Você gastou mais do que tinha disponível hoje'
-    : temEntrada || valorDe('folga') < 0
-      ? 'É o resultado da conta abaixo'
-      : !withinQuota
-        ? 'É o que sobra da folga dos dias anteriores'
-        : hasCarry
-          ? 'É a folga dos dias anteriores mais o que sobra da cota de hoje'
-          : 'É o que ainda sobra da sua cota de hoje';
 
   // Valor de uma linha da soma, com o sinal; zero fica sem sinal
   const comSinal = v => v === 0 ? fmt(0) : `${v > 0 ? '+' : '−'} ${fmt(Math.abs(v))}`;
@@ -1588,7 +1599,7 @@ function CalculationBreakdownSheet({ stats, gastosHoje, entradasHoje, onClose })
   );
 
   const ICONES = {
-    folga: hasCarry
+    folga: conta.linhas.some(l => l.id === 'folga' && l.valor > 0)
       ? <IconCircle bg={T.greenLight} border={T.green} emoji="✨" />
       : <IconCircle bg={T.redLight} border={T.red} emoji="⬆️" />,
     entradas: <IconCircle bg={T.greenLight} border={T.green} emoji="💰" />,
@@ -1660,8 +1671,8 @@ function CalculationBreakdownSheet({ stats, gastosHoje, entradasHoje, onClose })
           <div style={{ fontSize: 17, fontWeight: 800, color: textoCor(resultPositive ? T.green : T.red), flexShrink: 0 }}>{resultValue}</div>
         </div>
 
-        {/* CONTEXTO — sobe para acima das linhas, só quando excedeu; sem folga, a entrada de hoje já explica a conta */}
-        {!withinQuota && (hasCarry || !temEntrada) && (
+        {/* CONTEXTO — sobe para acima das linhas, só quando há nota (ver textosDaConta) */}
+        {nota && (
           <div style={{
             borderRadius: 12, padding: '10px 14px', marginBottom: 4,
             background: T.blueLight, border: '1px solid rgba(47,111,237,0.15)',
@@ -1669,9 +1680,7 @@ function CalculationBreakdownSheet({ stats, gastosHoje, entradasHoje, onClose })
           }}>
             <span style={{ fontSize: 12, color: textoCor(T.blue), fontWeight: 800, flexShrink: 0, marginTop: 1 }}>i</span>
             <div style={{ fontSize: 12, color: '#3B5EA6', lineHeight: '17px' }}>
-              {hasCarry
-                ? 'Você gastou mais do que o valor de hoje, então usamos sua folga acumulada para manter o plano equilibrado.'
-                : 'Você gastou mais do que o valor de hoje e não havia folga acumulada para cobrir a diferença.'}
+              {nota}
             </div>
           </div>
         )}

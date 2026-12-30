@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const { SCRIPT, carregar, criarLocalStorage, dateFixa } = require('./extrair');
 
 const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'novoId', 'parseValorBR', 'dataLancamentoISO', 'dataEditadaISO',
-  'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem', 'usoDoCiclo', 'contaDoDia', 'comAlfa', 'TEMPO_AVISO_COM_ACAO',
+  'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem', 'usoDoCiclo', 'contaDoDia', 'textosDaConta', 'comAlfa', 'TEMPO_AVISO_COM_ACAO',
   'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado', 'saidaDoFormulario', 'ORDEM_DE_FECHAR', 'destinoDoVoltar', 'aposVoltar', 'niveisAbertos', 'ajusteDoHistorico',
   'aplicarTecla', 'focoDoElemento', 'teclaDoValor'];
 
@@ -842,7 +842,7 @@ test('contaDoDia fecha com calcStats quando a cota é dízima', () => {
 test('a folha usa contaDoDia e os nomes do painel', () => {
   const folha = corpoDe('function CalculationBreakdownSheet(', 'function UsoDoDiaBar(');
   assert.ok(folha.includes('contaDoDia(stats, gastosHoje, entradasHoje)'));
-  for (const t of ["'Disponível hoje'", "'Saiu do plano'"]) assert.ok(folha.includes(t), t);
+  assert.ok(folha.includes('textosDaConta(conta, stats.valorDiarioBase, gastosHoje)'));
   for (const t of ['Ainda dá hoje', 'Ainda sobra no plano', 'usedPlanBuffer', 'Quanto foi usado da folga', 'folga restante']) assert.ok(!folha.includes(t), t);
   assert.ok(corpoDe('function TelaPainel(', 'function TelaEntrada(').includes('entradasHoje'));
 });
@@ -873,10 +873,39 @@ test('contaDoDia: um centavo de arredondamento vai para a cota, não vira folga'
     ['folga', 'Saiu do plano nos dias anteriores', -0.02]);
 });
 
-test('a folha não fala em folga quando a entrada de hoje ou o negativo explicam o total', () => {
-  const folha = corpoDe('function CalculationBreakdownSheet(', 'function UsoDoDiaBar(');
-  assert.ok(folha.includes("'É o resultado da conta abaixo'"));
-  assert.ok(folha.includes('{!withinQuota && (hasCarry || !temEntrada) && ('));
+test('textosDaConta: título, subtítulo e nota não dizem o que as linhas não mostram', () => {
+  const { contaDoDia, textosDaConta } = app();
+  exige(textosDaConta, 'textosDaConta');
+  const NEGATIVO = 'Você gastou mais do que tinha disponível hoje';
+  const CONTA    = 'É o resultado da conta abaixo';
+  const DA_FOLGA = 'É o que sobra da folga dos dias anteriores';
+  const COM_COTA = 'É a folga dos dias anteriores mais o que sobra da cota de hoje';
+  const SO_COTA  = 'É o que ainda sobra da sua cota de hoje';
+  const COM = 'Você gastou mais do que o valor de hoje, então usamos sua folga acumulada para manter o plano equilibrado.';
+  const SEM = 'Você gastou mais do que o valor de hoje e não havia folga acumulada para cobrir a diferença.';
+  const casos = [
+    // [o que é, disponível, cota, gasto, entradas, linhas, subtítulo, nota]
+    ['dentro da cota, sem folga',                31.1,  50,    18.9,  0,   'cota gasto',                SO_COTA,  null],
+    ['gasto igual à cota',                       0,     50,    50,    0,   'cota gasto',                SO_COTA,  null],
+    ['dentro da cota, com folga',                198.2, 50,    18.9,  0,   'folga cota gasto',          COM_COTA, null],
+    ['acima da cota, coberto pela folga',        20,    50,    60,    0,   'folga cota gasto',          DA_FOLGA, COM],
+    ['com entrada, dentro da cota',              298.2, 50,    18.9,  100, 'folga entradas cota gasto', CONTA,    null],
+    ['com entrada e folga, acima da cota',       120,   50,    60,    100, 'folga entradas cota gasto', CONTA,    COM],
+    ['com entrada e sem folga, acima da cota',   90,    50,    60,    100, 'entradas cota gasto',       CONTA,    null],
+    ['dias anteriores no negativo, total ≥ 0',   10,    50,    20,    0,   'folga cota gasto',          CONTA,    null],
+    ['um centavo acima, folga arredondada',      0,     33.33, 33.34, 0,   'cota gasto',                CONTA,    null],
+    ['negativo, a folga não bastou',             -61.8, 50,    141.8, 0,   'folga cota gasto',          NEGATIVO, null],
+    ['negativo, sem folga',                      -10,   50,    60,    0,   'cota gasto',                NEGATIVO, SEM],
+    ['negativo, com entrada',                    -10,   50,    160,   100, 'entradas cota gasto',       NEGATIVO, null],
+    ['negativo desde os dias anteriores',        -79.3, 50,    96.4,  0,   'folga cota gasto',          NEGATIVO, null],
+    ['negativo, gasto dentro da cota',           -20,   50,    10,    0,   'folga cota gasto',          NEGATIVO, null],
+  ];
+  for (const [caso, disponivelHoje, valorDiarioBase, gasto, entradas, linhas, subtitulo, nota] of casos) {
+    const conta = contaDoDia({ disponivelHoje, valorDiarioBase }, gasto, entradas);
+    assert.equal(plano(conta).linhas.map(l => l.id).join(' '), linhas, caso);
+    assert.deepEqual(plano(textosDaConta(conta, valorDiarioBase, gasto)),
+      { titulo: disponivelHoje < 0 ? 'Saiu do plano' : 'Disponível hoje', subtitulo, nota }, caso);
+  }
 });
 
 // ─── A30: aviso inferior anunciado, com mais tempo e sem cobrir janela ──────
