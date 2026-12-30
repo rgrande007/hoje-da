@@ -1,6 +1,6 @@
 # Hoje Dá: visual novo e versão de computador — projeto (etapa 2A)
 
-Rascunho de 2026-12-30. A seção 5 (cores) fica completa quando o dono escolher uma das três direções mostradas em desenho.
+Rascunho de 2026-12-30. O dono já escolheu a direção de cor (seção 5). Falta ele escolher entre a lateral com nome embaixo do ícone e a lateral só com ícones (seção 4).
 
 Marcas: **[dono]** = pedido dele; **[escolha]** = decisão minha, pode ser revista; **[Axx]** = achado da auditoria de interface de 2026-12-30 (guardada fora do repositório).
 
@@ -115,9 +115,27 @@ A navegação, o menu, os títulos de folha e os estados vazios usam uma famíli
 
 ## 5. Cores
 
-**A preencher com a direção escolhida pelo dono.** O que já vale para qualquer uma:
+O dono viu três direções lado a lado, no celular e no computador, e escolheu a **A, azul e violeta** (2026-12-30) **[dono]**. Os valores abaixo saíram dos desenhos aprovados.
 
-- Papéis separados: **marca** (ação principal, item ativo, links, foco), **estado** (Passou, Apertado, No plano, Com folga) e **dados** (categorias e gráficos). "No plano" deixa de usar a cor da marca [A11].
+| Papel | Valor |
+|---|---|
+| Marca | `#4F5BE8` |
+| Marca como texto e número | `#3D47CC` |
+| Marca clara (fundo de item ativo, pílulas) | `#EEF0FF` |
+| Marca média (trilhos de barra, bordas) | `#BFC5FA` |
+| Tinta escura da marca (`theme-color`) | `#262A8C` |
+| Fundo da tela, fundo alternativo, separador | `#F5F5F8`, `#EDEDF2`, `#E6E6EE` |
+| Texto secundário e terciário | `#5B6678`, `#5D6B82` |
+| Gradiente da faixa do topo | `linear-gradient(135deg, #2447C9 0%, #4B4FE0 48%, #7A3FE6 100%)`, com um brilho quente pequeno por cima (`rgba(255,126,116,.26)`) |
+| Gradiente do botão principal e do botão de lançar | `linear-gradient(135deg, #2F4FD8 0%, #6D3FE0 100%)` |
+| Estados (não mudam) | verde `#31A46C`, amarelo `#E8B63E`, vermelho `#E35D6A`, com as cores de texto atuais |
+| Pessoas (entram na 2B) | turquesa `#0891B2` (texto `#0E6B85`, fundo `#E1F5F9`) e magenta `#C81D94` (texto `#9C1470`, fundo `#FCE9F6`) |
+
+No ponto mais claro da faixa do topo o branco mede 4,82:1: é a menor folga da paleta, e o teste de contraste cobre esse ponto.
+
+Regras:
+
+- Papéis separados no código: **marca** (ação principal, item ativo, links, foco), **estado** (Passou, Apertado, No plano, Com folga) e **dados** (categorias e gráficos). Cada papel tem o seu token. "No plano" ganha token próprio, que começa com o mesmo valor da marca como texto, como nos desenhos aprovados: o estado normal veste a cor da marca, e os desvios vestem verde, amarelo e vermelho [A11].
 - Gradiente só em poucas superfícies grandes: o cartão "Disponível hoje", o botão de lançar, a tela de login, o fechamento do ciclo e as boas-vindas. O resto é claro e neutro.
 - Texto sobre gradiente é branco sólido e mede 4,5:1 nas duas pontas [A43]. Botões "Confirmar" verde e vermelho escurecem até passar [A14].
 - Texto colorido continua por `textoCor()`. Cor nova entra no mapa `COR_DE_TEXTO`.
