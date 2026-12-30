@@ -5,6 +5,9 @@ import { criarBanco } from './pg.mjs';
 const A = { uid: '00000000-0000-0000-0000-00000000000a', email: 'a@exemplo.test' };
 const B = { uid: '00000000-0000-0000-0000-00000000000b', email: 'b@exemplo.test' };
 const C = { uid: '00000000-0000-0000-0000-00000000000c', email: 'c@exemplo.test' };
+// D está na lista e E não; nenhum dos dois tem perfil ainda.
+const D = { uid: '00000000-0000-0000-0000-00000000000d', email: 'd@exemplo.test' };
+const E = { uid: '00000000-0000-0000-0000-00000000000e', email: 'e@exemplo.test' };
 const ANON = { uid: null, email: null };
 
 const CICLO = { A: '10000000-0000-0000-0000-00000000000a', B: '10000000-0000-0000-0000-00000000000b', C: '10000000-0000-0000-0000-00000000000c' };
@@ -34,6 +37,10 @@ before(async () => {
     await banco.admin(INSERIR_CICLO, [CICLO[letra], quem.uid]);
     await banco.admin(INSERIR_LANC, [LANC[letra], quem.uid, CICLO[letra], 'gasto', 1000]);
   }
+  for (const quem of [D, E]) {
+    await banco.admin('insert into auth.users (id, email) values ($1, $2)', [quem.uid, quem.email]);
+  }
+  await banco.admin('insert into privado.emails_autorizados values ($1)', [D.email]);
 });
 
 test('A lê, grava, altera e apaga o que é seu', async () => {
@@ -86,6 +93,13 @@ test('A não altera, apaga nem cria perfil ou ciclo em nome de B', async () => {
   assert.equal((await como(A, 'update ciclos set dias = 1 where id = $1', [CICLO.B])).affectedRows, 0);
   assert.equal((await como(A, 'delete from ciclos where id = $1', [CICLO.B])).affectedRows, 0);
   await assert.rejects(como(A, INSERIR_CICLO, [NOVO, B.uid]), RECUSA_RLS);
+  await assert.rejects(como(A, 'update ciclos set dono = $1 where id = $2', [B.uid, CICLO.A]), RECUSA_RLS);
+  await assert.rejects(como(A, 'insert into perfis (id) values ($1)', [D.uid]), RECUSA_RLS);
+});
+
+test('só quem está na lista cria o próprio perfil', async () => {
+  await assert.rejects(como(E, 'insert into perfis (id) values ($1)', [E.uid]), RECUSA_RLS);
+  assert.equal((await como(D, 'insert into perfis (id) values ($1)', [D.uid])).affectedRows, 1);
 });
 
 test('C, fora da lista, não lê nem grava nada', async () => {
@@ -100,9 +114,12 @@ test('C, fora da lista, não lê nem grava nada', async () => {
   await assert.rejects(como(C, INSERIR_LANC, [NOVO, C.uid, CICLO.C, 'gasto', 100]), RECUSA_RLS);
 });
 
-test('sem login (anon) não lê nada', async () => {
+test('sem login (anon) não lê nem grava nada', async () => {
   for (const tabela of ['perfis', 'ciclos', 'lancamentos']) {
-    await assert.rejects(como(ANON, `select * from ${tabela}`), SEM_PERMISSAO, tabela);
+    for (const sql of [`select * from ${tabela}`, `insert into ${tabela} default values`,
+      `update ${tabela} set criado_em = now()`, `delete from ${tabela}`]) {
+      await assert.rejects(como(ANON, sql), SEM_PERMISSAO, sql);
+    }
   }
 });
 
@@ -116,6 +133,25 @@ test('ninguém lê a lista de e-mails autorizados', async () => {
   for (const quem of [A, C, ANON]) {
     await assert.rejects(como(quem, 'select * from privado.emails_autorizados'), SEM_PERMISSAO);
   }
+});
+
+test('nem sem acesso por linha um lançamento entra no ciclo de outra pessoa', async () => {
+  const chave = /violates foreign key constraint/;
+  await assert.rejects(banco.admin(INSERIR_LANC, [NOVO, A.uid, CICLO.B, 'gasto', 100]), chave);
+  await assert.rejects(banco.admin('update lancamentos set ciclo_id = $1 where id = $2', [CICLO.B, LANC.A]), chave);
+});
+
+test('apagar um ciclo apaga os lançamentos dele', async () => {
+  await como(A, INSERIR_CICLO, [NOVO, A.uid]);
+  await como(A, INSERIR_LANC, [NOVO, A.uid, NOVO, 'gasto', 100]);
+  await como(A, 'delete from ciclos where id = $1', [NOVO]);
+  assert.deepEqual((await banco.admin('select id from lancamentos where id = $1', [NOVO])).rows, []);
+});
+
+test('a lista de e-mails só aceita minúsculas', async () => {
+  await assert.rejects(
+    banco.admin('insert into privado.emails_autorizados values ($1)', ['Nome@exemplo.test']),
+    /violates check constraint/);
 });
 
 test('valor zero, negativo ou tipo desconhecido são recusados', async () => {

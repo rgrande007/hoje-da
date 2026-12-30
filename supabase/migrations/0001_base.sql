@@ -1,9 +1,12 @@
 -- Etapa 1: perfis, ciclos e lançamentos, com acesso por linha.
 
 -- Quem pode usar o app. Fica fora do schema public: a API não a expõe.
--- E-mails em minúsculas; a lista é preenchida à mão no projeto.
+-- A lista é preenchida à mão no projeto; o check recusa maiúsculas, que
+-- nunca casariam com a comparação feita em privado.autorizado().
 create schema privado;
-create table privado.emails_autorizados (email text primary key);
+create table privado.emails_autorizados (
+  email text primary key check (email = lower(email))
+);
 revoke all on schema privado from anon, authenticated;
 
 create function privado.autorizado() returns boolean
@@ -32,13 +35,14 @@ create table ciclos (
   total_gastos_centavos integer,
   total_entradas_centavos integer,
   saldo_final_centavos integer,
-  criado_em timestamptz not null default now()
+  criado_em timestamptz not null default now(),
+  unique (id, dono)
 );
 
 create table lancamentos (
   id uuid primary key,
   dono uuid not null default auth.uid() references auth.users on delete cascade,
-  ciclo_id uuid not null references ciclos on delete cascade,
+  ciclo_id uuid not null,
   tipo text not null check (tipo in ('gasto','extra')),
   valor_centavos integer not null check (valor_centavos > 0),
   categoria text,
@@ -46,7 +50,9 @@ create table lancamentos (
   data timestamptz not null,
   origem text not null default 'tela' check (origem in ('tela','ia','conta_fixa','importado')),
   criado_em timestamptz not null default now(),
-  atualizado_em timestamptz not null default now()
+  atualizado_em timestamptz not null default now(),
+  -- O lançamento e o ciclo são da mesma pessoa, mesmo sem acesso por linha.
+  foreign key (ciclo_id, dono) references ciclos (id, dono) on delete cascade
 );
 create index on lancamentos (dono, ciclo_id);
 
@@ -62,8 +68,8 @@ create policy ciclos_do_dono on ciclos for all to authenticated
   using (privado.autorizado() and dono = auth.uid())
   with check (privado.autorizado() and dono = auth.uid());
 
--- O ciclo também precisa ser de quem grava: a chave estrangeira sozinha
--- não passa pelo acesso por linha e aceitaria o ciclo de outra pessoa.
+-- O ciclo também precisa ser de quem grava (a chave estrangeira composta
+-- garante o mesmo no esquema, para quem não passa pelo acesso por linha).
 create policy lancamentos_do_dono on lancamentos for all to authenticated
   using (privado.autorizado() and dono = auth.uid())
   with check (
