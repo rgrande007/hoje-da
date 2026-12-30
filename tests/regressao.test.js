@@ -10,7 +10,7 @@ const { SCRIPT, carregar, criarLocalStorage, dateFixa } = require('./extrair');
 
 const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'novoId', 'parseValorBR', 'dataLancamentoISO', 'dataEditadaISO',
   'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem', 'usoDoCiclo', 'contaDoDia', 'textosDaConta', 'comAlfa', 'TEMPO_AVISO_COM_ACAO',
-  'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado', 'saidaDoFormulario', 'ORDEM_DE_FECHAR', 'destinoDoVoltar', 'aposVoltar', 'niveisAbertos', 'ajusteDoHistorico',
+  'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado', 'saidaDoFormulario', 'ORDEM_DE_FECHAR', 'destinoDoVoltar', 'aposVoltar', 'niveisAbertos', 'ajusteDoHistorico', 'passosDaPessoa',
   'aplicarTecla', 'focoDoElemento', 'teclaDoValor'];
 
 function app(opts) {
@@ -1121,10 +1121,52 @@ test('ajusteDoHistorico: quantas entradas acrescentar ou retirar', () => {
   for (const [tem, precisa, esperado] of casos) assert.deepEqual(plano(ajusteDoHistorico(tem, precisa)), esperado, `${tem} → ${precisa}`);
 });
 
+test('passosDaPessoa: quantos passos o movimento do histórico deve a quem apertou voltar', () => {
+  const { passosDaPessoa } = app();
+  exige(passosDaPessoa, 'passosDaPessoa');
+  const casos = [
+    // [o que houve, antes, alvo do go() do app, agora, passos]
+    ['voltar',                                       1, null, 0, 1],
+    ['voltar que pulou uma entrada',                 2, null, 0, 2],
+    ['avançar',                                      0, null, 1, 0],
+    ['sem mudar de nível',                           1, null, 1, 0],
+    ['o app chegou onde queria',                     2, 1,    1, 0],
+    ['o app retirou duas entradas',                  2, 0,    0, 0],
+    ['o app e a pessoa juntos: um passo é dela',     2, 1,    0, 1],
+    ['o app e dois voltar da pessoa',                3, 2,    0, 2],
+    ['parou antes do alvo: o app ainda tem o que retirar', 3, 1, 2, 0],
+  ];
+  for (const [caso, antes, alvo, agora, passos] of casos) assert.equal(passosDaPessoa({ antes, alvo, agora }), passos, caso);
+});
+
+test('aposVoltar leva aonde os handlers de verdade levam', () => {
+  const vm = require('node:vm');
+  const { aposVoltar, estadoAoCancelar } = app();
+  const anterior = { configurado: true, valorMensal: 900 };
+  const feito = {};
+  const ctx = vm.createContext({
+    TELAS: { painel: 'painel', historico: 'historico', config: 'config' }, estadoAoCancelar,
+    state: { configurado: false }, prevStateRef: { current: anterior }, persistir() {},
+    setState: v => { feito.state = v; }, setTela: v => { feito.tela = v; },
+  });
+  vm.runInContext(corpoDe('function handleCancelarNovoMes(', 'function handleEditarCiclo(') + '\nhandleCancelarNovoMes();', ctx);
+  const previsto = aposVoltar({ tela: 'config', configurado: false, cicloEmTroca: true });
+  assert.deepEqual([previsto.tela, previsto.configurado, previsto.cicloEmTroca],
+    [feito.tela, feito.state.configurado, Boolean(ctx.prevStateRef.current)]);
+
+  // a edição volta para editReturnTela, e é essa tela que o App informa
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  const edicao = noApp.split('\n').find(l => l.includes('case TELAS.editar:'));
+  const [, destino] = edicao.match(/onVoltar=\{\(tipo\) => \{.*setTela\(([\w.]+)\); \}\}/);
+  const [, informada] = noApp.match(/telaDaEdicao: ([\w.]+)/);
+  assert.equal(destino, informada);
+  for (const tela of ['painel', 'historico']) assert.equal(aposVoltar({ tela: 'editar', telaDaEdicao: tela }).tela, tela);
+});
+
 test('A10: o App liga o voltar do navegador à função que decide', () => {
   const noApp = corpoDe('function App(', 'function TrazerDados(');
   for (const t of ["window.addEventListener('popstate'", "history.pushState({ hd: 'voltar', nivel }, '')", "history.state?.hd === 'voltar'",
-    'destinoDoVoltar(', 'niveisAbertos(', 'ajusteDoHistorico(', 'conta: contaAberta', 'setPops(']) assert.ok(noApp.includes(t), t);
+    'destinoDoVoltar(', 'niveisAbertos(', 'ajusteDoHistorico(', 'passosDaPessoa(', 'conta: contaAberta', 'setPops(']) assert.ok(noApp.includes(t), t);
   // as entradas só entram depois de limpar /?action=
   assert.ok(noApp.indexOf("history.replaceState(null, '', '/')") < noApp.indexOf('history.pushState('));
   assert.equal((noApp.match(/voltarRef=\{voltarDoFormularioRef\}/g) || []).length, 3);

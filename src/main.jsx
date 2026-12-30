@@ -3881,6 +3881,15 @@ function ajusteDoHistorico(tem, precisa) {
   return { empurrar, retirar: Math.max(0, tem - precisa) };
 }
 
+// O histórico mudou de nível: quantos passos a pessoa voltou? `alvo`: o nível a que o go() do próprio app
+// queria chegar, ou null sem um a caminho; o que passar dele é dela. Avançar não deve nenhum passo.
+function passosDaPessoa({ antes, alvo, agora }) {
+  return Math.max(0, (alvo ?? antes) - agora);
+}
+
+// Um go() do app que não respondeu nesse tempo se perdeu (o normal são alguns milissegundos).
+const ESPERA_DO_HISTORICO = 2000;
+
 // `sinc` e `onSair` só existem com sessão; sem eles o app é só local.
 // `onFaltaConta`: o app ficou sem ciclo antes de baixar a conta; o portão assume até o download.
 // `trocandoCicloRef`: avisa o portão para não assumir enquanto o próximo ciclo é configurado.
@@ -4356,40 +4365,47 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
   niveisRef.current = niveis;
 
   const nivelNoHistorico = () => history.state?.hd === 'voltar' ? history.state.nivel : 0;
-  const nivelRef   = React.useRef(nivelNoHistorico()); // recarregar a página mantém as entradas
-  const ocupadoRef = React.useRef(false); // há um history.go() nosso a caminho, ou um "voltar" sendo atendido
+  // Recarregar a página mantém as entradas. Um App que troque de lugar com outro no mesmo commit lê aqui o nível antigo (raro, aceito).
+  const nivelRef     = React.useRef(nivelNoHistorico());
+  const travessiaRef = React.useRef(null); // o history.go() do app a caminho: { alvo, desde }
+  const atendendoRef = React.useRef(false); // um "voltar" da pessoa está sendo atendido
   React.useEffect(() => {
     const aoAndar = () => {
-      const nosso = ocupadoRef.current;
-      const antes = nivelRef.current;
-      nivelRef.current = nivelNoHistorico();
-      // Subir de nível é ter avançado: nada a fechar, e o efeito abaixo retira a entrada.
-      if (!nosso && nivelRef.current < antes) {
-        ocupadoRef.current = true;
-        // O navegador pode ter pulado entradas. Para quando um passo não muda de nível ("Sair sem salvar?").
-        for (let restam = Infinity; niveisRef.current > nivelRef.current && niveisRef.current < restam;) {
-          restam = niveisRef.current;
-          flushSync(() => voltarUmPassoRef.current());
-        }
+      const agora = nivelNoHistorico();
+      let passos = passosDaPessoa({ antes: nivelRef.current, alvo: travessiaRef.current?.alvo ?? null, agora });
+      nivelRef.current = agora;
+      travessiaRef.current = null;
+      atendendoRef.current = true;
+      while (passos > 0 && niveisRef.current > agora) {
+        const nivelAntesDoPasso = niveisRef.current;
+        flushSync(() => voltarUmPassoRef.current());
+        if (niveisRef.current >= nivelAntesDoPasso) break; // a pergunta "Sair sem salvar?" segura a tela
+        passos -= 1;
       }
-      ocupadoRef.current = false;
+      atendendoRef.current = false;
       setPops(n => n + 1); // o efeito abaixo confere de novo
     };
     window.addEventListener('popstate', aoAndar);
     return () => {
       window.removeEventListener('popstate', aoAndar);
-      if (nivelRef.current) history.go(-nivelRef.current);
+      const sobra = travessiaRef.current?.alvo ?? nivelRef.current;
+      if (sobra) history.go(-sobra);
     };
   }, []);
   React.useEffect(() => {
-    if (ocupadoRef.current) return; // o popstate traz de volta aqui
+    if (atendendoRef.current) return; // o fim do atendimento traz de volta aqui
+    if (travessiaRef.current) {
+      if (performance.now() - travessiaRef.current.desde < ESPERA_DO_HISTORICO) return; // o popstate traz de volta aqui
+      travessiaRef.current = null;
+      nivelRef.current = nivelNoHistorico();
+    }
     const { empurrar, retirar } = ajusteDoHistorico(nivelRef.current, niveis);
     for (const nivel of empurrar) history.pushState({ hd: 'voltar', nivel }, '');
+    if (empurrar.length) nivelRef.current = niveis;
     if (retirar) {
-      ocupadoRef.current = true;
+      travessiaRef.current = { alvo: niveis, desde: performance.now() };
       history.go(-retirar);
     }
-    nivelRef.current = niveis;
   }, [niveis, pops]);
 
   const showTabBar = ['painel', 'historico', 'analise'].includes(tela);
