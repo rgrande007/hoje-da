@@ -51,6 +51,13 @@ const COR_DE_TEXTO = {
 };
 const textoCor = c => COR_DE_TEXTO[c] || c;
 
+// Cor com transparência: em #RRGGBB o alfa vai colado; em oklch() vai dentro dos parênteses
+function comAlfa(cor, alfaHex) {
+  if (/^#[0-9a-f]{6}$/i.test(cor)) return cor + alfaHex;
+  if (/^oklch\([^)/]+\)$/.test(cor)) return `${cor.slice(0, -1)} / ${Math.round(parseInt(alfaHex, 16) / 255 * 100) / 100})`;
+  return cor;
+}
+
 // Elementos clicáveis que não são <button> também respondem a Enter/Espaço (teclado, leitor de tela)
 const aoTeclar = fn => e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(e); } };
 
@@ -2446,10 +2453,10 @@ function TelaEntrada({ tipo, onSalvar, onVoltar, initialData = null, minDate = n
                 return (
                   <button key={c.id} aria-pressed={sel} onClick={() => { setIncomeCategoria(c.id); haptic('light'); }} style={{
                     height: 56, borderRadius: T.r14, border: `1.5px solid ${sel ? c.cor : 'rgba(15,23,42,0.06)'}`,
-                    background: sel ? `${c.cor}15` : T.card,
+                    background: sel ? comAlfa(c.cor, '15') : T.card,
                     display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
                     cursor: 'pointer', transition: 'all 0.15s',
-                    boxShadow: sel ? `0 4px 12px ${c.cor}28` : 'none',
+                    boxShadow: sel ? `0 4px 12px ${comAlfa(c.cor, '28')}` : 'none',
                   }}>
                     <span style={{ fontSize: 19 }}>{c.emoji}</span>
                     <span style={{ fontSize: 10, fontWeight: sel ? 700 : 500, color: textoCor(sel ? c.cor : T.textTer), fontFamily: T.font, lineHeight: 1 }}>
@@ -2471,10 +2478,10 @@ function TelaEntrada({ tipo, onSalvar, onVoltar, initialData = null, minDate = n
                 return (
                   <button key={c.id} aria-pressed={sel} onClick={() => { setCategoria(c.id); haptic('light'); }} style={{
                     height: 56, borderRadius: T.r14, border: `1.5px solid ${sel ? c.cor : 'rgba(15,23,42,0.06)'}`,
-                    background: sel ? `${c.cor}15` : T.card,
+                    background: sel ? comAlfa(c.cor, '15') : T.card,
                     display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 3,
                     cursor: 'pointer', transition: 'all 0.15s',
-                    boxShadow: sel ? `0 4px 12px ${c.cor}28` : 'none',
+                    boxShadow: sel ? `0 4px 12px ${comAlfa(c.cor, '28')}` : 'none',
                   }}>
                     <span style={{ fontSize: 19 }}>{c.emoji}</span>
                     <span style={{ fontSize: 10, fontWeight: sel ? 700 : 500, color: textoCor(sel ? c.cor : T.textTer), fontFamily: T.font, lineHeight: 1.2, textAlign: 'center', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%' }}>
@@ -3070,7 +3077,7 @@ function TelaAnalise({ state, onVoltar }) {
                     <div key={c.id}>
                       {i > 0 && <Divider left={0} />}
                       <button onClick={() => { haptic('light'); setCatExpandida(isOpen ? null : c.id); }} style={{ width: '100%', padding: '10px 0', display: 'flex', alignItems: 'center', gap: 12, background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: T.font }}>
-                        <div style={{ width: 36, height: 36, borderRadius: 10, flexShrink: 0, background: `${c.cor}20`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>{c.emoji}</div>
+                        <div style={{ width: 36, height: 36, borderRadius: 10, flexShrink: 0, background: comAlfa(c.cor, '20'), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>{c.emoji}</div>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
                             <span style={{ fontSize: 13, fontWeight: 600, color: T.text }}>{c.label}</span>

@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const { SCRIPT, carregar, criarLocalStorage, dateFixa } = require('./extrair');
 
 const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'novoId', 'parseValorBR', 'dataLancamentoISO', 'dataEditadaISO',
-  'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem', 'usoDoCiclo',
+  'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem', 'usoDoCiclo', 'comAlfa',
   'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado'];
 
 function app(opts) {
@@ -748,4 +748,24 @@ test('fechamento: a porcentagem é a real, só a barra para em 100%', () => {
 
 test('editar o ciclo: o título diz "Editar ciclo"', () => {
   assert.match(corpoDe('function TelaConfig(', 'function SpendingGauge('), /initialConfig \? 'Editar ciclo' : 'Defina o valor do ciclo'/);
+});
+
+// ─── Tarefa 2: cor de categoria com transparência válida ────────────────────
+test('comAlfa: hexadecimal recebe o alfa colado; oklch recebe o alfa dentro dos parênteses', () => {
+  const { comAlfa } = app();
+  exige(comAlfa, 'comAlfa');
+  assert.equal(comAlfa('#667085', '15'), '#66708515');
+  assert.equal(comAlfa('oklch(0.66 0.16 48)', '15'), 'oklch(0.66 0.16 48 / 0.08)');
+  assert.equal(comAlfa('oklch(0.66 0.16 48)', '28'), 'oklch(0.66 0.16 48 / 0.16)');
+  assert.equal(comAlfa('oklch(0.56 0.18 252)', '20'), 'oklch(0.56 0.18 252 / 0.13)');
+  assert.equal(comAlfa('red', '15'), 'red'); // formato desconhecido: opaca, nunca CSS inválido
+});
+
+test('cor de categoria só recebe transparência por comAlfa', () => {
+  const { comAlfa } = app();
+  const cores = [...SCRIPT.matchAll(/cor: '(oklch\([^']+\))'/g)].map(m => m[1]);
+  assert.equal(cores.length, 12);
+  for (const c of cores) assert.match(comAlfa(c, '15'), /^oklch\([^)/]+ \/ 0\.08\)$/);
+  assert.doesNotMatch(SCRIPT, /\$\{c\.cor\}[0-9A-Fa-f]{2}/);
+  assert.equal((SCRIPT.match(/comAlfa\(c\.cor, '(15|28|20)'\)/g) || []).length, 5);
 });
