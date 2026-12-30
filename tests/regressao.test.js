@@ -1187,3 +1187,17 @@ test('A10: sair da página com um valor por salvar pede confirmação, e só nes
   assert.match(tela, /if \(!porSalvar\) return;[\s\S]*?addEventListener\('beforeunload', segurar\);\s*return \(\) => window\.removeEventListener\('beforeunload', segurar\);\s*\}, \[porSalvar\]\);/);
   assert.equal(SCRIPT.split("addEventListener('beforeunload'").length - 1, 1);
 });
+
+// ── Revisão final: zero negativo ────────────────────────────────────────────
+test('fmt: valor que arredonda para zero aparece sem o sinal de menos', () => {
+  const { fmt, calcStats } = app({ Date: dateFixa('2026-12-30T12:00:00-03:00') });
+  const f = v => fmt(v).replace(/\s/g, ' ');
+  // cota em dízima, segundo dia, gasto igual ao que havia: o disponível é -0
+  const stats = calcStats({ valorMensal: 1000, diasDoMes: 30, dataInicio: '2026-12-29T12:00:00-03:00',
+    transacoes: [{ id: 'a', tipo: 'gasto', valor: 66.67, data: '2026-12-30T10:00:00-03:00' }] });
+  assert.ok(Object.is(stats.disponivelHoje, -0));
+  assert.equal(f(stats.disponivelHoje), 'R$ 0,00');
+  for (const v of [0, -0, 0.004, -0.004, -0.0049, -1e-9]) assert.equal(f(v), 'R$ 0,00', String(v));
+  for (const [v, texto] of [[0.01, 'R$ 0,01'], [-0.01, '-R$ 0,01'], [0.005, 'R$ 0,01'], [-0.005, '-R$ 0,01'], [-0.006, '-R$ 0,01'],
+    [-0.125, '-R$ 0,13'], [1234.5, 'R$ 1.234,50'], [-1234.5, '-R$ 1.234,50']]) assert.equal(f(v), texto, String(v));
+});

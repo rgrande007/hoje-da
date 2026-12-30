@@ -73,7 +73,8 @@ function useEsc(onClose) {
 }
 
 // ─── Utilitários ──────────────────────────────────────────────────────────────
-const fmt = v => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v);
+// Menos de meio centavo é zero, sem sinal (o Intl escreveria "-R$ 0,00").
+const fmt = v => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Math.abs(v) < 0.005 ? 0 : v);
 const fmtDate    = d => new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 const fmtDateKey = d => { const dt = new Date(d); return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`; };
 function fmtDateLabel(dateStr) {
@@ -600,7 +601,7 @@ function Divider({ left = 60 }) {
 // `abaixo`: faixa presa junto com o cabeçalho (continua à vista quando a tela rola).
 function ScreenHeader({ title, onBack, right, abaixo }) {
   return (
-    <header style={{ position: 'sticky', top: 0, zIndex: 10 }}>
+    <header style={{ position: 'sticky', top: 0, zIndex: 10, background: '#FFFFFF' }}>
       <div style={{
         background: '#FFFFFF', padding: '14px 20px',
         display: 'flex', alignItems: 'center', gap: 6,
@@ -2526,6 +2527,7 @@ function TelaEntrada({ tipo, onSalvar, onVoltar, voltarRef, initialData = null, 
               onKeyDown={e => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); salvar(); } }}
               placeholder={isGasto ? 'O que foi? (opcional)' : 'De onde veio? (opcional)'}
               maxLength={40}
+              enterKeyHint="done"
               aria-label={isGasto ? 'Descrição do gasto' : 'Descrição da entrada'}
               style={{
                 flex: 1, background: 'none', border: 'none',
