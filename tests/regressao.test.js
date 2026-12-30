@@ -798,6 +798,7 @@ test('A09: marcos e títulos de verdade', () => {
   assert.ok(corpoDe('function App(', 'function TrazerDados(').includes('<main ref={scrollRef}'));
   assert.match(SCRIPT, /<h1[^>]*>Hoje Dá<\/h1>/);
   assert.match(SCRIPT, /<h1[^>]*>\s*Ciclo encerrado\s*<\/h1>/);
+  assert.match(corpoDe('function OnboardingScreen(', 'const SK_NOTIF'), /<h1[^>]*>\s*Organize seus gastos<br \/>do dia a dia\s*<\/h1>/);
   for (const t of ['Esta semana', 'Resumo do ciclo', 'Últimos movimentos', 'Gasto por dia', 'Próximos dias']) {
     assert.match(SCRIPT, new RegExp(`<h2[^>]*>${t}</h2>`), t);
   }

@@ -3305,9 +3305,9 @@ function OnboardingScreen({ onComecar }) {
 
         {/* Heading */}
         <div style={{ textAlign: 'center', marginBottom: 14, flexShrink: 0 }}>
-          <div style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.25, color: T.text, letterSpacing: -0.6, marginBottom: 6 }}>
+          <h1 style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.25, color: T.text, letterSpacing: -0.6, marginBottom: 6 }}>
             Organize seus gastos<br />do dia a dia
-          </div>
+          </h1>
           <div style={{ fontSize: 13, fontWeight: 500, color: T.textSec }}>Sem planilha. Sem complicação.</div>
         </div>
 
