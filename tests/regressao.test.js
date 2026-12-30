@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const { SCRIPT, carregar, criarLocalStorage, dateFixa } = require('./extrair');
 
 const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'novoId', 'parseValorBR', 'dataLancamentoISO', 'dataEditadaISO',
-  'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'loadState', 'arquivarCiclo', 'calcStats', 'projecaoMargem'];
+  'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem'];
 
 function app(opts) {
   const a = carregar(NOMES, opts);
@@ -289,7 +289,7 @@ test('painel sem o slogan diário', () => {
 });
 
 test('"Editar ciclo" fica no menu de opções', () => {
-  const app = corpoDe('function App()', 'ReactDOM.createRoot');
+  const app = corpoDe('function App(', 'ReactDOM.createRoot');
   assert.ok(app.includes("label: 'Editar ciclo'"), 'menu sem "Editar ciclo"');
 });
 
@@ -310,4 +310,50 @@ test('projeção da margem daqui a N dias segue o ritmo atual', () => {
   assert.equal(projecaoMargem(stats, 7), 980.57);
   assert.equal(projecaoMargem(stats, 0), 715.9);
   assert.equal(projecaoMargem({ disponivelHoje: -50, valorDiarioBase: 100, mediaGastoPorDia: 130 }, 5), -200);
+});
+
+// ─── Login: cache separado por pessoa ───────────────────────────────────────
+const estadoCom = valorMensal => ({ configurado: true, valorMensal, diasDoMes: 30, dataInicio: '2026-12-01T03:00:00.000Z', transacoes: [] });
+
+test('loadState e saveState aceitam a chave e mantêm SK como padrão', () => {
+  const ls = criarLocalStorage();
+  const { SK, loadState, saveState } = app({ localStorage: ls });
+  exige(saveState, 'saveState');
+  assert.equal(saveState(estadoCom(100)), true);
+  assert.equal(saveState(estadoCom(200), 'hd_estado_a'), true);
+  assert.deepEqual(Object.keys(ls._dados), [SK, 'hd_estado_a']);
+  assert.equal(loadState().valorMensal, 100);
+  assert.equal(loadState('hd_estado_a').valorMensal, 200);
+});
+
+test('salvar com a chave de A não altera a chave de B nem a antiga', () => {
+  const antes = { orcamento_diario_v6: JSON.stringify(estadoCom(1)), hd_estado_b: JSON.stringify(estadoCom(2)) };
+  const ls = criarLocalStorage(antes);
+  const { saveState } = app({ localStorage: ls });
+  exige(saveState, 'saveState');
+  saveState(estadoCom(3), 'hd_estado_a');
+  assert.equal(ls.getItem('orcamento_diario_v6'), antes.orcamento_diario_v6);
+  assert.equal(ls.getItem('hd_estado_b'), antes.hd_estado_b);
+});
+
+test('pessoa sem cache não recebe os dados antigos do aparelho, que ficam como estão', () => {
+  const antes = { orcamento_diario_v5: JSON.stringify(estadoCom(1)), orcamento_diario_v6: JSON.stringify(estadoCom(2)) };
+  const ls = criarLocalStorage(antes);
+  assert.equal(app({ localStorage: ls }).loadState('hd_estado_a'), null);
+  assert.deepEqual(ls._dados, antes);
+});
+
+test('App e a tela de erro só usam a chave recebida', () => {
+  assert.ok(SCRIPT.includes('function PortaoDeSessao('), 'portão de sessão não existe');
+  const corpo = corpoDe('function baixarBackupDeEmergencia(', 'function TabBar(') + corpoDe('function App(', 'function PortaoDeSessao(');
+  assert.ok(!/\b(loadState\((?!chave\))|saveState\((?!\w+, chave\)))/.test(corpo), 'leitura ou gravação sem a chave');
+  assert.ok(!/localStorage\.\w+\(SK\b/.test(corpo), 'acesso direto à chave antiga');
+});
+
+test('TelaLogin tem o texto "Entrar com Google" e "Seu acesso ainda não foi liberado."', () => {
+  const tela = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'telas', 'TelaLogin.jsx'), 'utf8');
+  assert.ok(tela.includes('Entrar com Google'));
+  assert.ok(tela.includes('Seu acesso ainda não foi liberado.'));
+  assert.ok(tela.includes('Sem internet. Tente de novo.'));
+  assert.ok(!/textTransform: 'uppercase'|→/.test(tela), 'rótulo fora do padrão');
 });

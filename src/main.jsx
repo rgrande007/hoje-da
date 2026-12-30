@@ -1,6 +1,10 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { AndroidDevice } from './android-frame.jsx';
+import { criarApi, entrarComGoogle, sair, verificarAcesso } from './dados/api.js';
+import { chaveEstado, usuarioSalvo } from './dados/cache.js';
+import { supabase } from './dados/supabase.js';
+import { TelaEspera, TelaLogin, TelaSemAcessoAoServidor } from './telas/TelaLogin.jsx';
 // ─── Design tokens ────────────────────────────────────────────────────────────
 const T = {
   bg:          '#F6F8FB',
@@ -127,18 +131,20 @@ function useIsMobile() {
 // ─── Storage ──────────────────────────────────────────────────────────────────
 const SK = 'orcamento_diario_v6';
 const SK_LEGACY = 'orcamento_diario_v5';
-const loadState = () => {
+// `chave`: SK no uso local; com login, a da pessoa (chaveEstado). A v5 só existe no uso local.
+const lerSalvo = chave => localStorage.getItem(chave) ?? (chave === SK ? localStorage.getItem(SK_LEGACY) : null);
+function loadState(chave = SK) {
   try {
-    const raw = localStorage.getItem(SK) ?? localStorage.getItem(SK_LEGACY);
+    const raw = lerSalvo(chave);
     if (!raw) return null;
     const parsed = JSON.parse(raw) || null;
-    if (parsed && !localStorage.getItem(SK)) {
+    if (parsed && chave === SK && !localStorage.getItem(SK)) {
       localStorage.setItem(SK, raw);
       localStorage.removeItem(SK_LEGACY);
     }
     return sanitizeState(parsed);
   } catch { return null; }
-};
+}
 // Limpa um estado vindo do armazenamento ou de um backup: descarta lançamentos inválidos e
 // corrige números, para que um arquivo malformado não quebre o app.
 function sanitizeState(parsed) {
@@ -163,7 +169,9 @@ function sanitizeState(parsed) {
   return parsed;
 }
 // Devolve false se o navegador recusar (ex.: armazenamento cheio).
-const saveState = s => { try { localStorage.setItem(SK, JSON.stringify(s)); return true; } catch { return false; } };
+function saveState(s, chave = SK) {
+  try { localStorage.setItem(chave, JSON.stringify(s)); return true; } catch { return false; }
+}
 // Ciclos encerrados ficam todos guardados (antes só os 12 últimos, sem aviso).
 const arquivarCiclo = (ciclosAnteriores, ciclo) => [...(ciclosAnteriores || []), ciclo];
 
@@ -3467,14 +3475,15 @@ function Snackbar({ message, action, onAction }) {
 
 // ─── Error Boundary ───────────────────────────────────────────────────────────
 // Baixa o que estiver salvo, mesmo que o app não consiga abrir (o arquivo pode ser importado depois).
-function baixarBackupDeEmergencia() {
-  const raw = (() => { try { return localStorage.getItem(SK) ?? localStorage.getItem(SK_LEGACY); } catch { return null; } })();
+function baixarBackupDeEmergencia(chave) {
+  const raw = (() => { try { return lerSalvo(chave); } catch { return null; } })();
   let conteudo;
   try { conteudo = JSON.stringify({ exportadoEm: new Date().toISOString(), app: 'Hoje Dá', versao: 'v6', dados: JSON.parse(raw) }, null, 2); }
   catch { conteudo = raw || ''; } // dados corrompidos: baixa o texto bruto mesmo assim
   baixarArquivo(`hoje-da-backup-${fmtDateKey(new Date())}.json`, conteudo);
 }
 
+// `chave`: onde estão os dados da pessoa; sem ela (telas de login) só dá para recarregar.
 class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -3482,6 +3491,7 @@ class ErrorBoundary extends React.Component {
   }
   static getDerivedStateFromError(error) { return { error }; }
   render() {
+    const { chave } = this.props;
     if (this.state.error) {
       return (
         <div style={{ padding: 32, textAlign: 'center', fontFamily: T.font, background: T.bg, minHeight: '100vh', boxSizing: 'border-box', width: '100%' }}>
@@ -3495,19 +3505,19 @@ class ErrorBoundary extends React.Component {
               background: T.blue, color: '#fff', border: 'none', borderRadius: T.r12,
               padding: '12px 20px', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: T.font,
             }}>Tentar novamente</button>
-            <button onClick={baixarBackupDeEmergencia} style={{
+            {chave && <button onClick={() => baixarBackupDeEmergencia(chave)} style={{
               background: T.blueLight, color: textoCor(T.blue), border: 'none', borderRadius: T.r12,
               padding: '12px 20px', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: T.font,
-            }}>Baixar meus dados</button>
-            <button onClick={() => {
+            }}>Baixar meus dados</button>}
+            {chave && <button onClick={() => {
               const ok = window.confirm('Isso apaga todos os lançamentos e ciclos deste aparelho. Se quiser guardar, toque antes em "Baixar meus dados". Apagar mesmo assim?');
               if (!ok) return;
-              try { localStorage.removeItem(SK); localStorage.removeItem(SK_LEGACY); } catch {}
+              try { localStorage.removeItem(chave); if (chave === SK) localStorage.removeItem(SK_LEGACY); } catch {}
               window.location.reload();
             }} style={{
               background: 'none', color: textoCor(T.red), border: 'none', borderRadius: T.r12,
               padding: '12px 20px', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: T.font,
-            }}>Apagar dados e recomeçar</button>
+            }}>Apagar dados e recomeçar</button>}
           </div>
         </div>
       );
@@ -3542,14 +3552,14 @@ function TabBar({ tela, onChange }) {
 // ═══════════════════════════════════════════════════════════════
 // App Root
 // ═══════════════════════════════════════════════════════════════
-function App() {
+function App({ chave = SK }) {
   const TELAS = { config: 'config', painel: 'painel', gasto: 'gasto', extra: 'extra', historico: 'historico', editar: 'editar', analise: 'analise', fechamento: 'fechamento' };
 
-  const estadoInicial = () => loadState() || { configurado: false, valorMensal: 0, diasDoMes: 30, dataInicio: null, transacoes: [] };
+  const estadoInicial = () => loadState(chave) || { configurado: false, valorMensal: 0, diasDoMes: 30, dataInicio: null, transacoes: [] };
 
   const [state, setState]           = React.useState(estadoInicial);
   const [tela, setTela]             = React.useState(() => {
-    const configured = loadState()?.configurado;
+    const configured = loadState(chave)?.configurado;
     if (configured) {
       const action = new URLSearchParams(window.location.search).get('action');
       if (action === 'gasto')   return TELAS.gasto;
@@ -3617,15 +3627,14 @@ function App() {
   function update(fn) {
     setState(prev => {
       const next = fn(prev);
-      try { localStorage.setItem(SK, JSON.stringify(next)); }
-      catch { showSnackbar('⚠️ Não foi possível salvar. Verifique o armazenamento do dispositivo.', null, null, 6000); }
+      persistir(next);
       return next;
     });
   }
 
   // Salva e avisa se o navegador recusar (antes a falha passava em silêncio)
   function persistir(next) {
-    if (!saveState(next)) showSnackbar('⚠️ Não foi possível salvar. Verifique o armazenamento do dispositivo.', null, null, 6000);
+    if (!saveState(next, chave)) showSnackbar('⚠️ Não foi possível salvar. Verifique o armazenamento do dispositivo.', null, null, 6000);
   }
 
   function showSnackbar(message, action, onAction, duration = 4000) {
@@ -3644,7 +3653,7 @@ function App() {
     haptic('success');
     localStorage.setItem('onboardingSeen', 'true');
     setOnboardingVisto(true);
-    if (!loadState()?.configurado) setTela(TELAS.config);
+    if (!loadState(chave)?.configurado) setTela(TELAS.config);
   }
 
   function handleIniciar({ valorMensal, diasDoMes, dataInicio }) {
@@ -3958,4 +3967,62 @@ function App() {
   );
 }
 
-ReactDOM.createRoot(document.getElementById('root')).render(<ErrorBoundary><App /></ErrorBoundary>);
+// ─── Portão de sessão ─────────────────────────────────────────────────────────
+// Com o Supabase configurado, decide entre o login e o app. Quem já tem dados neste aparelho
+// entra direto por eles, com ou sem rede, enquanto o acesso é conferido.
+const api = supabase && criarApi(supabase);
+
+function PortaoDeSessao() {
+  const [usuario, setUsuario]               = React.useState(() => usuarioSalvo(localStorage));
+  const [sessaoLida, setSessaoLida]         = React.useState(false);
+  const [falhouAoVoltar, setFalhouAoVoltar] = React.useState(false);
+  const [acesso, setAcesso]                 = React.useState({}); // { uid, situacao }
+  const [tentativa, setTentativa]           = React.useState(0);
+  const uid = usuario?.id;
+
+  React.useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((evento, sessao) => {
+      // Sem rede e com o token vencido a sessão vem vazia, mas continua guardada no aparelho.
+      const atual = evento === 'SIGNED_OUT' ? null : sessao?.user ?? usuarioSalvo(localStorage);
+      setUsuario(atual);
+      setSessaoLida(true);
+    });
+    supabase.auth.initialize().then(({ error }) => {
+      if (!error) return;
+      setFalhouAoVoltar(true);
+      history.replaceState(null, '', '/'); // recarregar não deve repetir o aviso
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  React.useEffect(() => {
+    if (!uid) return;
+    let vale = true;
+    const concluir = situacao => { if (vale) setAcesso({ uid, situacao }); };
+    setAcesso({});
+    verificarAcesso(api, usuario).then(concluir, erro => concluir(erro.semRede ? 'semRede' : 'erro'));
+    return () => { vale = false; };
+  }, [uid, tentativa]);
+
+  const chave = uid && chaveEstado(uid);
+  const temCache = React.useMemo(() => Boolean(chave && loadState(chave)), [chave]);
+  const situacao = acesso.uid === uid ? acesso.situacao : undefined; // undefined: conferindo
+  const aoSair = () => sair(supabase);
+
+  if (!uid) {
+    if (!sessaoLida) return <TelaEspera T={T} />;
+    return <TelaLogin T={T} onEntrar={() => entrarComGoogle(supabase)} falhouAoVoltar={falhouAoVoltar} />;
+  }
+  if (situacao === 'negado') return <TelaLogin T={T} naoAutorizado email={usuario.email} onSair={aoSair} />;
+  if (situacao === 'liberado' || temCache) {
+    return <ErrorBoundary key={chave} chave={chave}><App chave={chave} /></ErrorBoundary>;
+  }
+  if (!situacao) return <TelaEspera T={T} />;
+  return <TelaSemAcessoAoServidor T={T} semRede={situacao === 'semRede'} onTentar={() => setTentativa(n => n + 1)} onSair={aoSair} />;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(
+  supabase
+    ? <ErrorBoundary><PortaoDeSessao /></ErrorBoundary>
+    : <ErrorBoundary chave={SK}><App /></ErrorBoundary>
+);
