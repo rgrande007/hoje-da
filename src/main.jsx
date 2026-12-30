@@ -437,6 +437,12 @@ function projecaoMargem(stats, dias) {
   return Math.round(v * 100) / 100;
 }
 
+// Uso do ciclo no fechamento: `pct` é a porcentagem real; só a barra para em 100%
+function usoDoCiclo(totalGastos, valorMensal) {
+  const razao = valorMensal > 0 ? totalGastos / valorMensal : 1;
+  return { pct: Math.round(razao * 100), barra: Math.min(razao, 1) };
+}
+
 function getPlanRhythmStatus(stats) {
   const { mediaGastoPorDia, valorDiarioBase, projecaoDiff, diaAtual, totalGastos } = stats;
   const poucosDados = diaAtual < 3 || totalGastos === 0;
@@ -808,7 +814,7 @@ function TelaConfig({ onIniciar, saldoAnterior = 0, onCancelar = null, initialCo
           <span style={{ fontSize: 12, fontWeight: 600, color: textoCor(T.blue) }}>Configuração</span>
         </div>
         <div style={{ fontSize: 26, fontWeight: 800, color: T.text, letterSpacing: -0.8, lineHeight: 1.2 }}>
-          Defina o valor do ciclo
+          {initialConfig ? 'Editar ciclo' : 'Defina o valor do ciclo'}
         </div>
         <div style={{ fontSize: 14, color: T.textSec, lineHeight: 1.5, maxWidth: 270, margin: '8px auto 0' }}>
           O valor planejado dividido pelos dias do ciclo vira a sua cota diária.
@@ -1311,7 +1317,7 @@ function TelaFechamentoCiclo({ state, onNovoMes, onHistorico, onVoltar }) {
   const stats = React.useMemo(() => calcStats(state), [state]);
   const economizado = stats.saldoTotalRestante;
   const positivo = economizado >= 0;
-  const pct = state.valorMensal > 0 ? Math.min(stats.totalGastos / state.valorMensal, 1) : 1;
+  const { pct, barra } = usoDoCiclo(stats.totalGastos, state.valorMensal);
   const diasNoPlanoPct = Math.round((1 - Math.max(0, -economizado) / Math.max(state.valorMensal, 1)) * 100);
 
   // Gasto por categoria
@@ -1374,10 +1380,10 @@ function TelaFechamentoCiclo({ state, onNovoMes, onHistorico, onVoltar }) {
         <div style={{ background: 'rgba(255,255,255,0.08)', borderRadius: T.r16, padding: '16px', border: '1px solid rgba(255,255,255,0.1)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
             <span style={{ fontSize: 12, fontWeight: 600, color: 'rgba(255,255,255,0.5)' }}>Uso do ciclo</span>
-            <span style={{ fontSize: 11, fontWeight: 700, color: positivo ? '#6EE7B7' : '#FCA5A5' }}>{Math.round(pct * 100)}%</span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: positivo ? '#6EE7B7' : '#FCA5A5' }}>{pct}%</span>
           </div>
           <div style={{ height: 10, background: 'rgba(255,255,255,0.12)', borderRadius: 99, overflow: 'hidden', marginBottom: 8 }}>
-            <div style={{ height: '100%', borderRadius: 99, background: positivo ? 'linear-gradient(90deg, #34D399, #6EE7B7)' : 'linear-gradient(90deg, #F87171, #FCA5A5)', width: `${pct * 100}%`, transition: 'width 0.8s cubic-bezier(.2,.8,.3,1)' }} />
+            <div style={{ height: '100%', borderRadius: 99, background: positivo ? 'linear-gradient(90deg, #34D399, #6EE7B7)' : 'linear-gradient(90deg, #F87171, #FCA5A5)', width: `${barra * 100}%`, transition: 'width 0.8s cubic-bezier(.2,.8,.3,1)' }} />
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>R$ 0</span>

@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const { SCRIPT, carregar, criarLocalStorage, dateFixa } = require('./extrair');
 
 const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'novoId', 'parseValorBR', 'dataLancamentoISO', 'dataEditadaISO',
-  'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem',
+  'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem', 'usoDoCiclo',
   'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado'];
 
 function app(opts) {
@@ -731,4 +731,21 @@ test('service worker: a volta do Google (endereço com "?") vem da rede e não f
   semRede = false;
   await abrir('/icons/icon-192.png?v=2', 'no-cors');
   assert.equal(guardados.size, 2);
+});
+
+// ─── Tarefa 1: porcentagem real no fechamento e título "Editar ciclo" ───────
+test('fechamento: a porcentagem é a real, só a barra para em 100%', () => {
+  const { usoDoCiclo } = app();
+  exige(usoDoCiclo, 'usoDoCiclo');
+  assert.deepEqual(plano(usoDoCiclo(1692.9, 1500)), { pct: 113, barra: 1 });
+  assert.deepEqual(plano(usoDoCiclo(750, 1500)), { pct: 50, barra: 0.5 });
+  assert.deepEqual(plano(usoDoCiclo(0, 1500)), { pct: 0, barra: 0 });
+  assert.deepEqual(plano(usoDoCiclo(100, 0)), { pct: 100, barra: 1 }); // sem valor planejado: como hoje
+  const tela = corpoDe('function TelaFechamentoCiclo(', 'function CalculationBreakdownSheet(');
+  assert.ok(tela.includes('usoDoCiclo(stats.totalGastos, state.valorMensal)'));
+  assert.ok(!tela.includes('Math.round(pct * 100)'));
+});
+
+test('editar o ciclo: o título diz "Editar ciclo"', () => {
+  assert.match(corpoDe('function TelaConfig(', 'function SpendingGauge('), /initialConfig \? 'Editar ciclo' : 'Defina o valor do ciclo'/);
 });
