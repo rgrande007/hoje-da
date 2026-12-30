@@ -201,6 +201,12 @@ test('dois envios ao mesmo tempo não retiram da fila o que não foi enviado', a
   assert.deepEqual(await enviarFila(api, fila), { enviadas: 1, pendentes: 0 });
 });
 
+test('enviarFila não lança nem quando o armazenamento da fila falha', async () => {
+  const erro = new Error('SecurityError');
+  const fila = criarFila({ getItem: () => { throw erro; }, setItem: () => {} }, 'fila');
+  assert.deepEqual(await enviarFila(apiFalsa(), fila), { enviadas: 0, pendentes: null, erro });
+});
+
 test('baixarEstado reconstrói o estado enviado', async () => {
   const api = apiFalsa();
   const estado = garantirIds(local());
@@ -301,13 +307,92 @@ test('importarLocal repetida não desfaz o que foi editado no banco', async () =
   assert.equal(api.tabelas.lancamentos.get(linha.id).descricao, 'corrigido');
 });
 
-test('importarLocal leva o saldo pendente, sem passar por cima do que a conta já tem', async () => {
-  const semCiclo = { configurado: false, valorMensal: 0, diasDoMes: 30, dataInicio: null, transacoes: [], saldoAnterior: 12.34 };
+const semCiclo = (saldoAnterior, ciclosAnteriores = local().ciclosAnteriores) =>
+  ({ configurado: false, valorMensal: 0, diasDoMes: 30, dataInicio: null, transacoes: [], saldoAnterior, ciclosAnteriores });
+
+test('saldo pendente: gravado em conta sem ciclos, mesmo que a importação pare no meio', async () => {
   const api = apiFalsa();
-  await importarLocal(api, semCiclo);
+  assert.equal((await importarLocal(api, semCiclo(12.34))).saldoPendente, 'gravado');
   assert.equal(api.copia().perfil.saldo_pendente_centavos, 1234);
-  await importarLocal(api, { ...semCiclo, saldoAnterior: 99 });
-  assert.equal(api.copia().perfil.saldo_pendente_centavos, 1234);
+
+  const outra = apiFalsa();
+  outra.falha = falharEm('salvar', 'lancamentos');
+  const erro = await importarLocal(outra, semCiclo(12.34)).then(assert.fail, e => e);
+  outra.falha = null;
+  await importarLocal(outra, erro.estadoComIds);
+  assert.equal(outra.copia().perfil.saldo_pendente_centavos, 1234);
+});
+
+test('saldo pendente: mantido o da conta com saldo próprio ou com ciclos', async () => {
+  const comSaldo = apiFalsa();
+  await comSaldo.salvarPerfil({ saldo_pendente_centavos: 500 });
+  assert.equal((await importarLocal(comSaldo, semCiclo(12.34))).saldoPendente, 'mantido_da_conta');
+  assert.equal(comSaldo.copia().perfil.saldo_pendente_centavos, 500);
+
+  const comCiclos = apiFalsa();
+  await importarLocal(comCiclos, local());
+  assert.equal((await importarLocal(comCiclos, semCiclo(12.34, []))).saldoPendente, 'mantido_da_conta');
+  assert.equal(comCiclos.copia().perfil, null);
+});
+
+test('saldo pendente já usado não volta numa importação repetida', async () => {
+  const api = apiFalsa();
+  const { estadoComIds } = await importarLocal(api, semCiclo(12.34));
+  // Um novo ciclo consome o saldo.
+  const novo = garantirIds({ ...estadoComIds, configurado: true, valorMensal: 100, dataInicio: '2026-12-28T12:00:00.000Z', saldoAnterior: 0 });
+  await enviarFila(api, filaCom(calcularOperacoes(estadoComIds, novo)));
+  await api.salvarPerfil({ saldo_pendente_centavos: 0 });
+
+  assert.equal((await importarLocal(api, estadoComIds)).saldoPendente, 'mantido_da_conta');
+  assert.equal(api.copia().perfil.saldo_pendente_centavos, 0);
+});
+
+test('saldo pendente: nenhum quando o aparelho não tem', async () => {
+  const api = apiFalsa();
+  assert.equal((await importarLocal(api, local())).saldoPendente, 'nenhum');
+  assert.equal((await importarLocal(apiFalsa(), semCiclo(0))).saldoPendente, 'nenhum');
+  assert.equal(api.copia().perfil, null);
+});
+
+test('ids repetidos no aparelho: o primeiro fica, os outros ganham id novo e nada se perde', async () => {
+  const id = '00000000-0000-4000-8000-000000000001';
+  const ciclo = '00000000-0000-4000-8000-000000000002';
+  const estado = local();
+  estado.cicloId = ciclo;
+  estado.ciclosAnteriores[0].id = ciclo;
+  estado.ciclosAnteriores.push({ ...estado.ciclosAnteriores[0], transacoes: [] });
+  estado.transacoes[0].id = id;
+  estado.transacoes[1].id = id;
+  estado.ciclosAnteriores[0].transacoes[0].id = id.toUpperCase();
+  const recebido = structuredClone(estado);
+
+  const api = apiFalsa();
+  const primeira = await importarLocal(api, estado);
+  assert.deepEqual(estado, recebido);
+  const { estadoComIds } = primeira;
+  assert.equal(estadoComIds.cicloId, ciclo);
+  assert.equal(estadoComIds.transacoes[0].id, id);
+  assert.equal(new Set([ciclo, ...estadoComIds.ciclosAnteriores.map(c => c.id)]).size, 3);
+  assert.equal(api.tabelas.ciclos.size, 3);
+  assert.equal(api.tabelas.lancamentos.size, 3);
+
+  const uma = api.copia();
+  assert.deepEqual(await importarLocal(api, estadoComIds), primeira);
+  assert.deepEqual(api.copia(), uma);
+});
+
+test('conta com os ciclos e parte dos lançamentos: só os que faltam são enviados, em ordem', async () => {
+  const api = apiFalsa();
+  const estado = garantirIds(local());
+  const [c1, c2, a] = calcularOperacoes(null, estado);
+  await enviarFila(api, filaCom([c1, c2, a]));
+  api.chamadas.length = 0;
+
+  await importarLocal(api, estado);
+  const [b, c] = [estado.transacoes[1].id, estado.transacoes[0].id];
+  assert.deepEqual(api.chamadas.filter(x => x.metodo === 'salvar'),
+    [{ metodo: 'salvar', tabela: 'lancamentos', ids: [b, c] }]);
+  assert.deepEqual(descricoes(api), ['a', 'b', 'c']);
 });
 
 test('resumoLocal conta ciclos e lançamentos que seriam importados', () => {

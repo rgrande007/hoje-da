@@ -41,7 +41,12 @@ async function esvaziar(api, fila) {
       fila.retirar(lote.length);
     }
   } catch (erro) {
-    return { enviadas, pendentes: fila.tamanho(), erro };
+    // Se foi o próprio armazenamento que falhou, contar a fila falha de novo.
+    let pendentes = null;
+    try {
+      pendentes = fila.tamanho();
+    } catch { /* fica null */ }
+    return { enviadas, pendentes, erro };
   }
   return { enviadas, pendentes: 0 };
 }
@@ -86,16 +91,48 @@ function encerrar(ciclo, lancamentos) {
   };
 }
 
+// Ids repetidos (um backup juntado à mão, por exemplo) fariam o banco recusar o upsert toda vez:
+// a primeira ocorrência fica com o id e as outras ganham um novo, para nada se perder.
+function semIdsRepetidos(state) {
+  const filtro = () => {
+    const vistos = new Set();
+    return item => {
+      const id = String(item.id).toLowerCase(); // para o banco, maiúsculas não diferenciam uuid
+      if (vistos.has(id)) return { ...item, id: undefined };
+      vistos.add(id);
+      return item;
+    };
+  };
+  const ciclo = filtro();
+  const lancamento = filtro();
+  const novo = { ...state };
+  if (state.configurado) ciclo({ id: state.cicloId }); // o ciclo atual tem preferência
+  if (state.transacoes) novo.transacoes = state.transacoes.map(lancamento);
+  if (state.ciclosAnteriores) {
+    novo.ciclosAnteriores = state.ciclosAnteriores.map(c => {
+      const unico = ciclo(c);
+      return c.transacoes ? { ...unico, transacoes: c.transacoes.map(lancamento) } : unico;
+    });
+  }
+  return garantirIds(novo); // dá id a quem ficou sem
+}
+
 // Contrato para não duplicar: os ids que faltam no aparelho são sorteados aqui, então repetir a
 // importação só é seguro com o mesmo estado com ids. Ele volta em `estadoComIds`, no resultado ou
 // no erro lançado, e é ele que deve ir na próxima chamada. Para resistir ao app fechar no meio,
 // grave `garantirIds(estado)` antes de chamar (fora da cópia antiga, que não se altera).
+// A cópia usada para repetir não pode ter sido editada: o que mudar no aparelho depois da primeira
+// tentativa não é reenviado, e encerrar um ciclo entre as tentativas deixa a conta errada. Quem
+// chama repete sempre com o `estadoComIds` que guardou e nunca relê a cópia do aparelho.
 // Só entra o que a conta ainda não tem: repetir não desfaz o que já foi editado no banco.
 // `lancamentos` e `ciclos` contam o que o aparelho tem e agora está na conta; `ignorados`, os
-// lançamentos que o banco recusaria.
+// lançamentos que o banco recusaria. `saldoPendente`: 'gravado', 'mantido_da_conta' (o do aparelho
+// não entrou) ou 'nenhum' (o aparelho não tinha). Só é gravado em conta sem nenhum ciclo e com
+// saldo zero; fora disso, poderia contar de novo um dinheiro já usado.
 export async function importarLocal(api, estadoLocal) {
-  const estadoComIds = garantirIds(structuredClone(estadoLocal));
+  const estadoComIds = semIdsRepetidos(garantirIds(structuredClone(estadoLocal)));
   const { ciclos, lancamentos, saldoPendenteCentavos, ignorados } = estadoParaLinhas(estadoComIds);
+  let saldoPendente = 'nenhum';
   try {
     const [ciclosDaConta, lancamentosDaConta, perfil] = await Promise.all(
       [api.listar('ciclos'), api.listar('lancamentos'), api.lerPerfil()]);
@@ -110,14 +147,17 @@ export async function importarLocal(api, estadoLocal) {
       .filter(l => !jaTem.has(l.id))
       .map(l => ({ ...l, origem: 'importado' }));
 
+    // Antes dos ciclos: se a importação parar no meio, repetir veria a conta já com ciclos.
+    if (saldoPendenteCentavos) {
+      const contaNova = !ciclosDaConta.length && !perfil?.saldo_pendente_centavos;
+      if (contaNova) await api.salvarPerfil({ saldo_pendente_centavos: saldoPendenteCentavos });
+      saldoPendente = contaNova ? 'gravado' : 'mantido_da_conta';
+    }
     if (novosCiclos.length) await api.salvar('ciclos', novosCiclos);
     if (novosLancamentos.length) await api.salvar('lancamentos', novosLancamentos);
-    if (saldoPendenteCentavos && !perfil?.saldo_pendente_centavos) {
-      await api.salvarPerfil({ saldo_pendente_centavos: saldoPendenteCentavos });
-    }
   } catch (erro) {
     erro.estadoComIds = estadoComIds;
     throw erro;
   }
-  return { lancamentos: lancamentos.length, ciclos: ciclos.length, ignorados: ignorados.length, estadoComIds };
+  return { lancamentos: lancamentos.length, ciclos: ciclos.length, ignorados: ignorados.length, saldoPendente, estadoComIds };
 }
