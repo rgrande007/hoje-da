@@ -6,7 +6,23 @@
 //   temCache    há dados desta pessoa neste aparelho
 //   faltaBaixar ver a função abaixo. Com internet, o app só abre depois do download; sem ela, abre pela cópia
 //   online      navigator.onLine: falso só quando o aparelho sabe que está sem internet
-export function decidirTela({ uid, sessaoLida, situacao, temCache, faltaBaixar = false, online = true }) {
+//   trazer      há dados deste aparelho sem resposta da pessoa, ou ela reabriu a tela pelo menu
+//   trocarModo  a pessoa reabriu o modo de uso pelo menu
+//   modo        ver primeiroAcesso.js
+//   noApp       o app já foi mostrado a esta pessoa: a escolha do modo não toma o lugar dele
+export function decidirTela({ trazer = false, trocarModo = false, modo = 'so_eu', noApp = false, ...sessao }) {
+  const tela = telaDaSessao(sessao);
+  if (tela !== 'app') return tela;
+  if (trazer) return 'trazer';
+  if (trocarModo) return 'modo';
+  if (noApp) return 'app';
+  if (modo === 'nenhum') return 'modo';
+  // Sem resposta da conta (sem internet, servidor fora) o app abre e a pergunta fica para depois.
+  if (modo === 'desconhecido' && !sessao.situacao && sessao.online !== false) return 'espera';
+  return 'app';
+}
+
+function telaDaSessao({ uid, sessaoLida, situacao, temCache, faltaBaixar = false, online = true }) {
   if (!uid) return sessaoLida ? 'login' : 'espera';
   if (situacao === 'negado') return 'negado';
   if (temCache && faltaBaixar && online) return situacao && situacao !== 'liberado' ? 'semServidor' : 'espera';

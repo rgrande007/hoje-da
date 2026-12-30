@@ -250,6 +250,8 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
     // O estado do banco só pode entrar no lugar de um estado já anotado.
     podeSubstituir: estado => estado === base && !naoAnotado,
     jaBaixou: () => baixou, // desde que o app abriu, e com o resultado já aplicado
+    // A conta mudou por fora da fila (uma importação que parou no meio): precisa ser baixada de novo.
+    esquecerDownload() { baixou = false; },
     // Quantos lançamentos ficam só no aparelho, se a pessoa ainda não foi avisada deste número; senão, 0.
     novosIgnorados() {
       const { ignorados } = calcularSituacao();

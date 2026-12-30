@@ -2,12 +2,15 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { AndroidDevice } from './android-frame.jsx';
 import { criarApi, entrarComGoogle, sair, verificarAcesso } from './dados/api.js';
-import { apagarCopia, chaveEstado, chaveFila, usuarioSalvo } from './dados/cache.js';
+import { apagarCopia, chaveEstado, chaveFila, chaveImportando, usuarioSalvo } from './dados/cache.js';
 import { conferirAcesso, decidirTela, faltaBaixar, proximaSituacao } from './dados/portao.js';
+import { lembrarModo, lerOferta, modoLembrado, pularImportacao, salvarModo, textoDoErro, trazerDados } from './dados/primeiroAcesso.js';
 import { avisoDeEnvio, avisoDeIgnorados, criarSincronizador, textoDoBloqueio } from './dados/sessaoSync.js';
 import { prepararImportacao } from './dados/sincronizar.js';
 import { supabase } from './dados/supabase.js';
 import { TelaEspera, TelaLogin, TelaSemAcessoAoServidor } from './telas/TelaLogin.jsx';
+import { TelaModoUso } from './telas/TelaModoUso.jsx';
+import { TelaTrazerDados } from './telas/TelaTrazerDados.jsx';
 // ─── Design tokens ────────────────────────────────────────────────────────────
 const T = {
   bg:          '#F6F8FB',
@@ -147,6 +150,10 @@ function loadState(chave = SK) {
     }
     return sanitizeState(parsed);
   } catch { return null; }
+}
+// A cópia de antes do login, para quem entrou. Só lê: loadState migraria a v5, gravando.
+function lerCopiaAntiga() {
+  try { return sanitizeState(JSON.parse(lerSalvo(SK))); } catch { return null; }
 }
 // Limpa um estado vindo do armazenamento ou de um backup: descarta lançamentos inválidos e
 // corrige números, para que um arquivo malformado não quebre o app.
@@ -3698,7 +3705,8 @@ function estadoRestaurado(backup, preparar) {
 // `sinc` e `onSair` só existem com sessão; sem eles o app é só local.
 // `onFaltaConta`: o app ficou sem ciclo antes de baixar a conta; o portão assume até o download.
 // `trocandoCicloRef`: avisa o portão para não assumir enquanto o próximo ciclo é configurado.
-function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCicloRef }) {
+// `modo`, `onModoDeUso` e `onTrazerDados`: do primeiro acesso; o último só enquanto há o que trazer.
+function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCicloRef, modo, onModoDeUso, onTrazerDados }) {
   const TELAS = { config: 'config', painel: 'painel', gasto: 'gasto', extra: 'extra', historico: 'historico', editar: 'editar', analise: 'analise', fechamento: 'fechamento' };
 
   const estadoInicial = () => loadState(chave) || { configurado: false, valorMensal: 0, diasDoMes: 30, dataInicio: null, transacoes: [] };
@@ -4109,7 +4117,7 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
               {showNotif && <DialogNotificacoes onFechar={() => setShowNotif(false)} />}
               {showMenu && (
                 <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 100 }} onClick={() => setShowMenu(false)}>
-                  <div role="dialog" aria-modal="true" className="pop-in" onClick={e => e.stopPropagation()} style={{ background: T.card, borderRadius: '20px 20px 0 0', padding: '6px 20px 32px', width: '100%' }}>
+                  <div role="dialog" aria-modal="true" className="pop-in" onClick={e => e.stopPropagation()} style={{ background: T.card, borderRadius: '20px 20px 0 0', padding: '6px 20px 32px', width: '100%', maxHeight: '92%', overflowY: 'auto' }}>
                     <div style={{ width: 36, height: 4, borderRadius: 100, background: T.sep, margin: '12px auto 20px' }} />
                     <div style={{ fontSize: 14, fontWeight: 600, color: T.textTer, marginBottom: 12 }}>Opções</div>
                     {[
@@ -4118,6 +4126,8 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
                       { label: 'Lembretes diários', sub: getNotifConfig().ativo ? 'Lembrete ativo' : 'Ativar notificações', ico: '🔔', action: () => { setShowMenu(false); setShowNotif(true); }, danger: false },
                       { label: 'Exportar dados', sub: 'Baixar backup completo em JSON', ico: '📤', action: () => { setShowMenu(false); handleExportarDados(); }, danger: false },
                       { label: 'Importar backup', sub: 'Restaurar dados de um arquivo JSON', ico: '📂', action: () => { setShowMenu(false); handleImportarDados(); }, danger: false },
+                      ...(onTrazerDados ? [{ label: 'Trazer dados deste aparelho', sub: 'Levar para a sua conta o que já estava aqui', ico: '📦', action: onTrazerDados, danger: false }] : []),
+                      ...(onModoDeUso ? [{ label: 'Modo de uso', sub: modo === 'com_outra_pessoa' ? 'Com outra pessoa' : modo === 'so_eu' ? 'Só eu' : 'Só você ou com outra pessoa', ico: '👥', action: onModoDeUso, danger: false }] : []),
                       { label: 'Como funciona?', sub: 'Ver o tutorial do app', ico: '💡', action: () => { setShowMenu(false); handleVoltarParaOnboarding(); }, danger: false },
                       { label: 'Recomeçar do zero', sub: 'Apaga tudo e vai para o início', ico: '🗑️', action: () => { setShowMenu(false); openRecomecarDialog(); }, danger: true },
                       ...(onSair ? [{ label: 'Sair', sub: 'Sair da sua conta neste aparelho', ico: '🚪', action: () => { setShowMenu(false); handleSair(); }, danger: false }] : []),
@@ -4258,11 +4268,44 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
 // As abas dividem a mesma fila: só uma envia por vez, para não retirar o que a outra acrescentou.
 const travaEntreAbas = nome => fn => navigator.locks ? navigator.locks.request(nome, fn) : fn();
 
+// Leva os dados da oferta para a conta e mostra o resultado. O app fica fora da tela enquanto isso: ele
+// não pode mudar nada, e o que é baixado no fim entra no aparelho sem passar por ele.
+// `onFim(refazer)`: `refazer` se a conta recebeu só uma parte e precisa ser baixada de novo.
+function TrazerDados({ api, sinc, uid, oferta, reaberta, aoRecusar, onFim }) {
+  const [ocupado, setOcupado]     = React.useState(false);
+  const [erro, setErro]           = React.useState(null);
+  const [resultado, setResultado] = React.useState(null);
+  const chave = chaveEstado(uid);
+  const lerEstado = () => loadState(chave);
+  const [contaTemDados] = React.useState(() => { const conta = lerEstado(); return Boolean(conta?.configurado || conta?.ciclosAnteriores.length); });
+
+  async function trazer() {
+    setOcupado(true);
+    setErro(null);
+    try {
+      const feito = await trazerDados({ api, sinc, armazenamento: localStorage, uid, estado: oferta.estado, lerEstado, comTrava: travaEntreAbas(chaveImportando(uid)) });
+      if (!feito) return onFim(false); // outra aba já trouxe
+      haptic('success');
+      setResultado(feito);
+    } catch (e) {
+      if (e.code === '42501') aoRecusar();
+      setErro(textoDoErro(e, sinc.situacao().bloqueada));
+    }
+    setOcupado(false);
+  }
+
+  return <TelaTrazerDados T={T} resumo={oferta.resumo} contaTemDados={contaTemDados} interrompida={oferta.interrompida} ocupado={ocupado} erro={erro} resultado={resultado}
+    onTrazer={trazer} onPular={() => onFim(pularImportacao(localStorage, uid))} textoPular={reaberta ? 'Voltar' : undefined} onContinuar={() => onFim(false)} />;
+}
+
 function PortaoDeSessao() {
   const [usuario, setUsuario]               = React.useState(() => usuarioSalvo(localStorage));
   const [sessaoLida, setSessaoLida]         = React.useState(false);
   const [falhouAoVoltar, setFalhouAoVoltar] = React.useState(false);
-  const [acesso, setAcesso]                 = React.useState({}); // { uid, situacao }
+  const [acesso, setAcesso]                 = React.useState({}); // { uid, situacao, modo }
+  const [pedida, setPedida]                 = React.useState({}); // { uid, tela }: 'trazer' ou 'modo', reaberta pelo menu
+  const [respostas, setRespostas]           = React.useState(0);
+  const noAppRef = React.useRef(null); // uid de quem já viu o app desde que a página abriu
   const [tentativa, setTentativa]           = React.useState(0);
   const uid = usuario?.id;
   const chave = uid && chaveEstado(uid);
@@ -4296,12 +4339,16 @@ function PortaoDeSessao() {
   React.useEffect(() => {
     if (!uid) return;
     let vale = true;
+    let modo; // fica undefined se a conta não respondeu
     conferirAcesso({
-      verificar: () => verificarAcesso(api, usuario),
+      verificar: () => verificarAcesso(api, usuario, perfil => { modo = lembrarModo(localStorage, uid, perfil.modo); }),
       temDados: () => { const copia = loadState(chave); return Boolean(copia) && !faltaBaixar(copia, sinc.jaBaixou()); },
       baixar: () => sinc.abrir(loadState(chave)),
     }).then(nova => {
-      if (vale) setAcesso(antes => ({ uid, situacao: proximaSituacao(antes.uid === uid ? antes.situacao : undefined, nova) }));
+      if (vale) setAcesso(antes => {
+        const mesma = antes.uid === uid ? antes : {};
+        return { uid, situacao: proximaSituacao(mesma.situacao, nova), modo: modo ?? mesma.modo };
+      });
     });
     return () => { vale = false; };
   }, [uid, tentativa]);
@@ -4320,6 +4367,22 @@ function PortaoDeSessao() {
   const situacao = acesso.uid === uid ? acesso.situacao : undefined; // undefined: conferindo
   const aoSair = () => sair(supabase);
 
+  // Primeiro acesso: dados que já estavam no aparelho e modo de uso.
+  const oferta = React.useMemo(() => uid ? lerOferta(localStorage, uid, lerCopiaAntiga) : null, [uid, respostas]);
+  const reaberta = pedida.uid === uid ? pedida.tela : null;
+  const modo = (acesso.uid === uid && acesso.modo) || (uid ? modoLembrado(localStorage, uid) : 'desconhecido');
+  const pedir = tela => () => setPedida({ uid, tela });
+  function aoTerminarDeTrazer(refazer) {
+    setPedida({});
+    setRespostas(n => n + 1);
+    if (refazer) { sinc.esquecerDownload(); recomecar(); }
+  }
+  async function aoEscolherModo(escolhido) {
+    const salvo = await salvarModo({ api, armazenamento: localStorage, usuario }, escolhido);
+    setAcesso(antes => ({ uid, situacao: antes.uid === uid ? antes.situacao : undefined, modo: salvo }));
+    setPedida({});
+  }
+
   const envio = sinc?.situacao();
   async function aoDescartar(operacao) {
     setVerRecusa(false);
@@ -4327,10 +4390,18 @@ function PortaoDeSessao() {
     recomecar();
   }
 
-  switch (decidirTela({ uid, sessaoLida, situacao, temCache, faltaBaixar: faltaDados(), online: navigator.onLine !== false })) {
+  const tela = decidirTela({
+    uid, sessaoLida, situacao, temCache, faltaBaixar: faltaDados(), online: navigator.onLine !== false,
+    trazer: Boolean(oferta) && (!oferta.pulada || reaberta === 'trazer'), trocarModo: reaberta === 'modo', modo, noApp: Boolean(uid) && noAppRef.current === uid,
+  });
+  React.useEffect(() => { if (tela === 'app') noAppRef.current = uid; }, [tela, uid]);
+
+  switch (tela) {
     case 'login':       return <TelaLogin T={T} onEntrar={() => entrarComGoogle(supabase)} falhouAoVoltar={falhouAoVoltar} />;
     case 'negado':      return <TelaLogin T={T} naoAutorizado email={usuario.email} onSair={aoSair} />;
-    case 'app':         return <ErrorBoundary key={chave} chave={chave} uid={uid}><App chave={chave} sinc={sinc} onSair={aoSair} onFaltaConta={recomecar} trocandoCicloRef={trocandoCicloRef} /></ErrorBoundary>;
+    case 'app':         return <ErrorBoundary key={chave} chave={chave} uid={uid}><App chave={chave} sinc={sinc} onSair={aoSair} onFaltaConta={recomecar} trocandoCicloRef={trocandoCicloRef} modo={modo} onModoDeUso={pedir('modo')} onTrazerDados={oferta && pedir('trazer')} /></ErrorBoundary>;
+    case 'trazer':      return <TrazerDados key={uid} api={api} sinc={sinc} uid={uid} oferta={oferta} reaberta={reaberta === 'trazer'} aoRecusar={conferirDeNovo} onFim={aoTerminarDeTrazer} />;
+    case 'modo':        return <TelaModoUso key={uid} T={T} modoAtual={modo === 'nenhum' || modo === 'desconhecido' ? null : modo} onEscolher={aoEscolherModo} onVoltar={reaberta === 'modo' ? () => setPedida({}) : undefined} />;
     case 'semServidor': return (
       <>
         <TelaSemAcessoAoServidor T={T} semRede={situacao === 'semRede' && !temCache} onTentar={recomecar} onVerRecusa={envio.bloqueada && (() => setVerRecusa(true))} onSair={aoSair} />

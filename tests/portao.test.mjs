@@ -36,6 +36,41 @@ test('sem pessoa: espera a sessão ser lida e depois pede o login, nunca o app',
   }
 });
 
+// Depois do acesso: trazer os dados do aparelho, escolher o modo e só então o app.
+const PRIMEIRO_ACESSO = [
+  // trazer, trocarModo, modo,         noApp, situacao,   online, tela
+  [true,  false, 'nenhum',       false, 'liberado', true,  'trazer'],
+  [true,  false, 'so_eu',        false, undefined,  true,  'trazer'], // recarregou no meio: o app não aparece antes
+  [true,  false, 'desconhecido', false, 'semRede',  false, 'trazer'],
+  [true,  false, 'so_eu',        true,  'liberado', true,  'trazer'], // reaberta pelo menu
+  [false, false, 'nenhum',       false, 'liberado', true,  'modo'],
+  [false, true,  'so_eu',        true,  'liberado', true,  'modo'],   // reaberta pelo menu
+  [false, false, 'nenhum',       true,  'liberado', true,  'app'],    // descobriu com o app já em uso: fica para a próxima abertura
+  [false, false, 'desconhecido', false, undefined,  true,  'espera'],
+  [false, false, 'desconhecido', false, undefined,  false, 'app'],
+  [false, false, 'desconhecido', false, 'semRede',  true,  'app'],
+  [false, false, 'desconhecido', false, 'erro',     true,  'app'],
+  [false, false, 'desconhecido', true,  undefined,  true,  'app'],
+  [false, false, 'so_eu',        false, undefined,  true,  'app'],
+  [false, false, 'com_outra_pessoa', false, 'liberado', true, 'app'],
+];
+for (const [trazer, trocarModo, modo, noApp, situacao, online, tela] of PRIMEIRO_ACESSO) {
+  test(`primeiro acesso: trazer ${trazer}, trocar modo ${trocarModo}, modo ${modo}, no app ${noApp}, situação ${situacao}, internet ${online}: ${tela}`, () => {
+    assert.equal(decidirTela({ uid, sessaoLida: true, temCache: true, trazer, trocarModo, modo, noApp, situacao, online }), tela);
+  });
+}
+
+test('trazer dados e modo de uso nunca passam na frente do login, da recusa ou do download', () => {
+  for (const pedido of [{ trazer: true }, { trocarModo: true }, { modo: 'nenhum' }]) {
+    const tela = resto => decidirTela({ uid, sessaoLida: true, temCache: false, ...pedido, ...resto });
+    assert.equal(tela({ uid: undefined }), 'login');
+    assert.equal(tela({ situacao: 'negado', temCache: true }), 'negado');
+    assert.equal(tela({ situacao: undefined }), 'espera');
+    assert.equal(tela({ situacao: 'erro' }), 'semServidor');
+    assert.equal(tela({ temCache: true, faltaBaixar: true }), 'espera');
+  }
+});
+
 test('situação desconhecida não abre o app sem cache', () => {
   assert.equal(decidirTela({ uid, sessaoLida: true, situacao: 'outra', temCache: false }), 'semServidor');
 });

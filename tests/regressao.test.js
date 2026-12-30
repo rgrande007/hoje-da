@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const { SCRIPT, carregar, criarLocalStorage, dateFixa } = require('./extrair');
 
 const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'novoId', 'parseValorBR', 'dataLancamentoISO', 'dataEditadaISO',
-  'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem',
+  'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem',
   'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado'];
 
 function app(opts) {
@@ -365,6 +365,63 @@ test('TelaLogin tem o texto "Entrar com Google" e "Seu acesso ainda não foi lib
   assert.ok(tela.includes('Seu acesso ainda não foi liberado.'));
   assert.ok(tela.includes('Sem internet. Tente de novo.'));
   assert.ok(!/textTransform: 'uppercase'|→/.test(tela), 'rótulo fora do padrão');
+});
+
+// ─── Trazer os dados do aparelho e modo de uso ──────────────────────────────
+const lerTela = nome => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'telas', nome), 'utf8');
+
+test('TelaModoUso tem as duas opções e a nota da Casa', () => {
+  const tela = lerTela('TelaModoUso.jsx');
+  for (const texto of ['Como você vai usar?', 'Só eu', 'Com outra pessoa', 'A área Casa chega na próxima atualização.', "'so_eu'", "'com_outra_pessoa'"]) {
+    assert.ok(tela.includes(texto), texto);
+  }
+  assert.ok(!/textTransform: 'uppercase'|→/.test(tela), 'rótulo fora do padrão');
+});
+
+test('TelaTrazerDados promete que a cópia do aparelho continua guardada', () => {
+  const tela = lerTela('TelaTrazerDados.jsx');
+  for (const texto of ['Encontramos dados neste aparelho', 'Trazer para minha conta', 'Começar sem eles', 'A cópia deste aparelho continua guardada.',
+    'Sua conta já tem dados. Os deste aparelho serão somados.', 'O saldo que já estava na sua conta foi mantido.']) {
+    assert.ok(tela.includes(texto), texto);
+  }
+  assert.ok(!/textTransform: 'uppercase'|→/.test(tela), 'rótulo fora do padrão');
+});
+
+test('nenhum código remove ou regrava orcamento_diario_v6 no caminho logado', () => {
+  const { readdirSync, readFileSync } = require('node:fs');
+  const { join } = require('node:path');
+  for (const pasta of ['dados', 'telas']) {
+    const dir = join(__dirname, '..', 'src', pasta);
+    for (const arquivo of readdirSync(dir)) {
+      const codigo = readFileSync(join(dir, arquivo), 'utf8').replace(/\/\/[^\n]*/g, '');
+      assert.ok(!/orcamento_diario/.test(codigo), `${pasta}/${arquivo} mexe na chave antiga`);
+    }
+  }
+  // No portão a cópia antiga só é lida, e por lerCopiaAntiga (loadState migraria a v5, gravando).
+  const portao = SCRIPT.slice(SCRIPT.indexOf('function PortaoDeSessao('), SCRIPT.indexOf('ReactDOM.createRoot('));
+  assert.ok(portao.includes('lerCopiaAntiga'));
+  assert.ok(!/\bSK\b|SK_LEGACY|loadState\(\)/.test(portao));
+
+  const { lerCopiaAntiga } = app();
+  exige(lerCopiaAntiga, 'lerCopiaAntiga');
+  for (const chave of ['orcamento_diario_v6', 'orcamento_diario_v5']) {
+    const antes = { [chave]: JSON.stringify({ ...estadoCom(7), transacoes: [{ tipo: 'gasto', valor: '10', data: '2026-12-02T15:00:00.000Z' }, { valor: -1 }] }) };
+    const ls = criarLocalStorage(antes);
+    const copia = app({ localStorage: ls }).lerCopiaAntiga();
+    assert.equal(copia.valorMensal, 7);
+    assert.equal(copia.transacoes.length, 1); // passou pela mesma limpeza do app
+    assert.deepEqual(ls._dados, antes, chave);
+  }
+  assert.equal(app({ localStorage: criarLocalStorage() }).lerCopiaAntiga(), null);
+  assert.equal(app({ localStorage: criarLocalStorage({ orcamento_diario_v6: '{' }) }).lerCopiaAntiga(), null);
+});
+
+test('"Trazer dados deste aparelho" e "Modo de uso" só entram no menu quando o portão os oferece', () => {
+  const corpo = corpoDe('function App(', 'function PortaoDeSessao(');
+  assert.ok(/onModoDeUso \? \[\{ label: 'Modo de uso'/.test(corpo));
+  assert.ok(/onTrazerDados \? \[\{ label: 'Trazer dados deste aparelho'/.test(corpo));
+  // Sem as variáveis do Supabase o App é montado sem nenhum dos dois.
+  assert.ok(SCRIPT.includes('<ErrorBoundary chave={SK}><App /></ErrorBoundary>'));
 });
 
 // ─── Sincronização com o banco ──────────────────────────────────────────────

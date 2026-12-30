@@ -83,20 +83,28 @@ export function criarApi(supabase, uid) {
   };
 }
 
+// Colunas do perfil que vêm da conta Google.
+export function dadosDaConta(usuario) {
+  const conta = usuario.user_metadata ?? {};
+  return { nome: conta.full_name ?? conta.name ?? null, foto_url: conta.avatar_url ?? conta.picture ?? null };
+}
+
 // 'liberado' ou 'negado'. Quem está na lista mas entra pela primeira vez ainda não tem perfil,
 // e para quem não está o banco também responde "nenhum": só a gravação separa os dois casos.
-export async function verificarAcesso(api, usuario) {
-  if (await api.lerPerfil()) return 'liberado';
-  const conta = usuario.user_metadata ?? {};
+// `aoLerPerfil` recebe o perfil de quem foi liberado; o recém-criado vem vazio.
+export async function verificarAcesso(api, usuario, aoLerPerfil = () => {}) {
+  const perfil = await api.lerPerfil();
+  if (perfil) {
+    aoLerPerfil(perfil);
+    return 'liberado';
+  }
   try {
-    await api.salvarPerfil({
-      nome: conta.full_name ?? conta.name ?? null,
-      foto_url: conta.avatar_url ?? conta.picture ?? null,
-    });
+    await api.salvarPerfil(dadosDaConta(usuario));
   } catch (erro) {
     if (erro.code === SEM_PERMISSAO) return 'negado';
     throw erro;
   }
+  aoLerPerfil({});
   return 'liberado';
 }
 

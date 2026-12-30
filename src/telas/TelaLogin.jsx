@@ -1,4 +1,5 @@
 // Telas de antes do app: entrar, acesso não liberado, sem conexão e espera.
+// Moldura, Emoji, Botao e Aviso servem também às outras telas de tela cheia desta pasta.
 // Recebem os tokens de main.jsx em `T`, para as cores e raios terem uma só origem.
 import React from 'react';
 
@@ -8,7 +9,7 @@ const BOTAO = 'linear-gradient(135deg, #163B75 0%, #2F6FED 100%)';
 
 // Fundo em toda a tela e um cartão central; no computador o cartão não passa de 440px.
 // `tamanhoTitulo`: para um título longo caber em uma linha no celular.
-function Moldura({ T, ancora, titulo, tamanhoTitulo = 24, apoio, children }) {
+export function Moldura({ T, ancora, titulo, tamanhoTitulo = 24, apoio, children }) {
   // A tela troca sozinha (acesso recusado, saída): o foco vai para o título, que é então lido.
   const tituloRef = React.useRef(null);
   React.useEffect(() => { tituloRef.current.focus(); }, [titulo]);
@@ -43,14 +44,14 @@ function Moldura({ T, ancora, titulo, tamanhoTitulo = 24, apoio, children }) {
 const Icone = () => (
   <img src="/icons/icon-192.png" width="88" height="88" alt="" style={{ borderRadius: 24, boxShadow: '0 12px 28px rgba(22,59,117,0.32)' }} />
 );
-const Emoji = ({ children }) => <span aria-hidden="true" style={{ fontSize: 64, lineHeight: 1 }}>{children}</span>;
+export const Emoji = ({ children }) => <span aria-hidden="true" style={{ fontSize: 64, lineHeight: 1 }}>{children}</span>;
 
 // Lido pelo leitor de tela sem aparecer.
 const OCULTO = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' };
 
 // Ocupado, o botão ignora o toque mas não usa `disabled`, que tiraria o foco do teclado dele.
 // `textoOcupado` aparece no lugar do texto e é anunciado.
-function Botao({ T, discreto, ocupado, textoOcupado, icone, onClick, children }) {
+export function Botao({ T, discreto, ocupado, textoOcupado, icone, onClick, children }) {
   const estilo = discreto
     ? { minHeight: 48, marginTop: 8, background: 'none', color: T.textSec, fontSize: 15, fontWeight: 600 }
     : { minHeight: 56, marginTop: 28, background: ocupado ? T.textSec : BOTAO, color: '#fff', fontSize: 17, fontWeight: 700,
@@ -64,6 +65,19 @@ function Botao({ T, discreto, ocupado, textoOcupado, icone, onClick, children })
       }}>{icone}{(ocupado && textoOcupado) || children}</button>
       <span role="status" style={OCULTO}>{ocupado ? textoOcupado : ''}</span>
     </>
+  );
+}
+
+// Erro logo abaixo da ação; sem texto, só a região que o leitor de tela acompanha.
+export function Aviso({ T, children }) {
+  return (
+    <div role="alert">
+      {children && (
+        <div style={{ marginTop: 14, padding: '12px 16px', borderRadius: T.r14, background: T.redLight, color: T.redText, fontSize: 14, fontWeight: 600, lineHeight: 1.4, textWrap: 'balance' }}>
+          {children}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -122,13 +136,7 @@ export function TelaLogin({ T, onEntrar, naoAutorizado, onSair, email, falhouAoV
   return (
     <Moldura T={T} ancora={<Icone />} titulo="Entre no Hoje Dá" apoio="Veja quanto ainda dá para gastar hoje, no celular ou no computador.">
       <Botao T={T} icone={<LogoGoogle />} ocupado={ocupado} textoOcupado="Abrindo o Google…" onClick={entrar}>Entrar com Google</Botao>
-      <div role="alert">
-        {aviso && (
-          <div style={{ marginTop: 14, padding: '12px 16px', borderRadius: T.r14, background: T.redLight, color: T.redText, fontSize: 14, fontWeight: 600, lineHeight: 1.4 }}>
-            {aviso}
-          </div>
-        )}
-      </div>
+      <Aviso T={T}>{aviso}</Aviso>
     </Moldura>
   );
 }

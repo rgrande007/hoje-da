@@ -1,0 +1,226 @@
+// Trazer os dados do aparelho e guardar o modo de uso (src/dados/primeiroAcesso.js).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { chaveBase, chaveEstado, chaveFila, chaveImportacao, chaveImportando, chaveModo } from '../src/dados/cache.js';
+import { lembrarModo, lerOferta, modoLembrado, pularImportacao, salvarModo, textoDoErro, textoDoResumo, trazerDados } from '../src/dados/primeiroAcesso.js';
+import { criarSincronizador } from '../src/dados/sessaoSync.js';
+import { apiFalsa, falharEm, memoria, semRede } from './apoio-sync.mjs';
+
+const uid = '00000000-0000-4000-8000-00000000000a';
+const ANTIGA = 'orcamento_diario_v6';
+const VAZIO = { configurado: false, valorMensal: 0, diasDoMes: 30, dataInicio: null, transacoes: [] };
+// Como o app antigo gravava: ciclo sem id e lançamentos com ids que não são uuid.
+const tx = (n, valor = 10) => ({ id: 'tx-' + n, tipo: 'gasto', valor, descricao: 't' + n, data: `2026-12-0${n}T15:00:00.000Z` });
+const copia = (extra = {}) => ({
+  configurado: true, valorMensal: 3000, diasDoMes: 30, dataInicio: '2026-12-01T03:00:00.000Z', transacoes: [tx(2), tx(1)],
+  ciclosAnteriores: [{ dataInicio: '2026-11-01T03:00:00.000Z', dataFim: '2026-11-30T03:00:00.000Z', diasDoMes: 30, valorMensal: 2000, transacoes: [tx(3)] }],
+  ...extra,
+});
+
+// Um aparelho com a cópia antiga e a conta já baixada, como fica logo depois do login.
+async function aparelho({ antiga = copia(), api = apiFalsa(), arm = memoria() } = {}) {
+  if (!(await api.lerPerfil())) await api.salvarPerfil({ nome: 'x' });
+  if (antiga) arm.setItem(ANTIGA, JSON.stringify(antiga));
+  const sinc = criarSincronizador({ api, armazenamento: arm, uid });
+  const lerEstado = () => JSON.parse(arm.getItem(chaveEstado(uid)));
+  const lerCopia = () => JSON.parse(arm.getItem(ANTIGA));
+  await sinc.abrir(lerEstado());
+  api.chamadas.length = 0;
+  const oferta = () => lerOferta(arm, uid, lerCopia);
+  return {
+    api, arm, sinc, lerEstado, oferta,
+    trazer: (resto = {}) => trazerDados({ api, sinc, armazenamento: arm, uid, estado: oferta()?.estado, lerEstado, ...resto }),
+  };
+}
+const gravacoes = api => api.chamadas.filter(c => /salvar|apagar/.test(c.metodo)).map(c => [c.metodo, c.tabela, c.ids.length]);
+
+test('oferece os dados enquanto a pessoa não respondeu; depois só se ela pulou', async () => {
+  const ap = await aparelho();
+  const { resumo, interrompida, pulada } = ap.oferta();
+  assert.deepEqual({ resumo, interrompida, pulada }, { resumo: { lancamentos: 3, ciclosAnteriores: 1 }, interrompida: false, pulada: false });
+  pularImportacao(ap.arm, uid);
+  assert.equal(ap.oferta().pulada, true);
+  ap.arm.setItem(chaveImportacao(uid), 'feita');
+  assert.equal(ap.oferta(), null);
+});
+
+test('a resposta de uma pessoa não vale para outra no mesmo aparelho', async () => {
+  const ap = await aparelho();
+  pularImportacao(ap.arm, uid);
+  assert.equal(lerOferta(ap.arm, 'outra', () => copia()).pulada, false);
+});
+
+test('sem lançamentos nem ciclos na cópia não há o que oferecer', () => {
+  for (const c of [null, VAZIO, { ...VAZIO, ciclosAnteriores: [] }]) assert.equal(lerOferta(memoria(), uid, () => c), null);
+  assert.deepEqual(lerOferta(memoria(), uid, () => ({ ...VAZIO, configurado: true })).resumo, { lancamentos: 0, ciclosAnteriores: 0 });
+});
+
+test('trazer: a conta recebe tudo, o aparelho fica igual a ela e nenhuma operação vai para a fila', async () => {
+  const ap = await aparelho();
+  const antiga = ap.arm.getItem(ANTIGA);
+  let maior = 0;
+  const { setItem } = ap.arm;
+  ap.arm.setItem = (k, v) => { setItem(k, v); if (k === chaveFila(uid)) maior = Math.max(maior, JSON.parse(v).length); };
+  assert.deepEqual(await ap.trazer(), { lancamentos: 3, ciclosAnteriores: 1, ignorados: 0, saldoPendente: 'nenhum' });
+
+  assert.equal(maior, 0, 'a importação passou pela fila');
+  assert.deepEqual(gravacoes(ap.api), [['salvar', 'ciclos', 2], ['salvar', 'lancamentos', 3]]);
+  const estado = ap.lerEstado();
+  assert.deepEqual([estado.configurado, estado.transacoes.map(t => t.descricao), estado.ciclosAnteriores.length], [true, ['t2', 't1'], 1]);
+  assert.deepEqual(JSON.parse(ap.arm.getItem(chaveBase(uid))), estado);
+  // O app abre com esse estado: registrá-lo e sincronizar também não gera nada.
+  ap.sinc.registrarMudanca(estado);
+  await ap.sinc.sincronizarAgora();
+  assert.equal(gravacoes(ap.api).length, 2);
+  assert.equal(ap.sinc.situacao().pendentes, 0);
+
+  assert.equal(ap.arm.getItem(chaveImportacao(uid)), 'feita');
+  assert.equal(ap.arm.getItem(chaveImportando(uid)), null);
+  assert.equal(ap.oferta(), null);
+  assert.equal(ap.arm.getItem(ANTIGA), antiga);
+});
+
+test('o preparo fica guardado antes da primeira chamada à conta', async () => {
+  const ap = await aparelho();
+  let guardado;
+  ap.api.falha = () => { guardado ??= ap.arm.getItem(chaveImportando(uid)); };
+  await ap.trazer();
+  assert.equal(JSON.parse(guardado).transacoes.length, 2);
+});
+
+for (const [quando, falhar] of [
+  ['ao gravar os lançamentos', () => falharEm('salvar', 'lancamentos')],
+  ['no download, com tudo já na conta', api => c => c.metodo === 'listar' && api.tabelas.lancamentos.size ? semRede() : null],
+]) {
+  test(`importação interrompida ${quando}: repetir usa o preparo guardado, mesmo com a cópia mudada, e nada duplica`, async () => {
+    const ap = await aparelho();
+    ap.api.falha = falhar(ap.api);
+    await assert.rejects(ap.trazer());
+    assert.equal(ap.arm.getItem(chaveImportacao(uid)), null);
+    const preparo = ap.arm.getItem(chaveImportando(uid));
+
+    // O app fecha; ao reabrir, a cópia do aparelho está diferente.
+    ap.api.falha = null;
+    const depois = await aparelho({ api: ap.api, arm: ap.arm, antiga: copia({ transacoes: [tx(4)] }) });
+    assert.equal(depois.oferta().interrompida, true);
+    assert.equal(JSON.stringify(depois.oferta().estado), preparo);
+    assert.equal((await depois.trazer()).lancamentos, 3);
+    assert.equal(ap.api.tabelas.ciclos.size, 2);
+    assert.deepEqual([...ap.api.tabelas.lancamentos.values()].map(l => l.descricao).sort(), ['t1', 't2', 't3']);
+    assert.equal(depois.sinc.situacao().pendentes, 0);
+  });
+}
+
+test('"Tentar de novo" na mesma tela, com a oferta lida antes da falha, usa o preparo guardado', async () => {
+  const ap = await aparelho();
+  const { estado } = ap.oferta();
+  ap.api.falha = falharEm('salvar', 'lancamentos');
+  await assert.rejects(ap.trazer({ estado }));
+  ap.api.falha = null;
+  await ap.trazer({ estado });
+  assert.equal(ap.api.tabelas.ciclos.size, 2);
+  assert.equal(ap.api.tabelas.lancamentos.size, 3);
+});
+
+test('pular depois de uma tentativa guarda o preparo para quando a pessoa quiser trazer', async () => {
+  const ap = await aparelho();
+  ap.api.falha = falharEm('salvar', 'lancamentos');
+  await assert.rejects(ap.trazer());
+  assert.equal(pularImportacao(ap.arm, uid), true); // a conta pode ter recebido uma parte
+  ap.api.falha = null;
+  await ap.trazer();
+  assert.equal(ap.api.tabelas.ciclos.size, 2);
+  assert.equal(ap.api.tabelas.lancamentos.size, 3);
+  assert.equal(pularImportacao(memoria(), uid), false);
+});
+
+test('duas abas ao mesmo tempo: a segunda não importa de novo', async () => {
+  const ap = await aparelho();
+  let vez = Promise.resolve();
+  const comTrava = fn => (vez = vez.then(fn));
+  const estado = ap.oferta().estado;
+  const [um, dois] = await Promise.all([ap.trazer({ estado, comTrava }), ap.trazer({ estado, comTrava })]);
+  assert.equal(um.lancamentos, 3);
+  assert.equal(dois, null);
+  assert.equal(ap.api.tabelas.lancamentos.size, 3);
+});
+
+test('pular numa aba depois de trazer na outra não faz a oferta voltar', async () => {
+  const ap = await aparelho();
+  await ap.trazer();
+  assert.equal(pularImportacao(ap.arm, uid), false);
+  assert.equal(ap.arm.getItem(chaveImportacao(uid)), 'feita');
+  assert.equal(ap.oferta(), null);
+});
+
+test('o que está na fila vai antes: o ciclo aberto aqui conta, e o do aparelho entra encerrado', async () => {
+  const ap = await aparelho();
+  pularImportacao(ap.arm, uid);
+  ap.api.falha = falharEm('salvar', 'ciclos');
+  ap.sinc.registrarMudanca({ ...VAZIO, configurado: true, valorMensal: 100, dataInicio: '2026-12-10T03:00:00.000Z' });
+  await new Promise(r => setTimeout(r));
+  await assert.rejects(ap.trazer()); // a fila não esvaziou: nada é importado
+  assert.equal(ap.api.tabelas.ciclos.size, 0);
+  ap.api.falha = null;
+  await ap.trazer();
+  assert.equal([...ap.api.tabelas.ciclos.values()].filter(c => !c.encerrado_em).length, 1);
+  assert.equal(ap.lerEstado().valorMensal, 100);
+});
+
+test('sem espaço para o preparo, nada é enviado', async () => {
+  const ap = await aparelho();
+  const { setItem } = ap.arm;
+  ap.arm.setItem = (k, v) => { if (k === chaveImportando(uid)) throw new Error('quota'); setItem(k, v); };
+  await assert.rejects(ap.trazer(), e => e.semEspaco === true);
+  assert.deepEqual(gravacoes(ap.api), []);
+});
+
+test('sem espaço para a resposta, o preparo continua: a próxima tentativa não duplica', async () => {
+  const ap = await aparelho();
+  const { setItem } = ap.arm;
+  ap.arm.setItem = (k, v) => { if (k === chaveImportacao(uid)) throw new Error('quota'); setItem(k, v); };
+  assert.equal((await ap.trazer()).lancamentos, 3);
+  await ap.trazer();
+  assert.equal(ap.api.tabelas.lancamentos.size, 3);
+});
+
+test('o resultado conta os que ficaram de fora e o saldo mantido', async () => {
+  const antiga = { ...VAZIO, saldoAnterior: 50, ciclosAnteriores: [{ ...copia().ciclosAnteriores[0], transacoes: [tx(1), tx(2, 0.001)] }] };
+  const api = apiFalsa();
+  await api.salvarPerfil({ nome: 'x', saldo_pendente_centavos: 700 });
+  assert.deepEqual(await (await aparelho({ antiga, api })).trazer(), { lancamentos: 1, ciclosAnteriores: 1, ignorados: 1, saldoPendente: 'mantido_da_conta' });
+});
+
+test('textos do resumo e do erro', () => {
+  const r = (lancamentos, ciclosAnteriores) => textoDoResumo({ lancamentos, ciclosAnteriores });
+  assert.equal(r(12, 3), '12 lançamentos · 3 ciclos anteriores');
+  assert.equal(r(1, 1), '1 lançamento · 1 ciclo anterior');
+  assert.equal(r(5, 0), '5 lançamentos');
+  assert.equal(r(0, 0), 'Seu ciclo atual');
+  assert.equal(textoDoErro(new Error()), 'Não deu para trazer agora. Tente de novo.');
+  assert.equal(textoDoErro({ semRede: true }), 'Não deu para trazer agora. Tente de novo.');
+  assert.match(textoDoErro({ semEspaco: true }), /espaço/);
+  assert.match(textoDoErro(new Error(), true), /painel/);
+});
+
+test('modo de uso: vai para a conta com nome e foto, e só então fica lembrado', async () => {
+  const api = apiFalsa(), arm = memoria();
+  const usuario = { id: uid, user_metadata: { full_name: 'Pessoa', avatar_url: 'https://exemplo.test/f.png' } };
+  assert.equal(modoLembrado(arm, uid), 'desconhecido');
+  api.falha = falharEm('salvarPerfil', 'perfis');
+  await assert.rejects(salvarModo({ api, armazenamento: arm, usuario }, 'com_outra_pessoa'));
+  assert.equal(modoLembrado(arm, uid), 'desconhecido');
+  api.falha = null;
+  await salvarModo({ api, armazenamento: arm, usuario }, 'com_outra_pessoa');
+  assert.deepEqual(await api.lerPerfil(), { modo: 'com_outra_pessoa', nome: 'Pessoa', foto_url: 'https://exemplo.test/f.png' });
+  assert.equal(modoLembrado(arm, uid), 'com_outra_pessoa');
+  assert.equal(arm.getItem(chaveModo(uid)), 'com_outra_pessoa');
+});
+
+test('modo de uso lido da conta: sem modo é "nenhum", e isso não fica lembrado como resposta', () => {
+  const arm = memoria();
+  assert.equal(lembrarModo(arm, uid, 'so_eu'), 'so_eu');
+  assert.equal(modoLembrado(arm, uid), 'so_eu');
+  assert.equal(lembrarModo(arm, uid, null), 'nenhum');
+  assert.equal(modoLembrado(arm, uid), 'desconhecido');
+});

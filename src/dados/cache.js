@@ -6,6 +6,12 @@ export const chaveFila = uid => 'hd_fila_' + uid;
 export const chaveBase = uid => 'hd_base_' + uid;
 // Quantos lançamentos ficavam só no aparelho no último aviso sobre isso.
 export const chaveIgnorados = uid => 'hd_ignorados_' + uid;
+// Modo de uso escolhido, como está na conta.
+export const chaveModo = uid => 'hd_modo_' + uid;
+// Resposta sobre trazer os dados do aparelho ('feita' ou 'pulada') e o estado preparado para isso
+// (ver primeiroAcesso.js). Não saem em apagarCopia: sem elas os mesmos dados iriam de novo, com outros ids.
+export const chaveImportacao = uid => 'hd_importacao_' + uid;
+export const chaveImportando = uid => 'hd_importando_' + uid;
 
 // Apaga deste aparelho os dados da pessoa, inclusive o que ainda não foi enviado.
 export function apagarCopia(armazenamento, uid) {

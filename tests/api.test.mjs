@@ -157,6 +157,16 @@ test('autorizado sem perfil: cria o perfil com nome e foto da conta e entra', as
     { nome: 'Pessoa', foto_url: 'https://exemplo.test/f.png', id: UID });
 });
 
+test('verificarAcesso entrega o perfil lido, ou um vazio para quem acabou de entrar', async () => {
+  const lidos = [];
+  const perfil = { id: UID, modo: 'so_eu' };
+  await verificarAcesso(criarApi(clienteFalso(() => ({ data: perfil }))), usuario, p => lidos.push(p));
+  await verificarAcesso(criarApi(clienteFalso(() => ({}))), usuario, p => lidos.push(p));
+  const recusado = clienteFalso(({ args }) => (args.upsert ? { error: RECUSA, status: 403 } : {}));
+  await verificarAcesso(criarApi(recusado), usuario, p => lidos.push(p));
+  assert.deepEqual(lidos, [perfil, {}]);
+});
+
 test('perfil vazio e gravação recusada: não autorizado', async () => {
   const cliente = clienteFalso(({ args }) => (args.upsert ? { error: RECUSA, status: 403 } : {}));
   assert.equal(await verificarAcesso(criarApi(cliente), usuario), 'negado');

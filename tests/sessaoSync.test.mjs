@@ -279,6 +279,16 @@ test('abrir: falha ou falta de espaço lança e não deixa rastro que pareça um
   assert.equal(api.tabelas.lancamentos.size, 1);
 });
 
+test('esquecerDownload: a conta volta a contar como não conferida até o próximo download', async () => {
+  const ap = await aparelho();
+  await ap.sinc.abrir();
+  assert.equal(ap.sinc.jaBaixou(), true);
+  ap.sinc.esquecerDownload();
+  assert.equal(ap.sinc.jaBaixou(), false);
+  await ap.sinc.abrir(guardado(ap.arm, chaveEstado(uid)));
+  assert.equal(ap.sinc.jaBaixou(), true);
+});
+
 test('abrir com o app já aberto não troca a base por baixo dele', async () => {
   const ap = await aparelho({ estado: ciclo([A1]) });
   ap.sinc.assinar(() => {});
