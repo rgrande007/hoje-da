@@ -20,7 +20,7 @@ A auditoria confirmou os pontos em tela: no computador o app aparece dentro de u
 - Em 1440×900 e 1920×1080 o app mostra navegação lateral e conteúdo em colunas, sem moldura de celular. Em 390×844 a estrutura é a de hoje, com as cores novas.
 - O dono escolhe a direção de cor olhando as mesmas telas lado a lado, e reconhece o resultado no app.
 - Todo texto mede 4,5:1 ou mais contra o fundo, inclusive sobre gradiente.
-- A foto de quem está usando aparece em todas as telas do app.
+- A foto de quem está usando aparece no computador em todas as telas com trilho e, no celular, no cabeçalho das três abas (Hoje, Histórico e Análise).
 - Nenhum cálculo muda. `npm test` e `npm run build` passam.
 
 ### Fora desta etapa
@@ -79,11 +79,15 @@ Hoje há oito sobreposições escritas à mão, todas de largura total. Entra um
 | `trilho` | 768 a 1199 px | trilho lateral | duas colunas |
 | `largo` | 1200 px ou mais | trilho lateral | até três colunas, largura máxima de 1320 px |
 
+O formato sai só da largura. A altura entra como um segundo resultado, `baixo`, verdadeiro com menos de 560 px de altura **[escolha]**: num celular deitado (844×390) o formato é `trilho`, porque a navegação ao lado gasta a largura que sobra e não a altura que falta; com `baixo`, o trilho aperta os espaços e a `Janela` ocupa a altura toda e rola por dentro. `decidirLayout` devolve `{ formato, baixo }`.
+
 A moldura de celular (`src/android-frame.jsx`) sai do app. Conteúdo mais alto que a janela nunca é centralizado na vertical [A02]. O manifesto deixa de prender a orientação em pé [A46].
 
 ### Trilho lateral **[dono: painel minimalista de ícones; a disposição é escolha]**
 
 Faixa fixa de cerca de 80 px, de cima para baixo: a marca; o botão de lançar, que é a ação principal e abre "Gastei"; Hoje, Histórico e Análise; no rodapé, a foto da pessoa, que abre conta e ajustes. Cada item tem ícone e nome pequeno embaixo: todos os apps conhecidos pesquisados mostram nome junto do ícone, e ícone sem nome falha para quem usa leitor de tela. O dono viu as duas variantes e ficou com a que tem os nomes, com o botão de lançar em pêssego ("o amarelinho") **[dono, 2026-12-30]**. O item da tela atual tem marcação forte e `aria-current="page"`. O trilho precisa caber e funcionar com 390 px de altura (celular deitado).
+
+O trilho aparece nas telas em que a barra inferior aparece hoje (Hoje, Histórico e Análise) e continua visível atrás da `Janela` de lançar. Configurar ciclo, fechamento e boas-vindas ocupam a tela sem trilho, como hoje ficam sem a barra: assim ninguém sai pela navegação no meio de uma troca de ciclo. Com o ciclo encerrado, o botão de lançar some do trilho, porque o painel troca "Gastei!" e "Recebi" por "Iniciar próximo ciclo" **[escolha]**.
 
 No celular a barra inferior fica como hoje (Hoje, Histórico, Análise) e "Gastei!" e "Recebi" continuam no painel. O botão "+" central entra com a Casa, quando lançar passa a perguntar "Meu ou Casa".
 
@@ -91,15 +95,15 @@ No celular a barra inferior fica como hoje (Hoje, Histórico, Análise) e "Gaste
 
 A foto e o nome vêm da conta Google (`dadosDaConta`, que já existe). Sem foto, sem internet ou com erro ao carregar, aparece a inicial do nome num círculo colorido. No modo sem login não há pessoa: fica a engrenagem de hoje.
 
-- Celular: a foto fica no cabeçalho do painel, no lugar da engrenagem, e abre o mesmo menu, que passa a se chamar "Conta e ajustes" e mostra o nome no alto.
+- Celular: a foto fica no canto direito do cabeçalho das três abas (Hoje, Histórico e Análise) **[escolha]**. No painel ela ocupa o lugar da engrenagem. Abre o mesmo menu, que passa a se chamar "Conta e ajustes" e mostra o nome no alto. As telas com seta de voltar (lançar, editar ciclo) não mostram a foto.
 - Computador: a foto fica no rodapé do trilho e abre o menu como janela pequena ao lado.
 
 Isto muda a decisão aprovada "cabeçalho só com logo + engrenagem": vai para o desenho antes.
 
 ### Telas no computador
 
-- **Hoje.** `largo`: (1) "Disponível hoje" com o uso do dia, Gastei e Recebi, e os avisos; (2) "Resumo do ciclo" com um gráfico novo de gasto acumulado contra o planejado, e "Esta semana"; (3) "Últimos movimentos", com mais linhas e editar e apagar na própria linha. `trilho`: duas colunas, com (1) e o resumo à esquerda. No celular a ordem aprovada não muda e o gráfico novo não entra no painel.
-- **Lançar e editar.** No computador abre em `Janela` sobre a tela atual, com o campo de valor em foco. No celular continua em tela cheia.
+- **Hoje.** `largo`: (1) "Disponível hoje" com o uso do dia, Gastei e Recebi, e os avisos; (2) "Resumo do ciclo" com um gráfico novo de gasto acumulado contra o planejado, e "Esta semana"; (3) "Últimos movimentos", com mais linhas e editar e apagar na própria linha. `trilho`: duas colunas, com (1) e o resumo à esquerda. No celular a ordem aprovada não muda e o gráfico novo não entra no painel. No gráfico, a linha "Planejado" de cada dia é a cota vezes o dia mais as entradas acumuladas até ele (sobe um degrau na data de cada entrada), e a linha do gasto é o gasto acumulado: a distância entre as duas hoje é o "Disponível hoje" do cartão ao lado **[escolha]**. Os pontos saem de uma função pura, com teste.
+- **Lançar e editar.** No computador abre em `Janela` sobre a tela atual, com o campo de valor em foco. Nos formatos `trilho` e `largo` o valor é um campo de texto de verdade (`inputMode="decimal"`, mostrado como dinheiro) e o teclado desenhado não aparece; num tablet sem teclado físico, o campo abre o teclado do sistema **[escolha]**. No celular continua em tela cheia, com o teclado desenhado.
 - **Histórico.** Lista contínua em linhas de tabela (data, descrição, categoria, valor, ações), com a busca e os filtros no alto [A41].
 - **Análise.** Os cartões atuais em duas colunas. A régua de ritmo continua só aqui.
 - **Configurar ciclo, fechamento, boas-vindas.** Coluna central de até 560 px.
@@ -129,6 +133,7 @@ O dono viu três direções lado a lado, no celular e no computador, e escolheu 
 | Gradiente da faixa do topo | `linear-gradient(135deg, #2447C9 0%, #4B4FE0 48%, #7A3FE6 100%)`, com um brilho quente pequeno por cima (`rgba(255,126,116,.26)`) |
 | Gradiente do botão principal ("Gastei!", "Acertar") | `linear-gradient(135deg, #2F4FD8 0%, #6D3FE0 100%)` |
 | Botão de lançar (lateral do computador e "+" do celular) | pêssego: `linear-gradient(135deg, #FFC8A2 0%, #FF9E7A 100%)`, com o "+" em `#3A1206` |
+| Acento quente (pedaço da barra acima da cota, detalhes) | `#FF9A84` |
 | Estados (não mudam) | verde `#31A46C`, amarelo `#E8B63E`, vermelho `#E35D6A`, com as cores de texto atuais |
 | Pessoas (entram na 2B) | turquesa `#0891B2` (texto `#0E6B85`, fundo `#E1F5F9`) e magenta `#C81D94` (texto `#9C1470`, fundo `#FCE9F6`) |
 
@@ -156,7 +161,8 @@ Regras:
 
 - Papéis separados no código: **marca** (ação principal, item ativo, links, foco), **estado** (Passou, Apertado, No plano, Com folga) e **dados** (categorias e gráficos). Cada papel tem o seu token. "No plano" ganha token próprio, que começa com o mesmo valor da marca como texto, como nos desenhos aprovados: o estado normal veste a cor da marca, e os desvios vestem verde, amarelo e vermelho [A11].
 - Gráficos de barra vestem a família da marca, não as cores de estado **[dono: achou feia a mistura de verde e roxo no gráfico da semana]**: dias anteriores no tom médio da marca, hoje na cor cheia da marca, e só o pedaço que passa da cota no acento quente. A legenda diz "Hoje", "Dias anteriores", "Acima da cota" e "Futuro". Verde, amarelo e vermelho ficam para o que é estado: a etiqueta do dia, "Deve sobrar", a barra "Uso do dia".
-- Gradiente só em poucas superfícies grandes: o cartão "Disponível hoje", o botão de lançar, a tela de login, o fechamento do ciclo e as boas-vindas. O resto é claro e neutro.
+- Gradiente só em poucas superfícies: a faixa do topo de cada tela (atrás do título e da data), o botão principal ("Gastei!", "Acertar"), o botão de lançar (pêssego), a tela de login, o fechamento do ciclo e as boas-vindas. O resto é claro e neutro.
+- Os cartões são brancos, inclusive "Disponível hoje", como nos desenhos: a etiqueta e o número vestem a cor do estado sobre o branco, e a barra "Uso do dia" fica dentro do cartão, com as cores de hoje. A faixa do topo fica na cor da marca em qualquer estado, também em "Saiu do plano" **[escolha]**: quem avisa do estado é o cartão.
 - Texto sobre gradiente é branco sólido e mede 4,5:1 nas duas pontas [A43]. Botões "Confirmar" verde e vermelho escurecem até passar [A14].
 - Texto colorido continua por `textoCor()`. Cor nova entra no mapa `COR_DE_TEXTO`.
 - A direção traz duas cores de pessoa, distantes entre si e das cores de estado. Elas entram no código na etapa 2B.
@@ -178,7 +184,22 @@ O `CLAUDE.md` e os testes mudam no mesmo commit da mudança.
 
 Continuam: caixa normal, sem "→", sem slogan, "Editar ciclo" no menu, termos canônicos, "cota" e "margem" visíveis, um único "Resumo do ciclo", régua de ritmo na Análise, títulos de cartão em 18px/800.
 
-## 7. Como saber que está certo
+## 7. Desenhos
+
+Os desenhos ficam fora do repositório, em `.superpowers/mockups/etapa-2-casa/` (HTML com `base.css` e `comum.js`; a direção escolhida abre com `?tema=a&mais=pessego`, e a versão suave com `&suave=1`). As capturas ficam em `png/` da mesma pasta.
+
+| Tela | Celular | Computador |
+|---|---|---|
+| Hoje | desenhado, o dono ainda não viu | visto pelo dono na direção escolhida |
+| Lançar e editar | a desenhar | a desenhar (`Janela`) |
+| Histórico | a desenhar | a desenhar |
+| Análise | a desenhar | a desenhar |
+| Conta e ajustes | a desenhar | a desenhar |
+| Editar ciclo, fechamento, login | a desenhar | coluna central, sem desenho próprio |
+
+As telas da Casa que o dono viu (painel no celular e no computador) são da etapa 2B e serviram para escolher a direção. Nada do que está "a desenhar" é construído antes de o dono ver o desenho.
+
+## 8. Como saber que está certo
 
 - Teste novo de contraste: uma função calcula a razão entre duas cores e uma tabela cobre cada cor de texto sobre cada fundo em que é usada e o branco sobre as pontas de cada gradiente.
 - Teste em tabela de `decidirLayout`.
@@ -187,6 +208,6 @@ Continuam: caixa normal, sem "→", sem slogan, "Editar ciclo" no menu, termos c
 - Uma passada só com teclado: navegar, abrir e fechar cada janela, lançar um gasto.
 - O dono vê no endereço de teste e diz se pode publicar.
 
-## 8. Fica com quem constrói
+## 9. Fica com quem constrói
 
 Medidas exatas, proporção das colunas, o desenho de cada ícone, o interior dos componentes, a ordem em que as telas migram e onde cada token antigo é trocado. Componentes novos de uso geral entram entre `ScreenHeader` e `MoneyInput`, e o trilho logo depois de `TabBar`, para não cair dentro dos trechos que os testes recortam.
