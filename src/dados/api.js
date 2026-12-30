@@ -35,7 +35,8 @@ export function criarApi(supabase) {
     // Sem isto, com o token vencido, o cliente insiste por até 30 segundos antes de desistir.
     if (globalThis.navigator?.onLine === false) throw semRede(new Error('Sem conexão'));
     const { data, error } = await supabase.auth.getSession();
-    if (error) throw error.name === 'AuthRetryableFetchError' ? semRede(error) : error;
+    // O mesmo erro serve para conexão perdida (status 0) e servidor fora do ar (5xx).
+    if (error) throw error.name === 'AuthRetryableFetchError' && error.status === 0 ? semRede(error) : error;
     if (!data.session) throw new Error('Sessão encerrada');
     return data.session.user.id;
   }

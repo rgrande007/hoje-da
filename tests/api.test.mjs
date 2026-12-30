@@ -115,6 +115,15 @@ test('sessão que não pôde ser renovada por falta de rede não vira pedido an�
   assert.equal(cliente.pedidos.length, 0);
 });
 
+test('servidor fora do ar ao renovar a sessão não é falta de internet', async () => {
+  for (const status of [500, 503]) {
+    const erro = Object.assign(new Error('HTTP ' + status), { name: 'AuthRetryableFetchError', status });
+    const cliente = clienteFalso(() => ({}), { data: { session: null }, error: erro });
+    await assert.rejects(criarApi(cliente).listar('ciclos'), e => e === erro && !e.semRede);
+    assert.equal(cliente.pedidos.length, 0);
+  }
+});
+
 test('sem sessão, nada é enviado e o erro não é de rede', async () => {
   const cliente = clienteFalso(() => ({}), { data: { session: null }, error: null });
   await assert.rejects(criarApi(cliente).salvar('ciclos', linhas(1)), e => e instanceof Error && !e.semRede);

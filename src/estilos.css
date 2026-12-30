@@ -43,7 +43,9 @@ button:active { transform: scale(0.97); transition: transform 0.08s; }
 @media (min-width: 501px) { .boot { color: #F6F8FB; } }
 
 /* Foco visível para quem navega por teclado (o toque não mostra o contorno) */
-:focus-visible { outline: 3px solid rgba(47, 111, 237, 0.55); outline-offset: 2px; border-radius: 12px; }
+:focus-visible { outline: 3px solid #2F6FED; outline-offset: 2px; border-radius: 12px; }
+/* Sobre fundo escuro o azul não chega ao contraste mínimo de 3:1 */
+.fundo-escuro :focus-visible { outline-color: #fff; }
 
 /* Quem pediu menos movimento no sistema não vê animações */
 @media (prefers-reduced-motion: reduce) {

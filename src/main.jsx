@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { AndroidDevice } from './android-frame.jsx';
 import { criarApi, entrarComGoogle, sair, verificarAcesso } from './dados/api.js';
 import { chaveEstado, usuarioSalvo } from './dados/cache.js';
+import { decidirTela } from './dados/portao.js';
 import { supabase } from './dados/supabase.js';
 import { TelaEspera, TelaLogin, TelaSemAcessoAoServidor } from './telas/TelaLogin.jsx';
 // ─── Design tokens ────────────────────────────────────────────────────────────
@@ -1311,7 +1312,7 @@ function TelaFechamentoCiclo({ state, onNovoMes, onHistorico, onVoltar }) {
   const maxCat = catsSorted[0]?.[1] || 1;
 
   return (
-    <div style={{ minHeight: '100%', background: 'linear-gradient(160deg, #0A1628 0%, #163B75 55%, #1E4FA0 100%)', display: 'flex', flexDirection: 'column', fontFamily: T.font, position: 'relative' }} className="screen-enter">
+    <div style={{ minHeight: '100%', background: 'linear-gradient(160deg, #0A1628 0%, #163B75 55%, #1E4FA0 100%)', display: 'flex', flexDirection: 'column', fontFamily: T.font, position: 'relative' }} className="screen-enter fundo-escuro">
       {/* Botão voltar */}
       {onVoltar && (
         <button onClick={onVoltar} style={{
@@ -3456,7 +3457,7 @@ function DialogNotificacoes({ onFechar }) {
 // ─── Snackbar ─────────────────────────────────────────────────────────────────
 function Snackbar({ message, action, onAction }) {
   return (
-    <div className="pop-in" style={{
+    <div className="pop-in fundo-escuro" style={{
       position: 'absolute', bottom: 'calc(72px + env(safe-area-inset-bottom))', left: 16, right: 16,
       background: '#1E293B', borderRadius: 14, padding: '13px 16px',
       display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
@@ -4009,16 +4010,14 @@ function PortaoDeSessao() {
   const situacao = acesso.uid === uid ? acesso.situacao : undefined; // undefined: conferindo
   const aoSair = () => sair(supabase);
 
-  if (!uid) {
-    if (!sessaoLida) return <TelaEspera T={T} />;
-    return <TelaLogin T={T} onEntrar={() => entrarComGoogle(supabase)} falhouAoVoltar={falhouAoVoltar} />;
+  switch (decidirTela({ uid, sessaoLida, situacao, temCache })) {
+    case 'login':       return <TelaLogin T={T} onEntrar={() => entrarComGoogle(supabase)} falhouAoVoltar={falhouAoVoltar} />;
+    case 'negado':      return <TelaLogin T={T} naoAutorizado email={usuario.email} onSair={aoSair} />;
+    case 'app':         return <ErrorBoundary key={chave} chave={chave}><App chave={chave} /></ErrorBoundary>;
+    case 'semServidor': return <TelaSemAcessoAoServidor T={T} semRede={situacao === 'semRede'} onTentar={() => setTentativa(n => n + 1)} onSair={aoSair} />;
+    // Recarregar também desfaz uma leitura de sessão que ficou presa.
+    default:            return <TelaEspera T={T} onTentar={() => window.location.reload()} />;
   }
-  if (situacao === 'negado') return <TelaLogin T={T} naoAutorizado email={usuario.email} onSair={aoSair} />;
-  if (situacao === 'liberado' || temCache) {
-    return <ErrorBoundary key={chave} chave={chave}><App chave={chave} /></ErrorBoundary>;
-  }
-  if (!situacao) return <TelaEspera T={T} />;
-  return <TelaSemAcessoAoServidor T={T} semRede={situacao === 'semRede'} onTentar={() => setTentativa(n => n + 1)} onSair={aoSair} />;
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(

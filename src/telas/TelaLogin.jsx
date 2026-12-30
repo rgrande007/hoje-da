@@ -7,7 +7,12 @@ const FUNDO = 'linear-gradient(160deg, #0A1628 0%, #163B75 55%, #1E4FA0 100%)';
 const BOTAO = 'linear-gradient(135deg, #163B75 0%, #2F6FED 100%)';
 
 // Fundo em toda a tela e um cartão central; no computador o cartão não passa de 440px.
-function Moldura({ T, ancora, titulo, apoio, children }) {
+// `tamanhoTitulo`: para um título longo caber em uma linha no celular.
+function Moldura({ T, ancora, titulo, tamanhoTitulo = 24, apoio, children }) {
+  // A tela troca sozinha (acesso recusado, saída): o foco vai para o título, que é então lido.
+  const tituloRef = React.useRef(null);
+  React.useEffect(() => { tituloRef.current.focus(); }, [titulo]);
+
   return (
     <main style={{
       position: 'fixed', inset: 0, overflowY: 'auto', background: FUNDO, fontFamily: T.font, display: 'flex',
@@ -19,13 +24,13 @@ function Moldura({ T, ancora, titulo, apoio, children }) {
       }} />
       <section className="screen-enter" style={{
         position: 'relative', width: '100%', maxWidth: 440, margin: 'auto', textAlign: 'center',
-        background: T.card, borderRadius: T.r28, padding: '36px 24px 24px',
+        background: T.card, borderRadius: T.r28, padding: '36px 20px 20px',
         boxShadow: '0 24px 64px rgba(10,22,40,0.45)',
       }}>
         <div style={{ height: 88, marginBottom: 20, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           {ancora}
         </div>
-        <h1 style={{ fontSize: 24, fontWeight: 800, letterSpacing: -0.6, lineHeight: 1.25, color: T.text, marginBottom: 8, textWrap: 'balance' }}>
+        <h1 ref={tituloRef} tabIndex={-1} style={{ outline: 'none', fontSize: tamanhoTitulo, fontWeight: 800, letterSpacing: -0.6, lineHeight: 1.25, color: T.text, marginBottom: 8, textWrap: 'balance' }}>
           {titulo}
         </h1>
         <p style={{ fontSize: 15, lineHeight: 1.5, color: T.textSec, textWrap: 'balance', overflowWrap: 'anywhere' }}>{apoio}</p>
@@ -40,23 +45,25 @@ const Icone = () => (
 );
 const Emoji = ({ children }) => <span aria-hidden="true" style={{ fontSize: 64, lineHeight: 1 }}>{children}</span>;
 
-function BotaoPrincipal({ T, ocupado, onClick, children }) {
-  return (
-    <button onClick={onClick} disabled={ocupado} style={{
-      width: '100%', minHeight: 56, marginTop: 28, padding: '8px 20px', borderRadius: 999, border: 'none',
-      background: ocupado ? T.textSec : BOTAO, color: '#fff', fontFamily: T.font, fontSize: 17, fontWeight: 700,
-      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12,
-      cursor: ocupado ? 'default' : 'pointer', boxShadow: ocupado ? 'none' : '0 10px 24px rgba(47,111,237,0.35)',
-    }}>{children}</button>
-  );
-}
+// Lido pelo leitor de tela sem aparecer.
+const OCULTO = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' };
 
-function BotaoDiscreto({ T, ocupado, onClick, children }) {
+// Ocupado, o botão ignora o toque mas não usa `disabled`, que tiraria o foco do teclado dele.
+// `textoOcupado` aparece no lugar do texto e é anunciado.
+function Botao({ T, discreto, ocupado, textoOcupado, icone, onClick, children }) {
+  const estilo = discreto
+    ? { minHeight: 48, marginTop: 8, background: 'none', color: T.textSec, fontSize: 15, fontWeight: 600 }
+    : { minHeight: 56, marginTop: 28, background: ocupado ? T.textSec : BOTAO, color: '#fff', fontSize: 17, fontWeight: 700,
+        boxShadow: ocupado ? 'none' : '0 10px 24px rgba(47,111,237,0.35)' };
   return (
-    <button onClick={onClick} disabled={ocupado} style={{
-      width: '100%', minHeight: 48, marginTop: 8, borderRadius: 999, border: 'none', background: 'none',
-      color: T.textSec, fontFamily: T.font, fontSize: 15, fontWeight: 600, cursor: ocupado ? 'default' : 'pointer',
-    }}>{children}</button>
+    <>
+      <button onClick={() => { if (!ocupado) onClick(); }} aria-disabled={ocupado} style={{
+        width: '100%', padding: '8px 20px', borderRadius: 999, border: 'none', fontFamily: T.font,
+        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12,
+        cursor: ocupado ? 'default' : 'pointer', ...estilo,
+      }}>{icone}{(ocupado && textoOcupado) || children}</button>
+      <span role="status" style={OCULTO}>{ocupado ? textoOcupado : ''}</span>
+    </>
   );
 }
 
@@ -104,9 +111,9 @@ export function TelaLogin({ T, onEntrar, naoAutorizado, onSair, email, falhouAoV
 
   if (naoAutorizado) {
     return (
-      <Moldura T={T} ancora={<Emoji>🔒</Emoji>} titulo="Seu acesso ainda não foi liberado."
+      <Moldura T={T} ancora={<Emoji>🔒</Emoji>} titulo="Seu acesso ainda não foi liberado." tamanhoTitulo="clamp(16px, 4.9vw, 24px)"
         apoio={`Peça a liberação de ${email || 'sua conta'} a quem cuida do app.`}>
-        <BotaoPrincipal T={T} ocupado={ocupado} onClick={sair}>{ocupado ? 'Saindo…' : 'Sair'}</BotaoPrincipal>
+        <Botao T={T} ocupado={ocupado} textoOcupado="Saindo…" onClick={sair}>Sair</Botao>
       </Moldura>
     );
   }
@@ -114,9 +121,7 @@ export function TelaLogin({ T, onEntrar, naoAutorizado, onSair, email, falhouAoV
   const aviso = erro || (falhouAoVoltar && !ocupado ? 'Não foi possível entrar. Tente de novo.' : null);
   return (
     <Moldura T={T} ancora={<Icone />} titulo="Entre no Hoje Dá" apoio="Veja quanto ainda dá para gastar hoje, no celular ou no computador.">
-      <BotaoPrincipal T={T} ocupado={ocupado} onClick={entrar}>
-        <LogoGoogle />{ocupado ? 'Abrindo o Google…' : 'Entrar com Google'}
-      </BotaoPrincipal>
+      <Botao T={T} icone={<LogoGoogle />} ocupado={ocupado} textoOcupado="Abrindo o Google…" onClick={entrar}>Entrar com Google</Botao>
       <div role="alert">
         {aviso && (
           <div style={{ marginTop: 14, padding: '12px 16px', borderRadius: T.r14, background: T.redLight, color: T.redText, fontSize: 14, fontWeight: 600, lineHeight: 1.4 }}>
@@ -137,22 +142,39 @@ export function TelaSemAcessoAoServidor({ T, semRede, onTentar, onSair }) {
   }
   return (
     <Moldura T={T} ancora={<Emoji>{semRede ? '📡' : '😕'}</Emoji>}
-      titulo={semRede ? 'Sem internet. Tente de novo.' : 'Não foi possível abrir. Tente de novo.'}
-      apoio={semRede ? 'Neste aparelho, o primeiro acesso precisa de conexão.' : 'O servidor não respondeu como esperado.'}>
-      <BotaoPrincipal T={T} ocupado={saindo} onClick={onTentar}>Tentar de novo</BotaoPrincipal>
-      <BotaoDiscreto T={T} ocupado={saindo} onClick={sair}>{saindo ? 'Saindo…' : 'Sair'}</BotaoDiscreto>
+      titulo={semRede ? 'Sem internet' : 'Não foi possível abrir'}
+      apoio={semRede ? 'Neste aparelho, o primeiro acesso precisa de conexão.' : 'O servidor não respondeu. Tente de novo em instantes.'}>
+      <Botao T={T} ocupado={saindo} onClick={onTentar}>Tentar de novo</Botao>
+      <Botao T={T} discreto ocupado={saindo} textoOcupado="Saindo…" onClick={sair}>Sair</Botao>
     </Moldura>
   );
 }
 
-export function TelaEspera({ T }) {
+const ESPERA_NORMAL = 8000; // ms
+
+export function TelaEspera({ T, onTentar }) {
+  const [demorou, setDemorou] = React.useState(false);
+  React.useEffect(() => {
+    const relogio = setTimeout(() => setDemorou(true), ESPERA_NORMAL);
+    return () => clearTimeout(relogio);
+  }, []);
+
   return (
-    <main role="status" style={{
-      position: 'fixed', inset: 0, background: FUNDO, fontFamily: T.font, color: '#fff',
+    <main className="fundo-escuro" style={{
+      position: 'fixed', inset: 0, background: FUNDO, fontFamily: T.font, color: '#fff', padding: 20, textAlign: 'center',
       display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 20,
     }}>
       <Icone />
-      <span className="fade-in" style={{ fontSize: 16, fontWeight: 600 }}>Entrando…</span>
+      <p role="status" style={{ fontSize: 16, fontWeight: 600 }}>
+        {demorou ? 'Está demorando mais que o normal' : 'Entrando…'}
+      </p>
+      {demorou && (
+        <button className="fade-in" onClick={onTentar} style={{
+          width: '100%', maxWidth: 280, minHeight: 56, borderRadius: 999, border: 'none', cursor: 'pointer',
+          background: T.card, color: T.blueDark, fontFamily: T.font, fontSize: 17, fontWeight: 700,
+          boxShadow: '0 10px 24px rgba(10,22,40,0.35)',
+        }}>Tentar de novo</button>
+      )}
     </main>
   );
 }
