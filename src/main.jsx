@@ -4,7 +4,7 @@ import { AndroidDevice } from './android-frame.jsx';
 import { criarApi, entrarComGoogle, sair, verificarAcesso } from './dados/api.js';
 import { apagarCopia, chaveEstado, chaveFila, usuarioSalvo } from './dados/cache.js';
 import { conferirAcesso, decidirTela, proximaSituacao } from './dados/portao.js';
-import { avisoDeEnvio, avisoDeIgnorados, criarSincronizador } from './dados/sessaoSync.js';
+import { avisoDeEnvio, avisoDeIgnorados, criarSincronizador, textoDoBloqueio } from './dados/sessaoSync.js';
 import { prepararImportacao } from './dados/sincronizar.js';
 import { supabase } from './dados/supabase.js';
 import { TelaEspera, TelaLogin, TelaSemAcessoAoServidor } from './telas/TelaLogin.jsx';
@@ -186,7 +186,9 @@ const DIAS_ENTRE_BACKUPS = 7;
 const getBackupInfo  = () => { try { return JSON.parse(localStorage.getItem(SK_BACKUP)) || {}; } catch { return {}; } };
 const saveBackupInfo = info => { try { localStorage.setItem(SK_BACKUP, JSON.stringify(info)); } catch {} };
 
-function deveLembrarBackup(state, info = {}, agora = new Date()) {
+// `comConta`: com sessão os dados também ficam online, e o lembrete não se aplica.
+function deveLembrarBackup(state, info = {}, agora = new Date(), comConta = false) {
+  if (comConta) return false;
   const lancamentos = [
     ...(state?.transacoes || []),
     ...(state?.ciclosAnteriores || []).flatMap(c => c?.transacoes || []),
@@ -3626,6 +3628,7 @@ function App({ chave = SK, sinc = null, onSair = null }) {
   const [backupInfo, setBackupInfo]                 = React.useState(getBackupInfo);
   const [envio, setEnvio]                           = React.useState(() => sinc?.situacao());
   const [showSair, setShowSair]                     = React.useState(false);
+  const [showRecusa, setShowRecusa]                 = React.useState(false);
   const [, setMinuto]                               = React.useState(0);
   // Sem ciclo no aparelho, mas com internet: outro aparelho pode ter um. Espera antes de pedir a configuração.
   const [carregando, setCarregando]                 = React.useState(() => Boolean(sinc) && !state.configurado && !sinc.jaBaixou() && navigator.onLine !== false);
@@ -3633,6 +3636,7 @@ function App({ chave = SK, sinc = null, onSair = null }) {
        : showConfirmRecomecar ? closeRecomecarDialog
        : importPending ? () => setImportPending(null)
        : showSair ? () => setShowSair(false)
+       : showRecusa ? () => setShowRecusa(false)
        : null);
 
   React.useEffect(() => {
@@ -3709,7 +3713,17 @@ function App({ chave = SK, sinc = null, onSair = null }) {
     setState(prev => sinc.podeSubstituir(prev) ? estado : prev);
   }
 
+  async function handleDescartar(operacao) {
+    haptic('error');
+    setShowRecusa(false);
+    const troca = await sinc.descartarBloqueada(operacao);
+    if (troca) setState(prev => prev === troca.antes ? troca.depois : prev);
+    await sincronizar();
+    showSnackbar(troca ? 'Descartado' : 'Nada foi descartado: o envio já tinha seguido.');
+  }
+
   async function handleReenviar() {
+    setShowRecusa(false);
     await sincronizar();
     if (sinc.situacao().pendentes) showSnackbar('Ainda não deu para enviar. Tudo continua guardado neste aparelho.');
   }
@@ -3928,7 +3942,7 @@ function App({ chave = SK, sinc = null, onSair = null }) {
   const renderTela = tela => {
     switch (tela) {
       case TELAS.config:    return <TelaConfig onIniciar={handleIniciar} saldoAnterior={state.saldoAnterior || 0} onCancelar={prevStateRef.current ? handleCancelarNovoMes : handleVoltarParaOnboarding} initialConfig={state.configurado ? state : null} />;
-      case TELAS.painel:    return <TelaPainel state={state} flashId={flashId} flashType={flashType} onRegistrarGasto={() => setTela(TELAS.gasto)} onAdicionarExtra={() => setTela(TELAS.extra)} onHistorico={() => setTela(TELAS.historico)} onOpenMenu={() => setShowMenu(true)} onAnalise={() => setTela(TELAS.analise)} onEditar={item => handleEditar(item, TELAS.painel)} onExcluir={handleExcluir} onFechamento={() => setTela(TELAS.fechamento)} lembrarBackup={deveLembrarBackup(state, backupInfo)} onBackup={handleExportarDados} onAdiarBackup={handleAdiarBackup} avisoEnvio={envio ? avisoDeEnvio(envio, Date.now()) : null} onReenviar={handleReenviar} />;
+      case TELAS.painel:    return <TelaPainel state={state} flashId={flashId} flashType={flashType} onRegistrarGasto={() => setTela(TELAS.gasto)} onAdicionarExtra={() => setTela(TELAS.extra)} onHistorico={() => setTela(TELAS.historico)} onOpenMenu={() => setShowMenu(true)} onAnalise={() => setTela(TELAS.analise)} onEditar={item => handleEditar(item, TELAS.painel)} onExcluir={handleExcluir} onFechamento={() => setTela(TELAS.fechamento)} lembrarBackup={deveLembrarBackup(state, backupInfo, new Date(), Boolean(sinc))} onBackup={handleExportarDados} onAdiarBackup={handleAdiarBackup} avisoEnvio={envio ? avisoDeEnvio(envio, Date.now()) : null} onReenviar={envio?.bloqueada ? () => setShowRecusa(true) : handleReenviar} />;
       case TELAS.fechamento: return <TelaFechamentoCiclo state={state} onNovoMes={() => setShowNovoMes(true)} onHistorico={() => setTela(TELAS.historico)} onVoltar={() => setTela(TELAS.painel)} />;
       case TELAS.gasto:     return <TelaEntrada tipo="gasto"  minDate={state.dataInicio ? fmtDateKey(new Date(state.dataInicio).toISOString()) : null} onSalvar={v => handleEntrada('gasto', v)}  onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setTela(TELAS.painel); }} />;
       case TELAS.extra:     return <TelaEntrada tipo="extra"  minDate={state.dataInicio ? fmtDateKey(new Date(state.dataInicio).toISOString()) : null} onSalvar={v => handleEntrada('extra', v)}  onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setTela(TELAS.painel); }} />;
@@ -4033,6 +4047,35 @@ function App({ chave = SK, sinc = null, onSair = null }) {
                         background: 'none', cursor: 'pointer',
                         color: T.textSec, fontSize: 14, fontWeight: 600, fontFamily: T.font,
                       }}>Cancelar</button>
+                    </div>
+                  </div>
+                </div>
+                );
+              })()}
+              {showRecusa && envio?.bloqueada && (() => {
+                const { item, botao, consequencia } = textoDoBloqueio(envio.bloqueada, { dinheiro: fmt, dia: d => new Date(d).toLocaleDateString('pt-BR') });
+                return (
+                <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 100 }}>
+                  <div role="dialog" aria-modal="true" aria-labelledby="recusa-titulo" className="pop-in" style={{ background: T.card, borderRadius: '20px 20px 0 0', padding: '6px 20px 32px', width: '100%' }}>
+                    <div style={{ width: 36, height: 4, borderRadius: 100, background: T.sep, margin: '12px auto 20px' }} />
+                    <div id="recusa-titulo" style={{ fontSize: 20, fontWeight: 800, color: T.text, marginBottom: 8 }}>Não foi possível enviar</div>
+                    <div style={{ fontSize: 14, color: T.textSec, lineHeight: 1.55, marginBottom: 12 }}>
+                      Sua conta não aceitou este item, e o que veio depois dele está esperando:
+                    </div>
+                    <div style={{ background: T.bgAlt, borderRadius: 12, padding: '12px 14px', marginBottom: 24, fontSize: 15, fontWeight: 700, color: T.text, lineHeight: 1.4, overflowWrap: 'anywhere' }}>
+                      {item}
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <button autoFocus onClick={handleReenviar} style={{ width: '100%', height: 52, borderRadius: T.r16, border: 'none', background: T.blue, color: '#fff', fontSize: 16, fontWeight: 800, fontFamily: T.font, cursor: 'pointer' }}>
+                        Tentar de novo
+                      </button>
+                      <button onClick={() => handleDescartar(envio.bloqueada)} aria-describedby="recusa-consequencia" style={{ width: '100%', minHeight: 48, borderRadius: T.r14, border: 'none', background: T.redLight, cursor: 'pointer', color: textoCor(T.red), fontSize: 15, fontWeight: 700, fontFamily: T.font }}>
+                        {botao}
+                      </button>
+                      <div id="recusa-consequencia" style={{ fontSize: 13, color: T.textSec, lineHeight: 1.45, textAlign: 'center' }}>{consequencia}</div>
+                      <button onClick={() => setShowRecusa(false)} style={{ width: '100%', minHeight: 48, borderRadius: T.r14, border: 'none', background: 'none', cursor: 'pointer', color: T.textSec, fontSize: 14, fontWeight: 600, fontFamily: T.font }}>
+                        Fechar
+                      </button>
                     </div>
                   </div>
                 </div>

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chaveBase, chaveEstado, chaveFila } from '../src/dados/cache.js';
 import { estadoParaLinhas } from '../src/dados/converter.js';
-import { avisoDeEnvio, avisoDeIgnorados, criarSincronizador } from '../src/dados/sessaoSync.js';
+import { avisoDeEnvio, avisoDeIgnorados, criarSincronizador, textoDoBloqueio } from '../src/dados/sessaoSync.js';
 import { baixarEstado } from '../src/dados/sincronizar.js';
 import { apiFalsa, falharEm, memoria, semRede } from './apoio-sync.mjs';
 
@@ -326,4 +326,105 @@ test('avisoDeEnvio', () => {
   assert.equal(texto({ ultimoErro: recusa() }, 1), 'Não foi possível enviar um lançamento. Toque para tentar de novo.');
   assert.match(avisoDeIgnorados(1), /^⚠️ 1 lançamento fica só neste aparelho/);
   assert.match(avisoDeIgnorados(2), /^⚠️ 2 lançamentos ficam só neste aparelho/);
+});
+
+// ─── Envio recusado: a pessoa pode descartar ────────────────────────────────
+const recusarId = alvo => c => c.metodo === 'salvar' && c.ids.includes(alvo) ? recusa() : null;
+const filaDe = ap => guardado(ap.arm, chaveFila(uid));
+
+// O app aplica o estado devolvido, que passa de novo por registrarMudanca.
+async function descartar(ap) {
+  const troca = await ap.sinc.descartarBloqueada(ap.sinc.situacao().bloqueada);
+  assert.equal(troca.antes, ap.estado);
+  ap.estado = ap.sinc.registrarMudanca(troca.depois);
+}
+
+test('descartar tira só a operação recusada e o lançamento dela; o resto segue', async () => {
+  const ap = await aparelho({ estado: ciclo([A1]) });
+  ap.api.falha = recusarId(A2.id);
+  await ap.mudar(ciclo([A2, A1]));
+  await ap.mudar(ciclo([tx(3), A2, { ...A1, valor: 4 }]));
+  const antes = filaDe(ap);
+  assert.equal(ap.sinc.situacao().bloqueada.linha.id, A2.id);
+
+  await descartar(ap);
+  assert.deepEqual(filaDe(ap), antes.slice(1));
+  assert.deepEqual(ap.estado.transacoes.map(t => t.id), [tx(3).id, A1.id]);
+  assert.deepEqual(guardado(ap.arm, chaveEstado(uid)), ap.estado);
+  assert.deepEqual(guardado(ap.arm, chaveBase(uid)), ap.estado);
+  assert.equal(ap.sinc.situacao().bloqueada, null);
+
+  ap.api.chamadas.length = 0;
+  await ap.sincronizar();
+  assert.deepEqual(filaDe(ap), []);
+  assert.ok(!ap.api.chamadas.some(c => c.ids.includes(A2.id)));
+  assert.deepEqual([...ap.api.tabelas.lancamentos.values()].map(l => [l.id, l.valor_centavos]), [[A1.id, 400], [tx(3).id, 1000]]);
+});
+
+test('numa leva, a operação apontada como recusada é a culpada, e as boas antes dela são enviadas', async () => {
+  const ap = await aparelho({ estado: ciclo() });
+  ap.api.falha = recusarId(id(4));
+  await ap.mudar(ciclo([6, 5, 4, 3, 2, 1].map(n => tx(n))));
+  assert.equal(ap.sinc.situacao().bloqueada.linha.id, id(4));
+  assert.deepEqual([...ap.api.tabelas.lancamentos.keys()], [id(1), id(2), id(3)]);
+  await descartar(ap);
+  await ap.sincronizar();
+  assert.deepEqual([...ap.api.tabelas.lancamentos.keys()], [1, 2, 3, 5, 6].map(id));
+});
+
+test('sem rede, erro do servidor ou sessão encerrada não permitem descartar', async () => {
+  for (const erro of [semRede(), Object.assign(recusa(), { semRede: true }), new Error('Sessão encerrada'), Object.assign(new Error('fora do ar'), { code: '' }), Object.assign(new Error('cheio'), { code: 22 })]) {
+    const ap = await aparelho({ estado: ciclo([A1]) });
+    ap.api.falha = falharEm('salvar', 'lancamentos', erro);
+    await ap.mudar(ciclo([A2, A1]));
+    assert.equal(ap.sinc.situacao().bloqueada, null, erro.message);
+    assert.equal(await ap.sinc.descartarBloqueada(filaDe(ap)[0]), null);
+    assert.equal(filaDe(ap).length, 1);
+  }
+});
+
+test('se a operação mostrada já não é a da frente, nada é descartado', async () => {
+  const ap = await aparelho({ estado: ciclo([A1]) });
+  ap.api.falha = recusarId(A2.id);
+  await ap.mudar(ciclo([A2, A1]));
+  const mostrada = ap.sinc.situacao().bloqueada;
+  ap.api.falha = null;
+  ap.sinc.sincronizarAgora(); // ainda enviando quando a pessoa toca em descartar
+  assert.equal(await ap.sinc.descartarBloqueada(mostrada), null);
+  assert.ok(ap.api.tabelas.lancamentos.has(A2.id));
+});
+
+test('descartar um ciclo leva os lançamentos dele; os outros ciclos ficam', async () => {
+  const ap = await aparelho({ estado: encerrado });
+  ap.api.falha = recusarId(id(901));
+  await ap.mudar(ciclo([], { cicloId: id(901), ciclosAnteriores: [arquivado] }));
+  await descartar(ap);
+  assert.equal(ap.estado.configurado, false);
+  assert.deepEqual(ap.estado.ciclosAnteriores.map(c => c.id), [arquivado.id]);
+  await ap.sincronizar();
+  assert.deepEqual([...ap.api.tabelas.ciclos.keys()], [arquivado.id]);
+});
+
+test('descartar uma exclusão recusada: o lançamento volta da conta', async () => {
+  const ap = await aparelho({ estado: ciclo([A1]) });
+  ap.api.falha = falharEm('apagar', 'lancamentos', recusa());
+  await ap.mudar(ciclo());
+  await descartar(ap);
+  await ap.sincronizar();
+  assert.deepEqual(ap.estado.transacoes.map(t => t.id), [A1.id]);
+});
+
+test('textoDoBloqueio diz qual é o item e o que acontece', () => {
+  const formatos = { dinheiro: v => `R$ ${v}`, dia: () => '30/12' };
+  const linha = { id: 'x', tipo: 'gasto', valor_centavos: 1050, descricao: 'padaria', data: '2026-12-30T15:00:00.000Z' };
+  const texto = op => textoDoBloqueio(op, formatos);
+  assert.deepEqual(texto({ tipo: 'salvar', tabela: 'lancamentos', linha }), {
+    item: 'Gasto “padaria”, R$ 10.5, 30/12', botao: 'Descartar este lançamento',
+    consequencia: 'Ele sai deste aparelho e não será salvo na sua conta.',
+  });
+  assert.equal(texto({ tipo: 'salvar', tabela: 'lancamentos', linha: { ...linha, tipo: 'extra', descricao: '' } }).item, 'Entrada sem descrição, R$ 10.5, 30/12');
+  assert.equal(texto({ tipo: 'salvar', tabela: 'ciclos', linha: {} }).item, 'Um ciclo');
+  assert.equal(texto({ tipo: 'salvar', tabela: 'perfis', linha: {} }).item, 'O saldo do ciclo anterior');
+  assert.equal(texto({ tipo: 'apagar', tabela: 'lancamentos', id: 'x' }).item, 'A exclusão de um lançamento');
+  assert.equal(texto({ tipo: 'apagar', tabela: 'ciclos', id: 'x' }).item, 'A exclusão de um ciclo');
 });

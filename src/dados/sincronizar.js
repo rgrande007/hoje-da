@@ -29,14 +29,26 @@ function enviarLote(api, lote) {
     : api.apagar(tabela, lote.map(op => op.id));
 }
 
+// O banco recusou os dados (códigos do Postgres: 22 valor inválido, 23 restrição, 42 permissão). Falta
+// de rede, servidor fora do ar e sessão encerrada não são recusa: a mesma operação pode passar depois.
+export const foiRecusada = erro => Boolean(erro) && !erro.semRede && /^(22|23|42)\w{3}$/.test(erro.code);
+
 // Para na primeira falha: seguir adiante poderia, por exemplo, apagar um ciclo (e em cascata os
 // lançamentos) sem que o salvar anterior tivesse chegado ao banco.
 async function esvaziar(api, fila) {
   let enviadas = 0;
+  let maximo = Infinity;
   try {
     for (let ops = fila.ler(); ops.length; ops = fila.ler()) {
-      const lote = proximoLote(ops);
-      await enviarLote(api, lote);
+      const lote = proximoLote(ops).slice(0, maximo);
+      try {
+        await enviarLote(api, lote);
+      } catch (erro) {
+        // Uma linha ruim faz o banco recusar o lote todo: divide até ela ficar sozinha na frente.
+        if (lote.length === 1 || !foiRecusada(erro)) throw erro;
+        maximo = Math.ceil(lote.length / 2);
+        continue;
+      }
       enviadas += lote.length;
       fila.retirar(lote.length);
     }

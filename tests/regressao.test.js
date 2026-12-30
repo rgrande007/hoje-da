@@ -255,6 +255,14 @@ test('lançamentos de ciclos anteriores contam para o lembrete', () => {
   assert.equal(deveLembrarBackup(estado, {}, AGORA), true);
 });
 
+test('com sessão o lembrete de backup nunca aparece', () => {
+  const { deveLembrarBackup } = app();
+  const estado = { transacoes: [tx(30)] };
+  assert.equal(deveLembrarBackup(estado, {}, AGORA, true), false);
+  assert.equal(deveLembrarBackup(estado, {}, AGORA, false), true);
+  assert.ok(SCRIPT.includes('lembrarBackup={deveLembrarBackup(state, backupInfo, new Date(), Boolean(sinc))}'), 'o painel não informa a sessão');
+});
+
 // ─── Contagem de dias no horário de verão (fora do Brasil) ──────────────────
 test('dia do ciclo não atrasa na virada do horário de verão', () => {
   process.env.TZ = 'America/New_York'; // 08/03/2026: o dia tem 23h

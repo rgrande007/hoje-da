@@ -12,7 +12,7 @@
 import { chaveBase, chaveEstado, chaveFila } from './cache.js';
 import { estadoParaLinhas, garantirIds } from './converter.js';
 import { calcularOperacoes, contarIgnorados, criarFila } from './fila.js';
-import { baixarEstado, enviarFila } from './sincronizar.js';
+import { baixarEstado, enviarFila, foiRecusada } from './sincronizar.js';
 
 const SEM_PERMISSAO = '42501';
 
@@ -36,6 +36,24 @@ function manterIgnorados(local, baixado) {
   };
 }
 
+// Estado sem o que a operação gravaria. Exclusão e saldo não têm item no aparelho: o próximo download
+// traz de volta o que está na conta.
+function semItem(estado, { tipo, tabela, linha }) {
+  if (tipo !== 'salvar' || tabela === 'perfis') return estado;
+  const outros = lista => (lista || []).filter(item => item.id !== linha.id);
+  if (tabela === 'lancamentos') {
+    return {
+      ...estado,
+      transacoes: outros(estado.transacoes),
+      ciclosAnteriores: (estado.ciclosAnteriores || []).map(c => ({ ...c, transacoes: outros(c.transacoes) })),
+    };
+  }
+  const ciclosAnteriores = outros(estado.ciclosAnteriores);
+  return estado.cicloId === linha.id
+    ? { configurado: false, valorMensal: 0, diasDoMes: 30, dataInicio: null, transacoes: [], ciclosAnteriores }
+    : { ...estado, ciclosAnteriores };
+}
+
 // aoRecusar  o banco negou permissão: quem chama confere o acesso de novo
 // comTrava   roda uma função por vez entre as abas (elas dividem a mesma fila)
 export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => {}, comTrava = fn => fn() }) {
@@ -47,6 +65,7 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
   let baixou = false;
   let erroDeEnvio = null;
   let emCurso = null;
+  let envio = null; // último envio iniciado nesta aba
   let retrato = null;
 
   // Sem o estado no aparelho, comparar com a base faria tudo parecer apagado.
@@ -85,6 +104,7 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
       lancamentosPendentes: lancamentos.size,
       desde: ops[0]?.em ?? 0, // quando entrou a operação mais antiga
       ultimoErro: erroDeEnvio,
+      bloqueada: (foiRecusada(erroDeEnvio) && ops[0]) || null, // operação que o banco recusou
       ignorados: estado ? contarIgnorados(estado) : 0,
     };
   }
@@ -96,7 +116,8 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
   // Devolve o erro, ou null se a fila esvaziou.
   async function enviar({ silencioso } = {}) {
     try {
-      erroDeEnvio = (await comTrava(() => enviarFila(api, fila))).erro ?? null;
+      envio = comTrava(() => enviarFila(api, fila));
+      erroDeEnvio = (await envio).erro ?? null;
     } catch (erro) {
       erroDeEnvio = erro;
     }
@@ -193,6 +214,26 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
       avisar();
     },
 
+    // Desiste da operação recusada que a pessoa viu: tira só ela da fila e o item dela do estado, sem
+    // gerar outra operação. Devolve { antes, depois }: quem chama só troca o estado se ainda for
+    // `antes`, para não desfazer uma mudança feita nesse meio-tempo. Null se ela já não é a que trava.
+    async descartarBloqueada(mostrada) {
+      await envio?.catch(() => {}); // um envio em andamento ainda vai retirar o que enviou
+      return comTrava(() => {
+        const [primeira] = fila.ler();
+        if (naoAnotado || !foiRecusada(erroDeEnvio) || !primeira || JSON.stringify(primeira) !== JSON.stringify(mostrada)) return null;
+        fila.retirar(1);
+        erroDeEnvio = null;
+        const antes = base;
+        base = semItem(antes, primeira);
+        // Ao contrário do normal, a base vai antes: se o app fechar no meio, o item volta para a fila
+        // em vez de parecer uma exclusão, que apagaria a versão dele que está na conta.
+        if (gravar(chaveBase(uid), base)) gravar(chaveEstado(uid), base);
+        avisar();
+        return { antes, depois: base };
+      });
+    },
+
     // O estado do banco só pode entrar no lugar de um estado já anotado.
     podeSubstituir: estado => estado === base && !naoAnotado,
     jaBaixou: () => baixou,
@@ -217,6 +258,32 @@ export function avisoDeEnvio({ pendentes, lancamentosPendentes: n, desde, ultimo
   return {
     tipo: 'espera',
     texto: n === 0 ? 'Alterações aguardando envio' : n === 1 ? '1 lançamento aguardando envio' : `${n} lançamentos aguardando envio`,
+  };
+}
+
+// O que mostrar sobre a operação recusada. `dinheiro` (em reais) e `dia` formatam para a tela.
+export function textoDoBloqueio({ tipo, tabela, linha }, { dinheiro, dia }) {
+  const ciclo = tabela === 'ciclos';
+  if (tabela === 'perfis') {
+    return { item: 'O saldo do ciclo anterior', botao: 'Descartar esta alteração', consequencia: 'Volta a valer o saldo que está na sua conta.' };
+  }
+  if (tipo === 'apagar') {
+    return {
+      item: `A exclusão de um ${ciclo ? 'ciclo' : 'lançamento'}`, botao: 'Descartar esta exclusão',
+      consequencia: 'O que ainda estiver na sua conta volta a aparecer neste aparelho.',
+    };
+  }
+  if (ciclo) {
+    return {
+      item: 'Um ciclo', botao: 'Descartar este ciclo',
+      consequencia: 'Ele e os lançamentos dele saem deste aparelho, e esta alteração não será salva na sua conta.',
+    };
+  }
+  const nome = linha.tipo === 'gasto' ? 'Gasto' : 'Entrada';
+  return {
+    item: `${nome} ${linha.descricao ? `“${linha.descricao}”` : 'sem descrição'}, ${dinheiro(linha.valor_centavos / 100)}, ${dia(linha.data)}`,
+    botao: 'Descartar este lançamento',
+    consequencia: 'Ele sai deste aparelho e não será salvo na sua conta.',
   };
 }
 
