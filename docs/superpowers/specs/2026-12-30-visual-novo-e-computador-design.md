@@ -160,7 +160,7 @@ Contraste medido na versão suave: branco sobre a faixa do topo 7,23, 5,87 e 5,5
 Regras:
 
 - Papéis separados no código: **marca** (ação principal, item ativo, links, foco), **estado** (Passou, Apertado, No plano, Com folga) e **dados** (categorias e gráficos). Cada papel tem o seu token. "No plano" ganha token próprio, que começa com o mesmo valor da marca como texto, como nos desenhos aprovados: o estado normal veste a cor da marca, e os desvios vestem verde, amarelo e vermelho [A11].
-- Gráficos de barra vestem a família da marca, não as cores de estado **[dono: achou feia a mistura de verde e roxo no gráfico da semana]**: dias anteriores no tom médio da marca, hoje na cor cheia da marca, e só o pedaço que passa da cota no acento quente. A legenda diz "Hoje", "Dias anteriores", "Acima da cota" e "Futuro". Verde, amarelo e vermelho ficam para o que é estado: a etiqueta do dia, "Deve sobrar", a barra "Uso do dia".
+- Gráficos de barra vestem a família da marca, não as cores de estado **[dono: achou feia a mistura de verde e roxo no gráfico da semana]**: dias anteriores no tom médio da marca, hoje na cor cheia da marca, e só o pedaço que passa da cota no acento quente. Os dias que ainda não chegaram aparecem como barras-fantasma até a linha da cota (contorno tracejado no tom médio, quase sem preenchimento), para o gráfico não ficar com um lado vazio. A legenda diz "Hoje", "Dias anteriores", "Acima da cota" e "Dias que faltam". Verde, amarelo e vermelho ficam para o que é estado: a etiqueta do dia, "Deve sobrar", a barra "Uso do dia".
 - Gradiente só em poucas superfícies: a faixa do topo de cada tela (atrás do título e da data), o botão principal ("Gastei!", "Acertar"), o botão de lançar (pêssego), a tela de login, o fechamento do ciclo e as boas-vindas. O resto é claro e neutro.
 - Os cartões são brancos, inclusive "Disponível hoje", como nos desenhos: a etiqueta e o número vestem a cor do estado sobre o branco, e a barra "Uso do dia" fica dentro do cartão, com as cores de hoje. A faixa do topo fica na cor da marca em qualquer estado, também em "Saiu do plano" **[escolha]**: quem avisa do estado é o cartão.
 - Texto sobre gradiente é branco sólido e mede 4,5:1 nas duas pontas [A43]. Botões "Confirmar" verde e vermelho escurecem até passar [A14].
@@ -190,12 +190,28 @@ Os desenhos ficam fora do repositório, em `.superpowers/mockups/etapa-2-casa/` 
 
 | Tela | Celular | Computador |
 |---|---|---|
-| Hoje | desenhado, o dono ainda não viu | visto pelo dono na direção escolhida |
-| Lançar e editar | a desenhar | a desenhar (`Janela`) |
-| Histórico | a desenhar | a desenhar |
-| Análise | a desenhar | a desenhar |
-| Conta e ajustes | a desenhar | a desenhar |
-| Editar ciclo, fechamento, login | a desenhar | coluna central, sem desenho próprio |
+| Hoje (com conta, sem login e em "Saiu do plano") | desenhado | desenhado |
+| Lançar um gasto | desenhado | desenhado (`Janela`) |
+| Histórico | desenhado | desenhado |
+| Análise | desenhado | desenhado |
+| Conta e ajustes | desenhado | desenhado |
+| Editar ciclo, fechamento, login | desenhado | coluna central, sem desenho próprio |
+| "Recebi", editar um lançamento, aviso com "Desfazer" | seguem o desenho de Lançar e do Histórico; sem desenho próprio | idem |
+
+As páginas estão em `etapa-2a/` e as capturas em `png/etapa-2a/`. O dono recebeu todas em 2026-12-30, e depois as cinco que mudaram na conferência; ainda não respondeu.
+
+Escolhas feitas nos desenhos, que o dono vê ao aprovar **[escolha]**:
+
+- No computador, o cartão "Disponível hoje" mostra a conta de "Como chegamos aqui?" aberta, no lugar do espaço vazio.
+- Os títulos das abas passam a ser "Histórico" e "Análise" (hoje as telas se chamam "Movimentos" e "Análise do ciclo"), iguais aos nomes da navegação. O cartão da régua se chama "Como está meu ritmo?".
+- O ícone de "Hoje" é uma pessoa; a casa fica guardada para a Casa.
+- Categorias em 3 por linha no celular (hoje são 4) e em 5 + 4 no computador. As barras de "Gastos por categoria" ficam todas na cor da marca.
+- Lançar no computador: rótulos acima dos campos e um botão "Cancelar" ao lado de "Confirmar".
+- "Conta e ajustes" fecha no X; no computador abre ao lado da foto, com um véu leve sobre a tela.
+- Histórico no computador: uma faixa no alto com os totais de "Neste ciclo" e os "Ciclos anteriores" lado a lado, e a tabela na largura toda embaixo, com os filtros à esquerda e a busca à direita. Com mais de três ciclos anteriores a faixa precisa rolar de lado ou quebrar; isso não está desenhado.
+- O ícone de "Alimentação" troca o prato (🍽️) pela maçã (🍎): no Windows o prato fica quase invisível sobre o fundo claro. É uma mudança na lista de categorias do app.
+- O teclado desenhado do celular continua com as mesmas teclas de hoje, incluindo a "C".
+- As linhas de "Ciclos anteriores" não têm seta: hoje elas não abrem nada.
 
 As telas da Casa que o dono viu (painel no celular e no computador) são da etapa 2B e serviram para escolher a direção. Nada do que está "a desenhar" é construído antes de o dono ver o desenho.
 
