@@ -1,0 +1,154 @@
+# Hoje Dá: visual novo e versão de computador — projeto (etapa 2A)
+
+Rascunho de 2026-12-30. A seção 5 (cores) fica completa quando o dono escolher uma das três direções mostradas em desenho.
+
+Marcas: **[dono]** = pedido dele; **[escolha]** = decisão minha, pode ser revista; **[Axx]** = achado da auditoria de interface de 2026-12-30 (guardada fora do repositório).
+
+## 1. Por que isto existe
+
+A etapa 1 (login e sincronização) está no ar e em uso. Ao ver os primeiros desenhos da Casa e o app no computador, o dono pediu **[dono]**:
+
+- cores mais modernas, com gradientes de mais de um tom ("tá tudo azul demais"; a referência dele é roxo com azul);
+- a foto de cada pessoa visível, como no app de referência;
+- uma versão de computador de verdade, com um painel lateral minimalista de ícones para navegar, como nos apps de finanças conhecidos, e um painel "bem visual" só com o que importa;
+- uma interface moderna e fácil, apoiada em fundamentos de UI e UX.
+
+A auditoria confirmou os pontos em tela: no computador o app aparece dentro de um celular desenhado [A01], que corta em telas baixas [A02]; as folhas ocupam a janela inteira [A03]; o azul faz papel de marca, link, estado e gráfico ao mesmo tempo [A11]; não há escala de texto, raio e sombra [A12]; há texto e botões abaixo do contraste mínimo [A13, A14]; a foto não aparece em lugar nenhum [A34].
+
+### Sucesso
+
+- Em 1440×900 e 1920×1080 o app mostra navegação lateral e conteúdo em colunas, sem moldura de celular. Em 390×844 a estrutura é a de hoje, com as cores novas.
+- O dono escolhe a direção de cor olhando as mesmas telas lado a lado, e reconhece o resultado no app.
+- Todo texto mede 4,5:1 ou mais contra o fundo, inclusive sobre gradiente.
+- A foto de quem está usando aparece em todas as telas do app.
+- Nenhum cálculo muda. `npm test` e `npm run build` passam.
+
+### Fora desta etapa
+
+- A área Casa (etapa 2B), que é construída sobre esta estrutura.
+- Tema escuro: os tokens ficam prontos para ele, a decisão vem depois [A47].
+- Dividir `src/main.jsx` em arquivos. A regra do `CLAUDE.md` continua.
+- Enviar outra foto que não a da conta Google.
+- As correções de uso sem mudança visual, que têm projeto próprio (`2026-12-30-correcoes-de-uso-design.md`) e entram antes.
+- "Uso do dia": o sentido da barra [A18] é decisão do dono sobre um projeto aprovado; não muda aqui.
+
+### O que seria fracasso
+
+- Gradiente em tudo. Ele perde o efeito e derruba o contraste.
+- Cor como único sinal de estado ou de pessoa.
+- Um celular esticado no computador, ou um segundo conjunto de telas só para o computador.
+- Mudar uma decisão protegida por teste sem mudar o teste e o `CLAUDE.md` no mesmo commit.
+- Dado pessoal no repositório, que é público: nomes, fotos e valores dos exemplos são inventados.
+
+## 2. Restrições
+
+- Componentes do app ficam em `src/main.jsx`. Dependências de produção: só `react`, `react-dom` e `@supabase/supabase-js`. Ícones e gráficos são SVG escritos à mão.
+- Os testes de `tests/regressao.test.js` leem o texto-fonte e recortam `src/main.jsx` entre declarações. A ordem e os nomes destas âncoras não mudam: `TelaConfig` < `SpendingGauge`; `UsoDoDiaBar` < `LembreteBackup`; `TelaPainel` < `TelaEntrada`; `TelaAnalise` < `DialogReiniciar`; `ErrorBoundary` < `TabBar`; `useSaida` < `JanelaSair`; `App` < `TrazerDados` < `ModoDeUso` < `PortaoDeSessao`; `const renderTela`; o último `{appContent}` depois de `if (faltaConta) return <TelaEspera`.
+- `T` continua um `const` de topo só com literais (o teste o extrai).
+- Há cerca de 16 pontos que colam transparência no fim de uma cor (`${cor}1A`). Todo token de cor é hexadecimal de 6 dígitos; gradiente é token à parte e nunca recebe transparência colada.
+- Terminologia canônica do `CLAUDE.md`. Rótulos em caixa normal, sem "→".
+- O dono é leigo e pediu para não ser consultado por texto: decisões de layout são mostradas em desenho (celular e computador) antes de construir.
+
+## 3. Caminhos considerados
+
+**Como entregar a versão de computador**
+
+1. *As mesmas telas, com disposição por largura* (escolhido). Uma função decide o formato (`celular`, `trilho`, `largo`) e cada tela arruma os mesmos blocos em uma, duas ou três colunas. Custa mexer em todas as telas, mas a Casa e o Pessoal passam a nascer nos dois formatos.
+2. *Telas separadas para o computador.* Liberdade total de desenho, mas duplica a lógica de cada tela e dobra o trabalho de tudo o que vier depois.
+3. *Só trocar a moldura por uma coluna central com a navegação ao lado.* É o mais barato e resolve A01 a A03, mas não entrega o painel visual em 16:9 que o dono pediu.
+
+**Como aplicar as cores**
+
+1. *Manter `T` e separar o azul por papel* (escolhido). `T` ganha tokens de marca, de estado e de gradiente; cada uso de `T.blue` e de azul solto é revisto e passa ao papel certo. Os 580 usos de `T` herdam o resto. Não permite trocar de tema em tempo de uso.
+2. *Variáveis CSS.* Abre caminho para o tema escuro, mas quebra as transparências coladas, o mapa `COR_DE_TEXTO` (indexado pelo hexadecimal) e os atributos de SVG. Fica para quando o tema escuro for decidido.
+3. *Trocar só os valores de `T`.* Rápido, e mantém o defeito: uma cor só para marca, link e estado.
+
+**Janelas e folhas**
+
+Hoje há oito sobreposições escritas à mão, todas de largura total. Entra um componente único, `Janela`, sobre o elemento `<dialog>`: folha inferior no celular, janela central no computador, com foco inicial, foco preso, Esc e devolução do foco [A03, A08]. A alternativa de corrigir cada uma no lugar repetiria o mesmo código oito vezes.
+
+## 4. Estrutura
+
+### Formatos **[escolha]**
+
+`decidirLayout(largura, altura)` é uma função pura, com teste em tabela:
+
+| Formato | Largura | Navegação | Conteúdo |
+|---|---|---|---|
+| `celular` | até 767 px | barra inferior | uma coluna, largura máxima de 560 px |
+| `trilho` | 768 a 1199 px | trilho lateral | duas colunas |
+| `largo` | 1200 px ou mais | trilho lateral | até três colunas, largura máxima de 1320 px |
+
+A moldura de celular (`src/android-frame.jsx`) sai do app. Conteúdo mais alto que a janela nunca é centralizado na vertical [A02]. O manifesto deixa de prender a orientação em pé [A46].
+
+### Trilho lateral **[dono: painel minimalista de ícones; a disposição é escolha]**
+
+Faixa fixa de cerca de 80 px, de cima para baixo: a marca; o botão de lançar, que é a ação principal e abre "Gastei"; Hoje, Histórico e Análise; no rodapé, a foto da pessoa, que abre conta e ajustes. Cada item tem ícone e nome pequeno embaixo: todos os apps conhecidos pesquisados mostram nome junto do ícone, e ícone sem nome falha para quem usa leitor de tela. O desenho mostra também a variante só com ícones, e o dono escolhe. O item da tela atual tem marcação forte e `aria-current="page"`. O trilho precisa caber e funcionar com 390 px de altura (celular deitado).
+
+No celular a barra inferior fica como hoje (Hoje, Histórico, Análise) e "Gastei!" e "Recebi" continuam no painel. O botão "+" central entra com a Casa, quando lançar passa a perguntar "Meu ou Casa".
+
+### Foto **[dono]**
+
+A foto e o nome vêm da conta Google (`dadosDaConta`, que já existe). Sem foto, sem internet ou com erro ao carregar, aparece a inicial do nome num círculo colorido. No modo sem login não há pessoa: fica a engrenagem de hoje.
+
+- Celular: a foto fica no cabeçalho do painel, no lugar da engrenagem, e abre o mesmo menu, que passa a se chamar "Conta e ajustes" e mostra o nome no alto.
+- Computador: a foto fica no rodapé do trilho e abre o menu como janela pequena ao lado.
+
+Isto muda a decisão aprovada "cabeçalho só com logo + engrenagem": vai para o desenho antes.
+
+### Telas no computador
+
+- **Hoje.** `largo`: (1) "Disponível hoje" com o uso do dia, Gastei e Recebi, e os avisos; (2) "Resumo do ciclo" com um gráfico novo de gasto acumulado contra o planejado, e "Esta semana"; (3) "Últimos movimentos", com mais linhas e editar e apagar na própria linha. `trilho`: duas colunas, com (1) e o resumo à esquerda. No celular a ordem aprovada não muda e o gráfico novo não entra no painel.
+- **Lançar e editar.** No computador abre em `Janela` sobre a tela atual, com o campo de valor em foco. No celular continua em tela cheia.
+- **Histórico.** Lista contínua em linhas de tabela (data, descrição, categoria, valor, ações), com a busca e os filtros no alto [A41].
+- **Análise.** Os cartões atuais em duas colunas. A régua de ritmo continua só aqui.
+- **Configurar ciclo, fechamento, boas-vindas.** Coluna central de até 560 px.
+- **Telas de entrada** (login, modo de uso, trazer dados). Já funcionam no computador; só recebem as cores.
+
+### Escala **[A12, A15, A16]**
+
+Tokens novos em `T`, por papel: três raios mais o de pílula; duas sombras; seis tamanhos de texto (12, 14, 16, 18, 24 e o do número principal), com 11 px só nos nomes da navegação; espaços em múltiplos de 4. Área de toque mínima de 44 px. Os tokens antigos saem quando não tiverem uso.
+
+### Ícones e emojis
+
+A navegação, o menu, os títulos de folha e os estados vazios usam uma família só de ícones em traço [A25]. As categorias continuam com emoji, que é pedido do dono.
+
+## 5. Cores
+
+**A preencher com a direção escolhida pelo dono.** O que já vale para qualquer uma:
+
+- Papéis separados: **marca** (ação principal, item ativo, links, foco), **estado** (Passou, Apertado, No plano, Com folga) e **dados** (categorias e gráficos). "No plano" deixa de usar a cor da marca [A11].
+- Gradiente só em poucas superfícies grandes: o cartão "Disponível hoje", o botão de lançar, a tela de login, o fechamento do ciclo e as boas-vindas. O resto é claro e neutro.
+- Texto sobre gradiente é branco sólido e mede 4,5:1 nas duas pontas [A43]. Botões "Confirmar" verde e vermelho escurecem até passar [A14].
+- Texto colorido continua por `textoCor()`. Cor nova entra no mapa `COR_DE_TEXTO`.
+- A direção traz duas cores de pessoa, distantes entre si e das cores de estado. Elas entram no código na etapa 2B.
+- `theme-color` e a cor de fundo do manifesto acompanham a marca. O ícone do app só muda se o dono aprovar em desenho.
+
+## 6. Decisões aprovadas que mudam
+
+O `CLAUDE.md` e os testes mudam no mesmo commit da mudança.
+
+| Hoje | Passa a ser |
+|---|---|
+| Paleta `T` com azul como cor principal | Marca na direção escolhida; azul dividido por papel |
+| Cabeçalho do painel só com logo + engrenagem | Logo + foto (engrenagem só sem login) |
+| No computador, o app dentro de uma moldura de celular | Trilho lateral e colunas |
+| Menu de opções em folha de largura total | "Conta e ajustes" em `Janela` |
+| Ordem fixa do painel em uma coluna | Igual no celular; em colunas no computador |
+| Gradientes "da família azul" (projeto Casa e Pessoal, seção 5) | Mais de um tom, a partir da referência do dono |
+| Ordem de entrega (projeto Casa e Pessoal, seção 9) | 2A: visual e computador das telas atuais. 2B: Casa. |
+
+Continuam: caixa normal, sem "→", sem slogan, "Editar ciclo" no menu, termos canônicos, "cota" e "margem" visíveis, um único "Resumo do ciclo", régua de ritmo na Análise, títulos de cartão em 18px/800.
+
+## 7. Como saber que está certo
+
+- Teste novo de contraste: uma função calcula a razão entre duas cores e uma tabela cobre cada cor de texto sobre cada fundo em que é usada e o branco sobre as pontas de cada gradiente.
+- Teste em tabela de `decidirLayout`.
+- Testes de texto-fonte: `src/main.jsx` não importa mais a moldura; as âncoras da seção 2 seguem no lugar.
+- Capturas de cada tela em 390×844, 844×390, 768×1024, 1366×768, 1440×900 e 1920×1080, comparadas com os desenhos aprovados.
+- Uma passada só com teclado: navegar, abrir e fechar cada janela, lançar um gasto.
+- O dono vê no endereço de teste e diz se pode publicar.
+
+## 8. Fica com quem constrói
+
+Medidas exatas, proporção das colunas, o desenho de cada ícone, o interior dos componentes, a ordem em que as telas migram e onde cada token antigo é trocado. Componentes novos de uso geral entram entre `ScreenHeader` e `MoneyInput`, e o trilho logo depois de `TabBar`, para não cair dentro dos trechos que os testes recortam.
