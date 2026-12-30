@@ -17,3 +17,6 @@ Thumbs.db
 # Editor
 .vscode/
 .superpowers/
+
+# configuração local do Claude Code (caminhos da máquina)
+.claude/settings.local.json
