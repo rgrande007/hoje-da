@@ -10,7 +10,8 @@ const { SCRIPT, carregar, criarLocalStorage, dateFixa } = require('./extrair');
 
 const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'novoId', 'parseValorBR', 'dataLancamentoISO', 'dataEditadaISO',
   'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem', 'usoDoCiclo', 'contaDoDia', 'comAlfa', 'TEMPO_AVISO_COM_ACAO',
-  'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado', 'saidaDoFormulario'];
+  'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado', 'saidaDoFormulario',
+  'aplicarTecla', 'focoDoElemento', 'teclaDoValor'];
 
 function app(opts) {
   const a = carregar(NOMES, opts);
@@ -938,4 +939,75 @@ test('A06: a pergunta de saída fica presa ao cabeçalho e é anunciada', () => 
   assert.ok(tela.includes('saidaDoFormulario({'));
   assert.ok(tela.includes("isEdit ? 'Descartar as alterações?' : 'Sair sem salvar?'"));
   assert.ok(!tela.includes('if (!isEdit && valor > 0 && !confirmSaida)'));
+});
+
+// ─── A04: teclado físico no valor do lançamento ─────────────────────────────
+test('aplicarTecla: dígitos entram em centavos, Backspace apaga, o limite é de 7 dígitos', () => {
+  const { aplicarTecla } = app();
+  exige(aplicarTecla, 'aplicarTecla');
+  const digitar = (raw, teclas) => [...teclas].reduce((r, k) => aplicarTecla(r, k).raw, raw);
+  assert.equal(digitar('', '4590'), '4590'); // R$ 45,90
+  assert.deepEqual(plano(aplicarTecla('4590', '⌫')), { raw: '459', limite: false });
+  assert.deepEqual(plano(aplicarTecla('', '⌫')), { raw: '', limite: false });
+  assert.deepEqual(plano(aplicarTecla('4590', 'C')), { raw: '', limite: false });
+  assert.deepEqual(plano(aplicarTecla('9999999', '1')), { raw: '9999999', limite: true });
+  assert.deepEqual(plano(aplicarTecla('12', ',')), { raw: '12', limite: false });
+});
+
+test('focoDoElemento: campo, botão ou livre', () => {
+  const { focoDoElemento: f } = app();
+  exige(f, 'focoDoElemento');
+  assert.equal(f(null), 'livre');
+  assert.equal(f({ tagName: 'BODY', tabIndex: -1 }), 'livre');
+  assert.equal(f({ tagName: 'BUTTON', tabIndex: 0 }), 'botao');
+  assert.equal(f({ tagName: 'DIV', tabIndex: 0 }), 'botao'); // o seletor de data
+  assert.equal(f({ tagName: 'INPUT', type: 'checkbox', tabIndex: 0 }), 'botao');
+  for (const type of ['text', 'date', 'time', 'search']) assert.equal(f({ tagName: 'INPUT', type, tabIndex: 0 }), 'campo', type);
+  assert.equal(f({ tagName: 'TEXTAREA', tabIndex: 0 }), 'campo');
+  assert.equal(f({ tagName: 'SELECT', tabIndex: 0 }), 'campo');
+  assert.equal(f({ tagName: 'DIV', tabIndex: -1, isContentEditable: true }), 'campo');
+});
+
+test('teclaDoValor: o que cada tecla faz conforme o foco', () => {
+  const { teclaDoValor } = app();
+  exige(teclaDoValor, 'teclaDoValor');
+  const t = (key, foco = 'livre', extra = {}) => teclaDoValor({ key, ...extra }, foco);
+  assert.equal(t('7'), '7');
+  assert.equal(t('0', 'botao'), '0');
+  assert.equal(t('7', 'campo'), null);
+  assert.equal(t('Backspace'), '⌫');
+  assert.equal(t('Backspace', 'botao'), '⌫');
+  assert.equal(t('Backspace', 'campo'), null);
+  assert.equal(t('Enter'), 'confirmar');
+  assert.equal(t('Enter', 'botao'), null);
+  assert.equal(t('Enter', 'campo'), null);
+  assert.equal(t('Enter', 'livre', { repeat: true }), null);
+  for (const foco of ['livre', 'botao', 'campo']) assert.equal(t('Escape', foco), 'voltar', foco);
+  for (const mod of ['ctrlKey', 'metaKey', 'altKey']) assert.equal(t('7', 'livre', { [mod]: true }), null, mod);
+  for (const key of [',', '.', 'a', ' ', 'Tab', 'ArrowLeft']) assert.equal(t(key), null, key);
+});
+
+test('A04: o campo de valor ouve o teclado e confirma uma vez só', () => {
+  const campo = corpoDe('function MoneyInput(', 'function NativeDatePicker(');
+  assert.ok(campo.includes('teclaDoValor(e, focoDoElemento(document.activeElement))'));
+  assert.ok(campo.includes(`document.querySelector('[aria-modal="true"]')`));
+  assert.ok(campo.includes("window.addEventListener('keydown'"));
+  const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
+  assert.ok(tela.includes('onConfirmar={salvar} onVoltar={handleBack}'));
+  assert.match(tela, /function salvar\(\) \{\s*if \(saved \|\| !valor \|\| valor <= 0\) return;/);
+});
+
+test('A04: tecla sem função para chamar segue o caminho normal do navegador', () => {
+  const campo = corpoDe('function MoneyInput(', 'function NativeDatePicker(');
+  assert.match(campo, /if \(!acao\) return;\s*e\.preventDefault\(\);/);
+});
+
+test('A04: Enter na descrição salva uma vez e não aciona o botão da janela que abrir', () => {
+  const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
+  assert.ok(tela.includes("onKeyDown={e => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); salvar(); } }}"));
+});
+
+test('A04: o valor chega à tela junto com o dígito, antes de um Enter logo em seguida', () => {
+  const campo = corpoDe('function MoneyInput(', 'function NativeDatePicker(');
+  assert.match(campo, /React\.useLayoutEffect\(\(\) => \{\s*onChangeRef\.current\(/);
 });

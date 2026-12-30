@@ -598,7 +598,35 @@ function ScreenHeader({ title, onBack, right, abaixo }) {
 }
 
 // ─── Teclado numérico reutilizável ────────────────────────────────────────────
-function MoneyInput({ value, onChange, wrapperStyle = {}, valueStyle = {} }) {
+// `raw` é o valor em centavos, como texto; `limite` avisa que não cabe mais dígito
+function aplicarTecla(raw, tecla) {
+  if (tecla === '⌫') return { raw: raw.slice(0, -1), limite: false };
+  if (tecla === 'C') return { raw: '', limite: false };
+  if (!/^[0-9]$/.test(tecla)) return { raw, limite: false };
+  if (raw.length >= 7) return { raw, limite: true };
+  return { raw: raw + tecla, limite: false };
+}
+
+// Onde está o foco: num campo de digitar, em algo que o Enter aciona ou em nada
+function focoDoElemento(el) {
+  if (!el) return 'livre';
+  const semTexto = ['button', 'submit', 'reset', 'checkbox', 'radio', 'file'];
+  if (el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return 'campo';
+  if (el.tagName === 'INPUT' && !semTexto.includes(el.type)) return 'campo';
+  return el.tabIndex >= 0 ? 'botao' : 'livre';
+}
+
+// O que uma tecla do teclado físico faz no valor; null = a tecla não é nossa
+function teclaDoValor({ key, ctrlKey, metaKey, altKey, repeat }, foco) {
+  if (ctrlKey || metaKey || altKey) return null;
+  if (key === 'Escape') return 'voltar';
+  if (foco === 'campo') return null;
+  if (key === 'Backspace') return '⌫';
+  if (key === 'Enter') return foco === 'livre' && !repeat ? 'confirmar' : null;
+  return /^[0-9]$/.test(key) ? key : null;
+}
+
+function MoneyInput({ value, onChange, onConfirmar, onVoltar, wrapperStyle = {}, valueStyle = {} }) {
   const [raw, setRaw] = React.useState(value ? String(Math.round(value * 100)) : '');
 
   const [noLimite, setNoLimite] = React.useState(false); // feedback ao passar de R$ 99.999,99
@@ -608,14 +636,13 @@ function MoneyInput({ value, onChange, wrapperStyle = {}, valueStyle = {} }) {
   const onChangeRef = React.useRef(onChange);
   React.useEffect(() => { onChangeRef.current = onChange; });
 
-  React.useEffect(() => {
+  // useLayoutEffect: a tela recebe o valor antes da próxima tecla (um Enter logo depois do dígito)
+  React.useLayoutEffect(() => {
     onChangeRef.current(parseInt(raw || '0', 10) / 100);
   }, [raw]);
 
   function pressKey(k) {
-    if (k === '⌫') { haptic('light'); setRaw(r => r.slice(0, -1)); return; }
-    if (k === 'C') { haptic('light'); setRaw(''); return; }
-    if (raw.length >= 7) {
+    if (aplicarTecla(raw, k).limite) {
       haptic('error');
       setNoLimite(true);
       clearTimeout(limiteTimer.current);
@@ -623,8 +650,28 @@ function MoneyInput({ value, onChange, wrapperStyle = {}, valueStyle = {} }) {
       return;
     }
     haptic('light');
-    setRaw(r => (r.length >= 7 ? r : r + k)); // o limite vale mesmo com toques muito rápidos
+    setRaw(r => aplicarTecla(r, k).raw); // o limite vale mesmo com toques muito rápidos
   }
+
+  // Teclado físico: um único ouvinte, que usa sempre as funções do desenho atual da tela
+  const tecladoRef = React.useRef(null);
+  tecladoRef.current = { pressKey, onConfirmar, onVoltar };
+  React.useEffect(() => {
+    const aoPressionar = e => {
+      if (document.querySelector('[aria-modal="true"]')) return;
+      const tecla = teclaDoValor(e, focoDoElemento(document.activeElement));
+      if (!tecla) return;
+      const teclado = tecladoRef.current;
+      const acao = tecla === 'confirmar' ? teclado.onConfirmar
+        : tecla === 'voltar' ? teclado.onVoltar
+        : () => teclado.pressKey(tecla);
+      if (!acao) return;
+      e.preventDefault();
+      acao();
+    };
+    window.addEventListener('keydown', aoPressionar);
+    return () => window.removeEventListener('keydown', aoPressionar);
+  }, []);
 
   const cents = parseInt(raw || '0', 10);
   const display = (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -2335,7 +2382,7 @@ function TelaEntrada({ tipo, onSalvar, onVoltar, initialData = null, minDate = n
   const bgCor = isGasto ? T.redLight : T.greenLight;
 
   function salvar() {
-    if (!valor || valor <= 0) return;
+    if (saved || !valor || valor <= 0) return;
     setConfirmSaida(false);
     haptic('success');
     if (isGasto) localStorage.setItem(SK_LAST_CAT, categoria);
@@ -2393,7 +2440,7 @@ function TelaEntrada({ tipo, onSalvar, onVoltar, initialData = null, minDate = n
         </div>
 
         {/* Teclado */}
-        <MoneyInput value={valor} onChange={setValor} />
+        <MoneyInput value={valor} onChange={setValor} onConfirmar={salvar} onVoltar={handleBack} />
 
         {/* Categorias de renda — só entradas */}
         {!isGasto && (
@@ -2452,6 +2499,7 @@ function TelaEntrada({ tipo, onSalvar, onVoltar, initialData = null, minDate = n
             <input
               value={desc}
               onChange={e => setDesc(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); salvar(); } }}
               placeholder={isGasto ? 'O que foi? (opcional)' : 'De onde veio? (opcional)'}
               maxLength={40}
               aria-label={isGasto ? 'Descrição do gasto' : 'Descrição da entrada'}
