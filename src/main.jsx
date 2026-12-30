@@ -1994,7 +1994,7 @@ function AvisoDeEnvio({ aviso, onReenviar }) {
   );
 }
 
-function TelaPainel({ state, flashId, flashType, onRegistrarGasto, onAdicionarExtra, onHistorico, onOpenMenu, onAnalise, onEditar, onExcluir, onFechamento, lembrarBackup = false, onBackup, onAdiarBackup, avisoEnvio = null, onReenviar, onTerminarDeTrazer }) {
+function TelaPainel({ state, flashId, flashType, onRegistrarGasto, onAdicionarExtra, onHistorico, onOpenMenu, onAnalise, onEditar, onExcluir, onFechamento, lembrarBackup = false, onBackup, onAdiarBackup, avisoEnvio = null, onReenviar, onTerminarDeTrazer, contaAberta = false, onAbrirConta, onFecharConta }) {
   const stats = React.useMemo(() => calcStats(state), [state]);
   const hoje = new Date();
   const dataHoje = hoje.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
@@ -2006,7 +2006,7 @@ function TelaPainel({ state, flashId, flashType, onRegistrarGasto, onAdicionarEx
   const gastosHoje = state.transacoes.filter(t => t && t.tipo === 'gasto' && fmtDateKey(t.data) === hojeKey).reduce((s, t) => s + t.valor, 0);
   const entradasHoje = state.transacoes.filter(t => t && t.tipo === 'extra' && fmtDateKey(t.data) === hojeKey).reduce((s, t) => s + t.valor, 0);
   const isPositive = margemAteHoje >= 0;
-  const [showBreakdown, setShowBreakdown] = React.useState(false);
+  React.useEffect(() => onFecharConta, []); // a conta não fica aberta depois que o painel sai da tela
   const accBufferStart = Math.max(0, margemAteHoje + gastosHoje - stats.valorDiarioBase);
 
   const cardBg    = T.card;
@@ -2153,7 +2153,7 @@ function TelaPainel({ state, flashId, flashType, onRegistrarGasto, onAdicionarEx
 
           {/* Como chegamos aqui — link discreto à direita */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
-            <button onClick={() => setShowBreakdown(true)} aria-label="Ver como o valor foi calculado" style={{
+            <button onClick={onAbrirConta} aria-label="Ver como o valor foi calculado" style={{
               background: 'none', border: 'none', borderRadius: 8,
               padding: '4px 8px', cursor: 'pointer', fontSize: 12, fontWeight: 600,
               color: textoCor(T.blue), fontFamily: T.font, opacity: 0.7,
@@ -2333,12 +2333,12 @@ function TelaPainel({ state, flashId, flashType, onRegistrarGasto, onAdicionarEx
         </div>
       )}
 
-      {showBreakdown && (
+      {contaAberta && (
         <CalculationBreakdownSheet
           stats={stats}
           gastosHoje={gastosHoje}
           entradasHoje={entradasHoje}
-          onClose={() => setShowBreakdown(false)}
+          onClose={onFecharConta}
         />
       )}
     </div>
@@ -2348,7 +2348,7 @@ function TelaPainel({ state, flashId, flashType, onRegistrarGasto, onAdicionarEx
 // ═══════════════════════════════════════════════════════════════
 // TELA 3/4 — Registrar gasto / Adicionar extra (+ Editar)
 // ═══════════════════════════════════════════════════════════════
-function TelaEntrada({ tipo, onSalvar, onVoltar, initialData = null, minDate = null }) {
+function TelaEntrada({ tipo, onSalvar, onVoltar, voltarRef, initialData = null, minDate = null }) {
   const tipoValido = (tipo === 'gasto' || tipo === 'extra') ? tipo : 'gasto';
   const isGasto = tipoValido === 'gasto';
   const isEdit  = !!initialData;
@@ -2376,6 +2376,11 @@ function TelaEntrada({ tipo, onSalvar, onVoltar, initialData = null, minDate = n
     if (destino === 'perguntar') setConfirmSaida(true);
     else if (destino === 'sair') onVoltar();
   }
+  // O voltar do navegador (no App) usa sempre o handleBack da última renderização.
+  React.useLayoutEffect(() => {
+    voltarRef.current = handleBack;
+    return () => { voltarRef.current = null; };
+  });
 
   const isRetroativo = dataLancamento !== todayStr;
   const cor  = isGasto ? T.red   : T.green;
@@ -3702,7 +3707,8 @@ function useSaida(sinc, onSair) {
     if (sinc.situacao().pendentes) setAberta(true);
     else onSair();
   }
-  return { pedirSaida, janelaSair: aberta && <JanelaSair onSair={onSair} onFechar={() => setAberta(false)} /> };
+  const fecharSaida = () => setAberta(false);
+  return { pedirSaida, fecharSaida, janelaSair: aberta && <JanelaSair onSair={onSair} onFechar={fecharSaida} /> };
 }
 
 function JanelaSair({ onSair, onFechar }) {
@@ -3814,6 +3820,29 @@ function saidaDoFormulario({ editando, inicial, atual, perguntando = false, salv
   return mudou ? 'perguntar' : 'sair';
 }
 
+// O que está por cima fecha primeiro. Os nomes são as chaves de `aberto`, no App.
+const ORDEM_DE_FECHAR = ['recusa', 'sairDaConta', 'terminar', 'restaurar', 'recomecar', 'novoCiclo', 'lembretes', 'menu', 'conta'];
+
+// O que o voltar do navegador faz agora. 'sair': nada a fechar, o navegador segue para a página anterior.
+function destinoDoVoltar({ tela, aberto = {}, tutorial = false, configurado = true, cicloEmTroca = false }) {
+  const alvo = ORDEM_DE_FECHAR.find(nome => aberto[nome]);
+  if (alvo) return { acao: 'fechar', alvo };
+  if (tutorial) return configurado ? { acao: 'fechar', alvo: 'tutorial' } : { acao: 'sair' };
+  if (tela === 'config' || !configurado) {
+    if (cicloEmTroca) return { acao: 'cancelarCiclo' };
+    return configurado ? { acao: 'tela', tela: 'painel' } : { acao: 'sair' };
+  }
+  if (['gasto', 'extra', 'editar'].includes(tela)) return { acao: 'formulario' };
+  if (['historico', 'analise', 'fechamento'].includes(tela)) return { acao: 'tela', tela: 'painel' };
+  return { acao: 'sair' };
+}
+
+// A sentinela é uma entrada de reserva no histórico: o voltar gasta essa entrada em vez de sair do app.
+function acaoDaSentinela(tem, precisa) {
+  if (tem === precisa) return 'nada';
+  return precisa ? 'empurrar' : 'consumir';
+}
+
 // `sinc` e `onSair` só existem com sessão; sem eles o app é só local.
 // `onFaltaConta`: o app ficou sem ciclo antes de baixar a conta; o portão assume até o download.
 // `trocandoCicloRef`: avisa o portão para não assumir enquanto o próximo ciclo é configurado.
@@ -3874,9 +3903,12 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
   const [showNotif, setShowNotif]                   = React.useState(false);
   const [backupInfo, setBackupInfo]                 = React.useState(getBackupInfo);
   const [envio, setEnvio]                           = React.useState(() => sinc?.situacao());
-  const { pedirSaida, janelaSair }                  = useSaida(sinc, onSair);
+  const { pedirSaida, fecharSaida, janelaSair }     = useSaida(sinc, onSair);
   const [showRecusa, setShowRecusa]                 = React.useState(false); // 'ciclo': impediu trocar ou apagar o ciclo
   const [, setMinuto]                               = React.useState(0);
+  const [contaAberta, setContaAberta]               = React.useState(false); // "Como chegamos aqui?"
+  const [pops, setPops]                             = React.useState(0); // quantas vezes o histórico andou
+  const voltarDoFormularioRef                       = React.useRef(null); // o "voltar" da tela de lançamento aberta
   useEsc(showMenu ? () => setShowMenu(false)
        : showConfirmRecomecar ? closeRecomecarDialog
        : importPending ? () => setImportPending(null)
@@ -4220,13 +4252,13 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
   const renderTela = tela => {
     switch (tela) {
       case TELAS.config:    return <TelaConfig onIniciar={handleIniciar} saldoAnterior={state.saldoAnterior || 0} onCancelar={prevStateRef.current ? handleCancelarNovoMes : handleVoltarParaOnboarding} initialConfig={state.configurado ? state : null} />;
-      case TELAS.painel:    return <TelaPainel state={state} flashId={flashId} flashType={flashType} onRegistrarGasto={() => setTela(TELAS.gasto)} onAdicionarExtra={() => setTela(TELAS.extra)} onHistorico={() => setTela(TELAS.historico)} onOpenMenu={() => setShowMenu(true)} onAnalise={() => setTela(TELAS.analise)} onEditar={item => handleEditar(item, TELAS.painel)} onExcluir={handleExcluir} onFechamento={() => setTela(TELAS.fechamento)} lembrarBackup={deveLembrarBackup(state, backupInfo, new Date(), Boolean(sinc))} onBackup={handleExportarDados} onAdiarBackup={handleAdiarBackup} avisoEnvio={envio ? avisoDeEnvio(envio, Date.now()) : null} onReenviar={envio?.bloqueada ? () => setShowRecusa(true) : handleReenviar} onTerminarDeTrazer={onTerminarDeTrazer} />;
+      case TELAS.painel:    return <TelaPainel state={state} flashId={flashId} flashType={flashType} onRegistrarGasto={() => setTela(TELAS.gasto)} onAdicionarExtra={() => setTela(TELAS.extra)} onHistorico={() => setTela(TELAS.historico)} onOpenMenu={() => setShowMenu(true)} onAnalise={() => setTela(TELAS.analise)} onEditar={item => handleEditar(item, TELAS.painel)} onExcluir={handleExcluir} onFechamento={() => setTela(TELAS.fechamento)} lembrarBackup={deveLembrarBackup(state, backupInfo, new Date(), Boolean(sinc))} onBackup={handleExportarDados} onAdiarBackup={handleAdiarBackup} avisoEnvio={envio ? avisoDeEnvio(envio, Date.now()) : null} onReenviar={envio?.bloqueada ? () => setShowRecusa(true) : handleReenviar} onTerminarDeTrazer={onTerminarDeTrazer} contaAberta={contaAberta} onAbrirConta={() => setContaAberta(true)} onFecharConta={() => setContaAberta(false)} />;
       case TELAS.fechamento: return <TelaFechamentoCiclo state={state} onNovoMes={pedirNovoCiclo} onHistorico={() => setTela(TELAS.historico)} onVoltar={() => setTela(TELAS.painel)} />;
-      case TELAS.gasto:     return <TelaEntrada tipo="gasto"  minDate={state.dataInicio ? fmtDateKey(new Date(state.dataInicio).toISOString()) : null} onSalvar={v => handleEntrada('gasto', v)}  onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setTela(TELAS.painel); }} />;
-      case TELAS.extra:     return <TelaEntrada tipo="extra"  minDate={state.dataInicio ? fmtDateKey(new Date(state.dataInicio).toISOString()) : null} onSalvar={v => handleEntrada('extra', v)}  onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setTela(TELAS.painel); }} />;
+      case TELAS.gasto:     return <TelaEntrada voltarRef={voltarDoFormularioRef} tipo="gasto"  minDate={state.dataInicio ? fmtDateKey(new Date(state.dataInicio).toISOString()) : null} onSalvar={v => handleEntrada('gasto', v)}  onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setTela(TELAS.painel); }} />;
+      case TELAS.extra:     return <TelaEntrada voltarRef={voltarDoFormularioRef} tipo="extra"  minDate={state.dataInicio ? fmtDateKey(new Date(state.dataInicio).toISOString()) : null} onSalvar={v => handleEntrada('extra', v)}  onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setTela(TELAS.painel); }} />;
       case TELAS.historico: return <TelaHistorico transacoes={state.transacoes} ciclosAnteriores={state.ciclosAnteriores || []} onExcluir={handleExcluir} onEditar={handleEditar} onVoltar={() => setTela(TELAS.painel)} />;
       case TELAS.analise:    return <TelaAnalise state={state} onVoltar={() => setTela(TELAS.painel)} />;
-      case TELAS.editar:    return <TelaEntrada tipo={editandoItem?.tipo || 'gasto'} initialData={editandoItem} minDate={state.dataInicio ? fmtDateKey(new Date(state.dataInicio).toISOString()) : null} onSalvar={handleSalvarEdicao} onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setEditandoItem(null); setTela(editReturnTela); }} />;
+      case TELAS.editar:    return <TelaEntrada voltarRef={voltarDoFormularioRef} tipo={editandoItem?.tipo || 'gasto'} initialData={editandoItem} minDate={state.dataInicio ? fmtDateKey(new Date(state.dataInicio).toISOString()) : null} onSalvar={handleSalvarEdicao} onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setEditandoItem(null); setTela(editReturnTela); }} />;
       default: return null;
     }
   };
@@ -4241,6 +4273,7 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
     novoCiclo: showNovoMes,
     lembretes: showNotif,
     menu: showMenu,
+    conta: contaAberta,
   };
   const algoAberto = Object.values(aberto).some(Boolean);
   function fecharAviso() {
@@ -4249,6 +4282,66 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
     setSnackbar(null);
   }
   React.useEffect(() => { if (algoAberto) fecharAviso(); }, [algoAberto]);
+
+  // ── Voltar do navegador ──
+  // Enquanto há o que fechar ou para onde voltar, o histórico tem uma entrada de reserva (a sentinela).
+  // O Chrome pula a entrada reposta sem um toque na página: dois "voltar" seguidos, sem tocar em nada, ainda saem do app.
+  const destino = destinoDoVoltar({ tela, aberto, tutorial: !onboardingVisto, configurado: state.configurado, cicloEmTroca: Boolean(prevStateRef.current) });
+  const precisaDeSentinela = !faltaConta && destino.acao !== 'sair';
+
+  function voltarUmPasso() {
+    if (destino.acao === 'fechar') {
+      const fechar = {
+        recusa: () => setShowRecusa(false),
+        sairDaConta: fecharSaida,
+        terminar: () => setShowTerminar(null),
+        restaurar: () => setImportPending(null),
+        recomecar: closeRecomecarDialog,
+        novoCiclo: () => setShowNovoMes(false),
+        lembretes: () => setShowNotif(false),
+        menu: () => setShowMenu(false),
+        conta: () => setContaAberta(false),
+        tutorial: handleOnboardingVisto,
+      }[destino.alvo];
+      fechar();
+    } else if (destino.acao === 'formulario') {
+      if (voltarDoFormularioRef.current) voltarDoFormularioRef.current();
+      else setTela(TELAS.painel);
+    } else if (destino.acao === 'tela') setTela(destino.tela);
+    else if (destino.acao === 'cancelarCiclo') handleCancelarNovoMes();
+  }
+  const voltarUmPassoRef = React.useRef(voltarUmPasso);
+  voltarUmPassoRef.current = voltarUmPasso;
+
+  const sentinelaRef  = React.useRef(history.state?.hd === 'voltar'); // recarregar a página mantém a entrada
+  const ignorarPopRef = React.useRef(false); // o próximo popstate vem do nosso history.back(), não da pessoa
+  React.useEffect(() => {
+    const aoAndar = () => {
+      const nosso = ignorarPopRef.current;
+      ignorarPopRef.current = false;
+      // Cair na sentinela é ter avançado: nada a fechar, e o efeito abaixo a consome.
+      sentinelaRef.current = history.state?.hd === 'voltar';
+      if (!nosso && !sentinelaRef.current) voltarUmPassoRef.current();
+      setPops(n => n + 1); // repõe a entrada quando o voltar não mudou de tela ("Sair sem salvar?")
+    };
+    window.addEventListener('popstate', aoAndar);
+    return () => {
+      window.removeEventListener('popstate', aoAndar);
+      if (sentinelaRef.current) history.back();
+    };
+  }, []);
+  React.useEffect(() => {
+    if (ignorarPopRef.current) return; // o history.back() ainda não chegou; o popstate dele traz de volta aqui
+    const acao = acaoDaSentinela(sentinelaRef.current, precisaDeSentinela);
+    if (acao === 'empurrar') {
+      history.pushState({ hd: 'voltar' }, '');
+      sentinelaRef.current = true;
+    } else if (acao === 'consumir') {
+      sentinelaRef.current = false;
+      ignorarPopRef.current = true;
+      history.back();
+    }
+  }, [precisaDeSentinela, pops]);
 
   const showTabBar = ['painel', 'historico', 'analise'].includes(tela);
   const isMobile = useIsMobile();

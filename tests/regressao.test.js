@@ -10,7 +10,7 @@ const { SCRIPT, carregar, criarLocalStorage, dateFixa } = require('./extrair');
 
 const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'novoId', 'parseValorBR', 'dataLancamentoISO', 'dataEditadaISO',
   'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem', 'usoDoCiclo', 'contaDoDia', 'comAlfa', 'TEMPO_AVISO_COM_ACAO',
-  'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado', 'saidaDoFormulario',
+  'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado', 'saidaDoFormulario', 'ORDEM_DE_FECHAR', 'destinoDoVoltar', 'acaoDaSentinela',
   'aplicarTecla', 'focoDoElemento', 'teclaDoValor'];
 
 function app(opts) {
@@ -1010,4 +1010,51 @@ test('A04: Enter na descrição salva uma vez e não aciona o botão da janela q
 test('A04: o valor chega à tela junto com o dígito, antes de um Enter logo em seguida', () => {
   const campo = corpoDe('function MoneyInput(', 'function NativeDatePicker(');
   assert.match(campo, /React\.useLayoutEffect\(\(\) => \{\s*onChangeRef\.current\(/);
+});
+
+// ─── A10: voltar do navegador ───────────────────────────────────────────────
+test('destinoDoVoltar: fecha o que está por cima, depois volta uma tela, e no painel sai', () => {
+  const { destinoDoVoltar } = app();
+  exige(destinoDoVoltar, 'destinoDoVoltar');
+  const d = ctx => plano(destinoDoVoltar({ tela: 'painel', ...ctx }));
+  assert.deepEqual(d({}), { acao: 'sair' });
+  for (const tela of ['historico', 'analise', 'fechamento']) assert.deepEqual(d({ tela }), { acao: 'tela', tela: 'painel' }, tela);
+  for (const tela of ['gasto', 'extra', 'editar']) assert.deepEqual(d({ tela }), { acao: 'formulario' }, tela);
+  assert.deepEqual(d({ aberto: { menu: true } }), { acao: 'fechar', alvo: 'menu' });
+  assert.deepEqual(d({ aberto: { conta: true } }), { acao: 'fechar', alvo: 'conta' });
+  assert.deepEqual(d({ aberto: { menu: true, novoCiclo: true } }), { acao: 'fechar', alvo: 'novoCiclo' });
+  assert.deepEqual(d({ tela: 'gasto', aberto: { restaurar: true, recusa: true } }), { acao: 'fechar', alvo: 'recusa' });
+  assert.deepEqual(d({ tela: 'config', cicloEmTroca: true }), { acao: 'cancelarCiclo' });
+  assert.deepEqual(d({ tela: 'historico', configurado: false, cicloEmTroca: true }), { acao: 'cancelarCiclo' });
+  assert.deepEqual(d({ tela: 'config', configurado: false }), { acao: 'sair' });
+  assert.deepEqual(d({ tela: 'config' }), { acao: 'tela', tela: 'painel' });
+  assert.deepEqual(d({ tutorial: true }), { acao: 'fechar', alvo: 'tutorial' });
+  assert.deepEqual(d({ tutorial: true, configurado: false }), { acao: 'sair' });
+});
+
+test('acaoDaSentinela: uma entrada de reserva, só enquanto há para onde voltar', () => {
+  const { acaoDaSentinela } = app();
+  exige(acaoDaSentinela, 'acaoDaSentinela');
+  assert.equal(acaoDaSentinela(false, true), 'empurrar');
+  assert.equal(acaoDaSentinela(true, false), 'consumir');
+  assert.equal(acaoDaSentinela(true, true), 'nada');
+  assert.equal(acaoDaSentinela(false, false), 'nada');
+});
+
+test('A10: o App liga o voltar do navegador à função que decide', () => {
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  for (const t of ["window.addEventListener('popstate'", "history.pushState({ hd: 'voltar' }, '')", "history.state?.hd === 'voltar'",
+    'destinoDoVoltar(', 'acaoDaSentinela(', 'conta: contaAberta', 'setPops(']) assert.ok(noApp.includes(t), t);
+  // a entrada de reserva só entra depois de limpar /?action=
+  assert.ok(noApp.indexOf("history.replaceState(null, '', '/')") < noApp.indexOf('history.pushState('));
+  assert.equal((noApp.match(/voltarRef=\{voltarDoFormularioRef\}/g) || []).length, 3);
+  assert.ok(!corpoDe('function TelaPainel(', 'function TelaEntrada(').includes('setShowBreakdown'));
+});
+
+test('A10: cada janela do App tem lugar na ordem de fechar e sabe como fechar', () => {
+  const { ORDEM_DE_FECHAR } = app();
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  const chaves = (de, ate) => [...noApp.slice(noApp.indexOf(de), noApp.indexOf(ate)).matchAll(/^ {4,8}(\w+):/gm)].map(m => m[1]).sort();
+  assert.deepEqual(chaves('const aberto = {', 'const algoAberto'), plano(ORDEM_DE_FECHAR).sort());
+  assert.deepEqual(chaves('const fechar = {', '}[destino.alvo]'), [...plano(ORDEM_DE_FECHAR), 'tutorial'].sort());
 });
