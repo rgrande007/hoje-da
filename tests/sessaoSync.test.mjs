@@ -323,7 +323,8 @@ test('avisoDeEnvio', () => {
   assert.equal(texto({}), '2 lançamentos aguardando envio');
   assert.equal(texto({ lancamentosPendentes: 1, ultimoErro: semRede() }), '1 lançamento aguardando envio');
   assert.equal(texto({ lancamentosPendentes: 0 }), 'Alterações aguardando envio');
-  assert.equal(texto({ ultimoErro: recusa() }, 1), 'Não foi possível enviar um lançamento. Toque para tentar de novo.');
+  assert.equal(texto({ ultimoErro: recusa(), bloqueada: {} }, 1), 'Um item não pôde ser salvo. Toque para ver.');
+  assert.equal(texto({ ultimoErro: new Error('500'), bloqueada: null }, 1), 'Ainda não deu para salvar na sua conta. Toque para tentar de novo.'); // o toque só tenta de novo
   assert.match(avisoDeIgnorados(1), /^⚠️ 1 lançamento fica só neste aparelho/);
   assert.match(avisoDeIgnorados(2), /^⚠️ 2 lançamentos ficam só neste aparelho/);
 });
@@ -713,5 +714,64 @@ test('um download que ninguém aplicou não conta como feito', async () => {
   assert.equal(estado.cicloId, id(900));
   assert.equal(ap.sinc.jaBaixou(), false);
   ap.sinc.registrarMudanca(estado);
+  assert.equal(ap.sinc.jaBaixou(), true);
+});
+
+// O App baixa de novo quando a situação passa a pedir (`refazer`).
+const comoOApp = ap => {
+  let antes = false;
+  ap.sinc.assinar(({ refazer }) => { if (refazer && !antes) ap.sincronizar(); antes = refazer; });
+};
+
+test('lançamento feito durante o primeiro download: ele é refeito sozinho', async () => {
+  const outro = await aparelho({ estado: ciclo([A1]) });
+  for (const falhaNoEnvio of [false, true]) {
+    const ap = await aparelho({ api: outro.api, arm: memoria(), estado: ciclo([A1]) });
+    comoOApp(ap);
+    const novo = tx(falhaNoEnvio ? 31 : 30);
+    const { listar } = ap.api;
+    let mudou = false;
+    ap.api.listar = async tabela => {
+      const linhas = await listar.call(ap.api, tabela);
+      if (!mudou) {
+        mudou = true;
+        if (falhaNoEnvio) ap.api.falha = c => c.metodo === 'salvar' ? new Error('500') : null;
+        await ap.mudar(ciclo([novo, A1]));
+      }
+      return linhas;
+    };
+    await ap.sincronizar();
+    if (falhaNoEnvio) {
+      assert.equal(ap.sinc.jaBaixou(), false);
+      ap.api.falha = null;
+      await ap.mudar(ciclo([tx(32), novo, A1])); // a fila esvazia por outro caminho
+    }
+    await parar();
+    assert.equal(ap.sinc.jaBaixou(), true);
+    assert.equal(ap.sinc.situacao().refazer, false);
+    assert.ok(ap.api.tabelas.lancamentos.has(novo.id));
+    ap.api.listar = listar;
+  }
+});
+
+test('download oferecido e atropelado por uma mudança também é refeito', async () => {
+  const ap = await aparelho({ estado: ciclo([A1]) });
+  await (await aparelho({ api: ap.api, arm: memoria(), estado: ciclo([A1]) })).mudar(ciclo([A2, A1]));
+  comoOApp(ap);
+  assert.ok((await ap.sinc.sincronizarAgora()).estado); // o App ainda não o aplicou
+  await ap.mudar(ciclo([tx(33), A1]));
+  await parar();
+  assert.equal(ap.sinc.jaBaixou(), true);
+  assert.equal(ap.estado.transacoes.length, 3);
+});
+
+test('primeiro download com o servidor fora: não insiste sozinho, e o próximo pedido resolve', async () => {
+  const ap = await aparelho({ estado: ciclo([A1]) });
+  comoOApp(ap);
+  ap.api.falha = falharEm('listar', 'ciclos', new Error('500'));
+  assert.ok((await ap.sincronizar()).erro);
+  assert.deepEqual([ap.sinc.jaBaixou(), ap.sinc.situacao().pendentes, ap.sinc.situacao().refazer], [false, 0, false]);
+  ap.api.falha = null;
+  await ap.sincronizar(); // é o que "Novo ciclo" pede (contaNaoConferida)
   assert.equal(ap.sinc.jaBaixou(), true);
 });

@@ -505,11 +505,23 @@ test('restaurar backup com sessão avisa que o que está online também é troca
 test('com sessão e internet, o App não mostra a configuração antes de um download', () => {
   const corpo = corpoDe('function App(', 'function PortaoDeSessao(');
   const espera = corpo.indexOf('if (faltaConta) return <TelaEspera');
-  assert.ok(/const faltaConta = Boolean\(sinc\) && faltaBaixar\(state, sinc\.jaBaixou\(\)\) && navigator\.onLine !== false/.test(corpo));
+  assert.ok(/const faltaConta = Boolean\(sinc\) && !prevStateRef\.current && faltaBaixar\(state, sinc\.jaBaixou\(\)\) && navigator\.onLine !== false/.test(corpo));
   assert.ok(espera > 0 && espera < corpo.lastIndexOf('{appContent}'), 'a espera vem depois do app');
   // Encerrar ou apagar o ciclo leva à configuração: só depois do download.
   for (const [ini, fim] of [['function handleNovoMes(', 'function handleCancelarNovoMes('], ['function handleRecomecarDoZero(', 'const renderTela']]) {
     const f = corpoDe(ini, fim);
     assert.ok(f.includes('contaNaoConferida()') && f.indexOf('contaNaoConferida()') < f.indexOf('persistir('), ini);
   }
+});
+
+test('conta ainda não conferida: o app confere na hora, e um item recusado abre a janela dele', () => {
+  const f = corpoDe('function contaNaoConferida(', 'function handleSair(');
+  assert.ok(/situacao\(\)\.bloqueada[\s\S]*setShowRecusa\([\s\S]*sincronizar\(\)/.test(f));
+  assert.ok(/if \(refazer\) sincronizar\(\);/.test(SCRIPT));
+});
+
+test('a conexão voltar durante a configuração do próximo ciclo não fecha o app', () => {
+  const portao = SCRIPT.slice(SCRIPT.indexOf('function PortaoDeSessao('));
+  assert.ok(/const faltaDados = \(\) => [^\n]*!trocandoCicloRef\.current && faltaBaixar\(/.test(portao));
+  assert.ok(portao.includes('trocandoCicloRef={trocandoCicloRef}'));
 });

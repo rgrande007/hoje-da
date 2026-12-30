@@ -3582,10 +3582,10 @@ function TabBar({ tela, onChange }) {
 // ═══════════════════════════════════════════════════════════════
 // App Root
 // ═══════════════════════════════════════════════════════════════
-// `sinc` e `onSair` só existem com sessão; sem eles o app é só local.
 // ─── Item que a conta recusou ─────────────────────────────────────────────────
-// Aberta pelo aviso do painel ou, antes do app, pela tela "Não foi possível abrir".
-function JanelaRecusa({ envio, onTentar, onDescartar, onFechar }) {
+// Aberta pelo aviso do painel ou, antes do app, pela tela "Não foi possível abrir". `antesDeSeguir`: a
+// pessoa pediu para trocar ou apagar o ciclo, e o item recusado impede.
+function JanelaRecusa({ envio, antesDeSeguir, onTentar, onDescartar, onFechar }) {
   useEsc(onFechar);
   const { item, botao, consequencia } = textoDoBloqueio(
     envio.bloqueada,
@@ -3598,7 +3598,9 @@ function JanelaRecusa({ envio, onTentar, onDescartar, onFechar }) {
         <div style={{ width: 36, height: 4, borderRadius: 100, background: T.sep, margin: '12px auto 20px' }} />
         <div id="recusa-titulo" style={{ fontSize: 20, fontWeight: 800, color: T.text, marginBottom: 8 }}>Não foi possível enviar</div>
         <div style={{ fontSize: 14, color: T.textSec, lineHeight: 1.55, marginBottom: 12 }}>
-          Sua conta não aceitou este item, e o que veio depois dele está esperando:
+          {antesDeSeguir
+            ? 'Um item não pôde ser salvo. Resolva-o antes de encerrar ou apagar o ciclo:'
+            : 'Sua conta não aceitou este item, e o que veio depois dele está esperando:'}
         </div>
         <div style={{ background: T.bgAlt, borderRadius: 12, padding: '12px 14px', marginBottom: 24, fontSize: 15, fontWeight: 700, color: T.text, lineHeight: 1.4, overflowWrap: 'anywhere' }}>
           {item}
@@ -3693,8 +3695,10 @@ function estadoRestaurado(backup, preparar) {
   return preparar ? preparar(backup) : backup;
 }
 
+// `sinc` e `onSair` só existem com sessão; sem eles o app é só local.
 // `onFaltaConta`: o app ficou sem ciclo antes de baixar a conta; o portão assume até o download.
-function App({ chave = SK, sinc = null, onSair = null, onFaltaConta }) {
+// `trocandoCicloRef`: avisa o portão para não assumir enquanto o próximo ciclo é configurado.
+function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCicloRef }) {
   const TELAS = { config: 'config', painel: 'painel', gasto: 'gasto', extra: 'extra', historico: 'historico', editar: 'editar', analise: 'analise', fechamento: 'fechamento' };
 
   const estadoInicial = () => loadState(chave) || { configurado: false, valorMensal: 0, diasDoMes: 30, dataInicio: null, transacoes: [] };
@@ -3739,7 +3743,7 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta }) {
   const [backupInfo, setBackupInfo]                 = React.useState(getBackupInfo);
   const [envio, setEnvio]                           = React.useState(() => sinc?.situacao());
   const [showSair, setShowSair]                     = React.useState(false);
-  const [showRecusa, setShowRecusa]                 = React.useState(false);
+  const [showRecusa, setShowRecusa]                 = React.useState(false); // 'ciclo': impediu trocar ou apagar o ciclo
   const [, setMinuto]                               = React.useState(0);
   useEsc(showMenu ? () => setShowMenu(false)
        : showConfirmRecomecar ? closeRecomecarDialog
@@ -3784,8 +3788,14 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta }) {
     }
   }, [state]);
 
-  const faltaConta = Boolean(sinc) && faltaBaixar(state, sinc.jaBaixou()) && navigator.onLine !== false;
+  // Com o próximo ciclo sendo configurado, primeiro a pessoa termina ou cancela; depois a conta é conferida.
+  const faltaConta = Boolean(sinc) && !prevStateRef.current && faltaBaixar(state, sinc.jaBaixou()) && navigator.onLine !== false;
   React.useEffect(() => { if (faltaConta) onFaltaConta(); }, [faltaConta]);
+  React.useEffect(() => {
+    if (!trocandoCicloRef) return;
+    trocandoCicloRef.current = Boolean(prevStateRef.current);
+    return () => { trocandoCicloRef.current = false; };
+  }, [state, tela]);
 
   React.useEffect(() => {
     if (!sinc) return;
@@ -3817,6 +3827,10 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta }) {
     return () => clearInterval(relogio);
   }, [temPendentes, faltouRede]);
 
+  // Um download atropelado por uma mudança é refeito quando a fila esvazia.
+  const refazer = Boolean(envio?.refazer);
+  React.useEffect(() => { if (refazer) sincronizar(); }, [refazer]);
+
   React.useEffect(() => {
     if (!trocaAdiadaRef.current || !podeTrocarEstado(tela, prevStateRef.current)) return;
     trocaAdiadaRef.current = false;
@@ -3832,8 +3846,8 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta }) {
   }, [ignorados, snackbar]);
 
   async function sincronizar() {
-    const { estado } = await sinc.sincronizarAgora();
-    if (!estado) return;
+    const { estado, erro } = await sinc.sincronizarAgora();
+    if (!estado) return erro;
     if (!podeTrocarEstado(telaRef.current, prevStateRef.current)) {
       trocaAdiadaRef.current = true;
       return;
@@ -3868,7 +3882,16 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta }) {
   // Ficar sem ciclo antes do primeiro download levaria à configuração sem saber se a conta já tem outro.
   function contaNaoConferida() {
     if (!sinc || sinc.jaBaixou() || navigator.onLine === false) return false;
-    showSnackbar('Ainda não deu para conferir sua conta. Tente de novo em instantes.');
+    if (sinc.situacao().bloqueada) { // segura a fila, e sem ela vazia não há download
+      setShowRecusa('ciclo');
+      return true;
+    }
+    showSnackbar('Conferindo sua conta. Tente de novo em instantes.');
+    sincronizar().then(erro => {
+      if (!erro) return;
+      if (sinc.situacao().bloqueada) setShowRecusa('ciclo');
+      else showSnackbar('Não deu para conferir sua conta agora. Tente de novo mais tarde.');
+    });
     return true;
   }
 
@@ -3965,6 +3988,7 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta }) {
     haptic('medium');
     prevStateRef.current = state;
     isNovoCicloRef.current = true;
+    if (sinc && !sinc.jaBaixou()) trocaAdiadaRef.current = true; // ao terminar ou cancelar, confere a conta
     const reset = estadoNovoCiclo(state, { carregarSaldo });
     persistir(reset); setState(reset); setShowNovoMes(false); setTela(TELAS.config);
   }
@@ -4164,7 +4188,7 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta }) {
                 </div>
                 );
               })()}
-              {showRecusa && envio?.bloqueada && <JanelaRecusa envio={envio} onTentar={handleReenviar} onDescartar={handleDescartar} onFechar={() => setShowRecusa(false)} />}
+              {showRecusa && envio?.bloqueada && <JanelaRecusa envio={envio} antesDeSeguir={showRecusa === 'ciclo'} onTentar={handleReenviar} onDescartar={handleDescartar} onFechar={() => setShowRecusa(false)} />}
               {showSair && (
                 <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 100 }}>
                   <div role="dialog" aria-modal="true" aria-label="Sair com alterações por enviar" className="pop-in" style={{ background: T.card, borderRadius: '20px 20px 0 0', padding: '6px 20px 32px', width: '100%' }}>
@@ -4282,7 +4306,8 @@ function PortaoDeSessao() {
     return () => { vale = false; };
   }, [uid, tentativa]);
 
-  const faltaDados = () => Boolean(uid) && faltaBaixar(loadState(chave), sinc.jaBaixou());
+  const trocandoCicloRef = React.useRef(false);
+  const faltaDados = () => Boolean(uid) && !trocandoCicloRef.current && faltaBaixar(loadState(chave), sinc.jaBaixou());
 
   // Quem abriu sem internet, pelos dados do aparelho, tem o acesso conferido quando ela volta.
   React.useEffect(() => {
@@ -4305,7 +4330,7 @@ function PortaoDeSessao() {
   switch (decidirTela({ uid, sessaoLida, situacao, temCache, faltaBaixar: faltaDados(), online: navigator.onLine !== false })) {
     case 'login':       return <TelaLogin T={T} onEntrar={() => entrarComGoogle(supabase)} falhouAoVoltar={falhouAoVoltar} />;
     case 'negado':      return <TelaLogin T={T} naoAutorizado email={usuario.email} onSair={aoSair} />;
-    case 'app':         return <ErrorBoundary key={chave} chave={chave} uid={uid}><App chave={chave} sinc={sinc} onSair={aoSair} onFaltaConta={recomecar} /></ErrorBoundary>;
+    case 'app':         return <ErrorBoundary key={chave} chave={chave} uid={uid}><App chave={chave} sinc={sinc} onSair={aoSair} onFaltaConta={recomecar} trocandoCicloRef={trocandoCicloRef} /></ErrorBoundary>;
     case 'semServidor': return (
       <>
         <TelaSemAcessoAoServidor T={T} semRede={situacao === 'semRede' && !temCache} onTentar={recomecar} onVerRecusa={envio.bloqueada && (() => setVerRecusa(true))} onSair={aoSair} />

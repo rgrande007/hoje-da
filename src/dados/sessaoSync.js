@@ -45,6 +45,7 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
   let naoAnotado = null; // estado cujas operações não couberam na fila
   let baixado = null;    // estado do banco oferecido por sincronizarAgora e ainda não aplicado
   let baixou = false;
+  let perdido = false;   // o último download não serviu: algo mudou enquanto ele vinha
   let erroDeEnvio = null;
   let emCurso = null;
   let envio = null; // último envio iniciado nesta aba
@@ -97,6 +98,7 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
       lancamentosDoBloqueio: bloqueada && estado ? lancamentosJunto(estado, bloqueada) : 0, // saem com ela
       mudancaInteira: Boolean(bloqueada) && ehMudancaInteira(ops), // sai tudo o que nasceu com ela
       ignorados: estado ? contarIgnorados(estado) : 0,
+      refazer: perdido && !ops.length && !naoAnotado && !emCurso, // quem chama deve sincronizar de novo
     };
   }
   function avisar() {
@@ -135,6 +137,7 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
     if (erro) return { estado: null, erro };
 
     const antes = base;
+    perdido = false; // se este falhar, não insiste sozinho
     let novo;
     try {
       novo = manterIgnorados(antes, await baixarEstado(apiComPerfil));
@@ -142,7 +145,7 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
       if (!silencioso && erro.code === SEM_PERMISSAO) aoRecusar();
       return { estado: null, erro };
     }
-    if (base !== antes || naoAnotado || fila.tamanho()) return { estado: null };
+    if (base !== antes || naoAnotado || fila.tamanho()) { perdido = true; return { estado: null }; }
     if (antes && !calcularOperacoes(antes, novo).length) { baixou = true; return { estado: null }; }
     baixado = novo;
     return { estado: novo };
@@ -151,7 +154,7 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
   // Envia a fila e, só com ela vazia, baixa. Nunca lança. `estado`: o do banco, quando for
   // diferente do local; quem chama o aplica e o devolve por registrarMudanca.
   function sincronizarAgora(silencioso = false) {
-    emCurso ??= rodar(silencioso).finally(() => { emCurso = null; });
+    emCurso ??= rodar(silencioso).finally(() => { emCurso = null; if (perdido) avisar(); });
     return emCurso;
   }
 
@@ -177,6 +180,7 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
       avisar();
       return estado;
     }
+    if (baixado) { baixado = null; perdido = true; } // oferecido, mas a pessoa mudou algo antes de ele entrar
     const pronto = garantirIds(estado);
     // Antes da fila: os ids sorteados precisam ser os mesmos se o app fechar aqui.
     gravar(chaveEstado(uid), pronto);
@@ -264,12 +268,12 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
 
 const UM_MINUTO = 60000;
 
-// Aviso do painel sobre a fila, ou null. `tipo`: 'erro' (recusado, a pessoa pode tentar de novo) ou
+// Aviso do painel sobre a fila, ou null. `tipo`: 'erro' (o toque mostra o item recusado ou tenta de novo) ou
 // 'espera'. Sem rede não é erro: o envio volta sozinho com a conexão.
-export function avisoDeEnvio({ pendentes, lancamentosPendentes: n, desde, ultimoErro }, agora) {
+export function avisoDeEnvio({ pendentes, lancamentosPendentes: n, desde, ultimoErro, bloqueada }, agora) {
   if (!pendentes) return null;
   if (ultimoErro && !ultimoErro.semRede) {
-    return { tipo: 'erro', texto: 'Não foi possível enviar um lançamento. Toque para tentar de novo.' };
+    return { tipo: 'erro', texto: bloqueada ? 'Um item não pôde ser salvo. Toque para ver.' : 'Ainda não deu para salvar na sua conta. Toque para tentar de novo.' };
   }
   if (agora - desde < UM_MINUTO) return null;
   return {
