@@ -102,3 +102,10 @@ Paleta em constante `T` no início de `src/main.jsx`:
 - `UsoDoDiaBar`: folga em verde; amarela só quando o gasto de hoje passou da cota e está consumindo a folga.
 - Análise "Próximos dias": uma frase com `projecaoMargem(stats, n)`, não uma lista.
 - Títulos de cartão do painel: 18px/800.
+
+Correções de uso (dez/2026):
+- Voltar do navegador e do Android: `destinoDoVoltar` decide (fecha a janela de cima, depois volta uma tela; no painel, sai). O `App` mantém uma entrada de histórico por nível aberto (`niveisAbertos`, `ajusteDoHistorico`); `aposVoltar` repete para onde cada `handle*` leva. Janela nova entra em `ORDEM_DE_FECHAR` e em `aberto`; tela nova, em `destinoDoVoltar` e em `aposVoltar`.
+- "Como chegamos aqui?" abre com o mesmo número do painel; as linhas vêm de `contaDoDia` e somam o `disponivelHoje`.
+- Sair de um lançamento: `saidaDoFormulario` decide se pergunta; a pergunta fica presa ao cabeçalho. Com mudança não salva, a página também pede a confirmação do navegador antes de sair (`beforeunload`).
+- Valor do lançamento aceita teclado físico (`teclaDoValor`, `aplicarTecla`).
+- Cor de categoria é `oklch`: transparência só por `comAlfa`, nunca alfa colado.
