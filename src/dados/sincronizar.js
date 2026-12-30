@@ -117,34 +117,40 @@ function semIdsRepetidos(state) {
   return garantirIds(novo); // dá id a quem ficou sem
 }
 
-// Contrato para não duplicar: os ids que faltam no aparelho são sorteados aqui, então repetir a
-// importação só é seguro com o mesmo estado com ids. Ele volta em `estadoComIds`, no resultado ou
-// no erro lançado, e é ele que deve ir na próxima chamada. Para resistir ao app fechar no meio,
-// grave `garantirIds(estado)` antes de chamar (fora da cópia antiga, que não se altera).
-// A cópia usada para repetir não pode ter sido editada: o que mudar no aparelho depois da primeira
-// tentativa não é reenviado, e encerrar um ciclo entre as tentativas deixa a conta errada. Quem
-// chama repete sempre com o `estadoComIds` que guardou e nunca relê a cópia do aparelho.
+// Cópia do estado pronta para importar: todos com id e sem id repetido. Não altera o recebido e
+// aplicada de novo devolve o mesmo.
+export const prepararImportacao = estadoLocal => semIdsRepetidos(garantirIds(structuredClone(estadoLocal)));
+
+// Contrato para não duplicar: os ids que faltam (ou se repetem) são sorteados no preparo. Quem
+// chama grava `prepararImportacao(estado)` ANTES da primeira chamada (fora da cópia antiga, que
+// não se altera) e passa sempre esse estado salvo, sem relê-lo do aparelho: assim repetir é
+// seguro mesmo que o app feche no meio. O estado salvo não pode ser editado entre as tentativas:
+// o que mudar no aparelho não é reenviado, e encerrar um ciclo deixa a conta errada.
+// O estado usado também volta em `estadoComIds`, no resultado ou no erro lançado.
 // Só entra o que a conta ainda não tem: repetir não desfaz o que já foi editado no banco.
 // `lancamentos` e `ciclos` contam o que o aparelho tem e agora está na conta; `ignorados`, os
-// lançamentos que o banco recusaria. `saldoPendente`: 'gravado', 'mantido_da_conta' (o do aparelho
-// não entrou) ou 'nenhum' (o aparelho não tinha). Só é gravado em conta sem nenhum ciclo e com
-// saldo zero; fora disso, poderia contar de novo um dinheiro já usado.
+// lançamentos que o banco recusaria. `saldoPendente`: 'gravado'; 'mantido_da_conta' (a conta já
+// tinha saldo ou histórico e ficou como estava — não quer dizer que o valor do aparelho foi
+// recusado: numa repetição, pode ser o que esta importação gravou); ou 'nenhum' (o aparelho não
+// tinha). Só é gravado em conta sem nenhum ciclo e com saldo zero; fora disso, poderia contar de
+// novo um dinheiro já usado.
 export async function importarLocal(api, estadoLocal) {
-  const estadoComIds = semIdsRepetidos(garantirIds(structuredClone(estadoLocal)));
+  const estadoComIds = prepararImportacao(estadoLocal);
   const { ciclos, lancamentos, saldoPendenteCentavos, ignorados } = estadoParaLinhas(estadoComIds);
   let saldoPendente = 'nenhum';
   try {
     const [ciclosDaConta, lancamentosDaConta, perfil] = await Promise.all(
       [api.listar('ciclos'), api.listar('lancamentos'), api.lerPerfil()]);
-    const jaTem = new Set([...ciclosDaConta, ...lancamentosDaConta].map(l => l.id));
+    const naConta = new Set([...ciclosDaConta, ...lancamentosDaConta].map(l => l.id.toLowerCase()));
+    const jaTem = linha => naConta.has(linha.id.toLowerCase()); // como o banco compara uuid
     const temAberto = ciclosDaConta.some(c => !c.encerrado_em);
 
     const novosCiclos = ciclos
-      .filter(c => !jaTem.has(c.id))
+      .filter(c => !jaTem(c))
       .map(c => temAberto && !c.encerrado_em ? encerrar(c, lancamentos) : c);
     // Na ordem de estadoParaLinhas (mais antigo primeiro): é a ordem do `seq` no banco.
     const novosLancamentos = lancamentos
-      .filter(l => !jaTem.has(l.id))
+      .filter(l => !jaTem(l))
       .map(l => ({ ...l, origem: 'importado' }));
 
     // Antes dos ciclos: se a importação parar no meio, repetir veria a conta já com ciclos.

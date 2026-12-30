@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { garantirIds } from '../src/dados/converter.js';
 import { calcularOperacoes, criarFila } from '../src/dados/fila.js';
-import { baixarEstado, enviarFila, importarLocal, resumoLocal } from '../src/dados/sincronizar.js';
+import { baixarEstado, enviarFila, importarLocal, prepararImportacao, resumoLocal } from '../src/dados/sincronizar.js';
 
 // Banco falso: recusa o que o Postgres recusaria (0001_base.sql).
 function apiFalsa() {
@@ -378,6 +378,65 @@ test('ids repetidos no aparelho: o primeiro fica, os outros ganham id novo e nad
 
   const uma = api.copia();
   assert.deepEqual(await importarLocal(api, estadoComIds), primeira);
+  assert.deepEqual(api.copia(), uma);
+});
+
+// Ciclos e lançamentos com o mesmo UUID, como num backup juntado à mão.
+function comRepetidos() {
+  const id = '00000000-0000-4000-8000-000000000001';
+  const estado = local();
+  estado.cicloId = '00000000-0000-4000-8000-000000000002';
+  estado.ciclosAnteriores[0].id = estado.cicloId;
+  estado.transacoes[0].id = id;
+  estado.transacoes[1].id = id;
+  estado.ciclosAnteriores[0].transacoes[0].id = id;
+  return estado;
+}
+
+test('prepararImportacao não altera o recebido e é idempotente', () => {
+  const recebido = comRepetidos();
+  const preparado = prepararImportacao(recebido);
+  assert.deepEqual(recebido, comRepetidos());
+  assert.deepEqual(prepararImportacao(preparado), preparado);
+  assert.equal(new Set([...preparado.transacoes, ...preparado.ciclosAnteriores[0].transacoes].map(t => t.id)).size, 3);
+});
+
+test('estado preparado e interrompido (nos lançamentos, e com parte deles gravada) não duplica', async () => {
+  const salvo = JSON.stringify(prepararImportacao(comRepetidos()));
+  const api = apiFalsa();
+  const gravar = api.salvar;
+
+  api.falha = falharEm('salvar', 'lancamentos'); // só os ciclos entram
+  await assert.rejects(importarLocal(api, JSON.parse(salvo)));
+  assert.deepEqual([api.tabelas.ciclos.size, api.tabelas.lancamentos.size], [2, 0]);
+
+  api.falha = null;
+  api.salvar = async (tabela, linhas) => { // grava dois e a conexão cai
+    await gravar(tabela, linhas.slice(0, 2));
+    throw semRede();
+  };
+  await assert.rejects(importarLocal(api, JSON.parse(salvo)));
+  assert.equal(api.tabelas.lancamentos.size, 2);
+
+  api.salvar = gravar;
+  await importarLocal(api, JSON.parse(salvo));
+  assert.equal(api.tabelas.ciclos.size, 2);
+  assert.deepEqual(descricoes(api), ['a', 'b', 'c']);
+});
+
+test('id em maiúsculas que a conta já tem não é reenviado', async () => {
+  const api = apiFalsa();
+  const preparado = prepararImportacao(comRepetidos());
+  preparado.transacoes[0].id = 'abcdef00-0000-4000-8000-00000000000a';
+  await importarLocal(api, preparado);
+  const uma = api.copia();
+  api.chamadas.length = 0;
+
+  const maiusculo = structuredClone(preparado);
+  maiusculo.transacoes[0].id = maiusculo.transacoes[0].id.toUpperCase();
+  maiusculo.cicloId = maiusculo.cicloId.toUpperCase();
+  await importarLocal(api, maiusculo);
+  assert.deepEqual(api.chamadas.filter(c => c.metodo === 'salvar'), []);
   assert.deepEqual(api.copia(), uma);
 });
 
