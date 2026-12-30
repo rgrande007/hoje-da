@@ -25,14 +25,33 @@ function novoUuid() {
 
 const comId = item => ehUuid(item.id) ? item : { ...item, id: novoUuid() };
 
-// Os ids novos são aleatórios: quem chama precisa guardar o estado devolvido.
+// Data aproveitável como texto ISO, ou null. Um backup editado à mão pode trazer número.
+function dataValida(data) {
+  if (!data || !(typeof data === 'string' || typeof data === 'number' || data instanceof Date)) return null;
+  const d = new Date(data);
+  if (isNaN(d.getTime())) return null;
+  return typeof data === 'string' ? data : d.toISOString();
+}
+
+// Ciclo arquivado sem data aproveitável recebe a outra data dele ou, sem nenhuma, a de agora.
+function comDatas(ciclo) {
+  const inicio = dataValida(ciclo.dataInicio);
+  const fim = dataValida(ciclo.dataFim);
+  if (inicio && fim) return ciclo;
+  const reserva = fim || inicio || new Date().toISOString();
+  return { ...ciclo, dataInicio: inicio ? ciclo.dataInicio : reserva, dataFim: fim ? ciclo.dataFim : reserva };
+}
+
+// Completa ids e datas de ciclo que faltam. Os valores novos saem do acaso e do relógio:
+// quem chama precisa guardar o estado devolvido.
 export function garantirIds(state) {
   const novo = { ...state };
   if (state.configurado && !ehUuid(state.cicloId)) novo.cicloId = novoUuid();
+  if (state.configurado && !dataValida(state.dataInicio)) novo.dataInicio = new Date().toISOString();
   if (state.transacoes) novo.transacoes = mapear(state.transacoes, comId);
   if (state.ciclosAnteriores) {
     novo.ciclosAnteriores = mapear(state.ciclosAnteriores, ciclo => {
-      const c = comId(ciclo);
+      const c = comDatas(comId(ciclo));
       if (!ciclo.transacoes) return c;
       const transacoes = mapear(ciclo.transacoes, comId);
       return transacoes === ciclo.transacoes ? c : { ...c, transacoes };
@@ -52,8 +71,6 @@ function centavos(valor) {
 }
 const reais = cent => cent / 100;
 
-const dataValida = data => data && !isNaN(new Date(data).getTime()) ? data : null;
-
 // O sanitizeState já garante valor > 0, data válida, algum `tipo` e descrição em texto; falta
 // o valor que arredonda para 0 centavos (ou estoura a coluna) e o tipo desconhecido.
 const aceitoPeloBanco = t =>
@@ -68,16 +85,19 @@ const linhaLancamento = (t, cicloId) => ({
   valor_centavos: centavos(t.valor),
   categoria: t.categoria ?? null,
   descricao: t.descricao ?? '',
-  data: t.data,
+  data: dataValida(t.data),
   origem: ORIGENS.includes(t.origem) ? t.origem : 'tela',
 });
+
+// Usada só se quem chama pulou o garantirIds. É fixa para as linhas não mudarem a cada leitura.
+const SEM_DATA = '1970-01-01T00:00:00.000Z';
 
 // O sanitizeState não conserta ciclos arquivados: um backup antigo ou editado à mão não pode
 // gerar uma linha recusada, ou o ciclo e os lançamentos dele se perderiam.
 const linhaCiclo = (id, ciclo, encerradoEm) => ({
   id,
-  // `inicio` é obrigatório no banco; sem data, o app já trata o ciclo como começando hoje.
-  inicio: dataValida(ciclo.dataInicio) || encerradoEm || new Date().toISOString(),
+  // `inicio` é obrigatório no banco.
+  inicio: dataValida(ciclo.dataInicio) || encerradoEm || SEM_DATA,
   dias: limitar(Math.round(Number(ciclo.diasDoMes)) || 1, 1),
   valor_livre_centavos: limitar(centavos(ciclo.valorMensal) ?? 0, 0),
   encerrado_em: encerradoEm,
@@ -86,7 +106,7 @@ const linhaCiclo = (id, ciclo, encerradoEm) => ({
   saldo_final_centavos: centavos(ciclo.saldoFinal),
 });
 
-// Espera um estado que já passou por garantirIds.
+// Espera um estado que já passou por garantirIds. Não lê o relógio.
 export function estadoParaLinhas(state) {
   const ciclos = [];
   const lancamentos = [];
@@ -103,7 +123,7 @@ export function estadoParaLinhas(state) {
 
   for (const c of state.ciclosAnteriores || []) {
     // Arquivado nunca pode ir sem `encerrado_em`: voltaria como o ciclo atual.
-    const fim = dataValida(c.dataFim) || dataValida(c.dataInicio) || new Date().toISOString();
+    const fim = dataValida(c.dataFim) || dataValida(c.dataInicio) || SEM_DATA;
     juntar(linhaCiclo(c.id, c, fim), c.transacoes);
   }
   if (state.configurado) {

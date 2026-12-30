@@ -286,3 +286,50 @@ test('ciclos com o mesmo início: o aberto é o atual, depois encerramento e id 
     assert.deepEqual(s.ciclosAnteriores.map(c => c.id), ['e', 'c', 'd', 'a']);
   }
 });
+
+// Ciclo atual e arquivados sem data aproveitável.
+const semDatas = () => ({
+  configurado: true, valorMensal: 100, diasDoMes: 30, dataInicio: null, transacoes: [],
+  ciclosAnteriores: [
+    { transacoes: [] },
+    { dataInicio: 'ontem', dataFim: '2026-10-28T12:00:00.000Z', transacoes: [] },
+    { dataInicio: '2026-09-05T03:00:00.000Z', transacoes: [] },
+  ],
+});
+
+test('estadoParaLinhas não lê o relógio: sem datas, as linhas são sempre iguais', async () => {
+  const s = semDatas();
+  const primeira = estadoParaLinhas(s);
+  await new Promise(r => setTimeout(r, 5));
+  assert.deepEqual(estadoParaLinhas(s), primeira);
+  assert.ok(primeira.ciclos.every(c => !isNaN(Date.parse(c.inicio))));
+  assert.equal(primeira.ciclos.filter(c => c.encerrado_em === null).length, 1);
+});
+
+test('garantirIds completa as datas uma vez só e não altera o estado recebido', () => {
+  const s = semDatas();
+  const copia = structuredClone(s);
+  const r = garantirIds(s);
+  assert.deepEqual(s, copia);
+  assert.ok(!isNaN(Date.parse(r.dataInicio)));
+  const [a, b, c] = r.ciclosAnteriores;
+  assert.ok(!isNaN(Date.parse(a.dataInicio)));
+  assert.equal(a.dataFim, a.dataInicio);
+  assert.equal(b.dataInicio, '2026-10-28T12:00:00.000Z');
+  assert.equal(b.dataFim, '2026-10-28T12:00:00.000Z');
+  assert.equal(c.dataFim, '2026-09-05T03:00:00.000Z');
+  assert.equal(garantirIds(r), r);
+});
+
+test('data em número (backup editado à mão) vira texto ISO nas linhas', () => {
+  const ms = Date.parse('2026-10-05T03:00:00.000Z');
+  const iso = '2026-10-05T03:00:00.000Z';
+  const s = garantirIds({
+    configurado: true, valorMensal: 100, diasDoMes: 30, dataInicio: ms,
+    transacoes: [{ tipo: 'gasto', valor: 1, descricao: '', data: ms }],
+    ciclosAnteriores: [{ dataInicio: ms, dataFim: ms, transacoes: [] }],
+  });
+  const { ciclos, lancamentos } = estadoParaLinhas(s);
+  assert.deepEqual(ciclos.map(c => [c.inicio, c.encerrado_em]), [[iso, iso], [iso, null]]);
+  assert.equal(lancamentos[0].data, iso);
+});

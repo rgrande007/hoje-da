@@ -133,6 +133,27 @@ test('lançamento que o banco recusa é contado e não apaga o que já estava sa
   assert.equal(contarIgnorados(antes), 0);
 });
 
+test('lançamentos que mudam de ciclo: salva o ciclo novo, regrava os lançamentos e só então apaga o antigo', () => {
+  const antes = base();
+  const depois = { ...antes, cicloId: '00000000-0000-4000-8000-0000000000aa' };
+  const ops = calcularOperacoes(antes, depois);
+  assert.deepEqual(resumo(ops), [
+    ['salvar', 'ciclos', depois.cicloId],
+    ['salvar', 'lancamentos', gasto.id],
+    ['salvar', 'lancamentos', extra.id],
+    ['apagar', 'ciclos', antes.cicloId],
+  ]);
+  assert.ok(ops.slice(1, 3).every(o => o.linha.ciclo_id === depois.cicloId));
+});
+
+test('ciclos sem data não geram operações depois do garantirIds', () => {
+  const s = garantirIds({
+    ...base(), dataInicio: null,
+    ciclosAnteriores: [{ transacoes: [] }],
+  });
+  assert.deepEqual(calcularOperacoes(s, s), []);
+});
+
 const op = n => ({ tipo: 'apagar', tabela: 'lancamentos', id: String(n) });
 
 test('fila sobrevive a recarregar (lê do armazenamento)', () => {
@@ -154,6 +175,39 @@ test('fila com conteúdo corrompido no armazenamento volta vazia, sem lançar er
     fila.acrescentar([op(1)]);
     assert.deepEqual(fila.ler(), [op(1)]);
   }
+});
+
+test('conteúdo corrompido é copiado para outra chave antes de ser sobrescrito, só uma vez', () => {
+  const armazenamento = memoria({ fila: '{quebrado' });
+  const fila = criarFila(armazenamento, 'fila');
+  fila.ler();
+  assert.equal(armazenamento.getItem('fila_corrompida'), null, 'ler não grava');
+  fila.acrescentar([op(1)]);
+  assert.equal(armazenamento.getItem('fila_corrompida'), '{quebrado');
+  armazenamento.setItem('fila', 'outro lixo');
+  fila.acrescentar([op(2)]);
+  assert.equal(armazenamento.getItem('fila_corrompida'), '{quebrado');
+  assert.deepEqual(fila.ler(), [op(2)]);
+});
+
+test('fila sã não cria cópia', () => {
+  const armazenamento = memoria();
+  const fila = criarFila(armazenamento, 'fila');
+  fila.acrescentar([op(1)]);
+  fila.retirar(1);
+  assert.equal(armazenamento.getItem('fila_corrompida'), null);
+});
+
+test('falha ao copiar o conteúdo corrompido não impede acrescentar', () => {
+  const armazenamento = memoria({ fila: '{quebrado' });
+  const gravar = armazenamento.setItem;
+  armazenamento.setItem = (k, v) => {
+    if (k !== 'fila') throw new Error('QuotaExceededError');
+    gravar(k, v);
+  };
+  const fila = criarFila(armazenamento, 'fila');
+  fila.acrescentar([op(1)]);
+  assert.deepEqual(fila.ler(), [op(1)]);
 });
 
 test('retirar(n) remove só os n primeiros', () => {

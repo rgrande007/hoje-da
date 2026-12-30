@@ -26,7 +26,7 @@ export function calcularOperacoes(antes, depois) {
   const a = antes ? estadoParaLinhas(antes) : VAZIO;
   const d = estadoParaLinhas(depois);
   // O que o banco recusaria continua no aparelho: não é remoção, então não apaga.
-  const presentes = [...d.lancamentos, ...(d.ignorados || [])];
+  const presentes = [...d.lancamentos, ...d.ignorados];
 
   return [
     ...alteradas(a.ciclos, d.ciclos).map(l => salvar('ciclos', l)),
@@ -45,16 +45,33 @@ export const contarIgnorados = state => estadoParaLinhas(state).ignorados.length
 // `armazenamento` tem a interface do localStorage. Se a gravação falhar, o erro sobe
 // para quem chamou saber que as operações não foram guardadas.
 export function criarFila(armazenamento, chave) {
-  function ler() {
-    const texto = armazenamento.getItem(chave);
+  const interpretar = texto => {
     try {
       const ops = JSON.parse(texto);
-      return Array.isArray(ops) ? ops : [];
+      return Array.isArray(ops) ? ops : null;
     } catch {
-      return [];
+      return null;
+    }
+  };
+  const ler = () => interpretar(armazenamento.getItem(chave)) ?? [];
+
+  // Antes de gravar por cima de um conteúdo ilegível, guarda o primeiro que aparecer:
+  // podem ser operações que ainda não foram enviadas.
+  function preservarCorrompida() {
+    try {
+      const texto = armazenamento.getItem(chave);
+      const copia = chave + '_corrompida';
+      if (texto !== null && !interpretar(texto) && armazenamento.getItem(copia) === null) {
+        armazenamento.setItem(copia, texto);
+      }
+    } catch {
+      // A cópia é só uma garantia: se falhar, a fila continua funcionando.
     }
   }
-  const gravar = ops => armazenamento.setItem(chave, JSON.stringify(ops));
+  function gravar(ops) {
+    preservarCorrompida();
+    armazenamento.setItem(chave, JSON.stringify(ops));
+  }
 
   return {
     ler,
