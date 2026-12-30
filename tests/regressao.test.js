@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const { SCRIPT, carregar, criarLocalStorage, dateFixa } = require('./extrair');
 
 const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'novoId', 'parseValorBR', 'dataLancamentoISO', 'dataEditadaISO',
-  'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem', 'usoDoCiclo', 'comAlfa',
+  'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem', 'usoDoCiclo', 'contaDoDia', 'comAlfa',
   'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado'];
 
 function app(opts) {
@@ -800,4 +800,47 @@ test('A09: marcos e títulos de verdade', () => {
   for (const t of ['Esta semana', 'Resumo do ciclo', 'Últimos movimentos', 'Gasto por dia', 'Próximos dias']) {
     assert.match(SCRIPT, new RegExp(`<h2[^>]*>${t}</h2>`), t);
   }
+});
+
+// ── Task 4: "Como chegamos aqui?" com o número do painel (A05) ──────────────
+const linhasDe = conta => plano(conta).linhas.map(l => [l.id, l.rotulo, l.valor]);
+
+test('contaDoDia: as linhas somam o disponível do painel', () => {
+  const { contaDoDia } = app();
+  exige(contaDoDia, 'contaDoDia');
+  const a = contaDoDia({ disponivelHoje: 198.2, valorDiarioBase: 50 }, 18.9, 0); // o caso da auditoria
+  assert.equal(a.total, 198.2);
+  assert.deepEqual(linhasDe(a), [['folga', 'Folga dos dias anteriores', 167.1], ['cota', 'Cota de hoje', 50], ['gasto', 'Gasto de hoje', -18.9]]);
+  // a entrada de hoje tem linha própria e não infla a folga
+  assert.deepEqual(linhasDe(contaDoDia({ disponivelHoje: 298.2, valorDiarioBase: 50 }, 18.9, 100)),
+    [['folga', 'Folga dos dias anteriores', 167.1], ['entradas', 'Entradas de hoje', 100], ['cota', 'Cota de hoje', 50], ['gasto', 'Gasto de hoje', -18.9]]);
+  // primeiro dia: não mostra folga de R$ 0,00
+  assert.deepEqual(linhasDe(contaDoDia({ disponivelHoje: 31.1, valorDiarioBase: 50 }, 18.9)), [['cota', 'Cota de hoje', 50], ['gasto', 'Gasto de hoje', -18.9]]);
+  // sem gasto: a linha do gasto fica, zerada
+  assert.deepEqual(linhasDe(contaDoDia({ disponivelHoje: 50, valorDiarioBase: 50 })), [['cota', 'Cota de hoje', 50], ['gasto', 'Gasto de hoje', 0]]);
+});
+
+test('contaDoDia: dias anteriores no negativo entram na conta', () => {
+  const { contaDoDia } = app();
+  const c = contaDoDia({ disponivelHoje: -79.3, valorDiarioBase: 50 }, 96.4);
+  assert.equal(c.total, -79.3);
+  assert.deepEqual(linhasDe(c), [['folga', 'Saiu do plano nos dias anteriores', -32.9], ['cota', 'Cota de hoje', 50], ['gasto', 'Gasto de hoje', -96.4]]);
+});
+
+test('contaDoDia fecha com calcStats quando a cota é dízima', () => {
+  const { calcStats, contaDoDia } = app({ Date: dateFixa('2026-12-30T12:00:00-03:00') });
+  const stats = calcStats({ valorMensal: 1000, diasDoMes: 30, dataInicio: '2026-12-29T12:00:00-03:00',
+    transacoes: [{ id: 'a', tipo: 'gasto', valor: 10, data: '2026-12-30T10:00:00-03:00' }] });
+  const c = contaDoDia(stats, 10, 0);
+  assert.equal(c.total, stats.disponivelHoje);
+  assert.equal(c.total, 56.67);
+  assert.deepEqual(plano(c).linhas.map(l => [l.id, l.valor]), [['folga', 33.34], ['cota', 33.33], ['gasto', -10]]);
+});
+
+test('a folha usa contaDoDia e os nomes do painel', () => {
+  const folha = corpoDe('function CalculationBreakdownSheet(', 'function UsoDoDiaBar(');
+  assert.ok(folha.includes('contaDoDia(stats, gastosHoje, entradasHoje)'));
+  for (const t of ["'Disponível hoje'", "'Saiu do plano'"]) assert.ok(folha.includes(t), t);
+  for (const t of ['Ainda dá hoje', 'Ainda sobra no plano', 'usedPlanBuffer', 'Quanto foi usado da folga', 'folga restante']) assert.ok(!folha.includes(t), t);
+  assert.ok(corpoDe('function TelaPainel(', 'function TelaEntrada(').includes('entradasHoje'));
 });

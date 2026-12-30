@@ -450,6 +450,23 @@ function usoDoCiclo(totalGastos, valorMensal) {
   return { pct: Math.round(razao * 100), barra: Math.min(razao, 1) };
 }
 
+// A soma que chega ao "Disponível hoje" do painel, em centavos inteiros. A folga é o que falta
+// para fechar a conta, então as linhas sempre somam `total`.
+function contaDoDia(stats, gastosHoje = 0, entradasHoje = 0) {
+  const centavos = v => Math.round(v * 100);
+  const total    = centavos(stats.disponivelHoje);
+  const cota     = centavos(stats.valorDiarioBase);
+  const gasto    = centavos(gastosHoje);
+  const entradas = centavos(entradasHoje);
+  const folga    = total - cota - entradas + gasto;
+  const linhas = [];
+  if (folga !== 0) linhas.push({ id: 'folga', rotulo: folga > 0 ? 'Folga dos dias anteriores' : 'Saiu do plano nos dias anteriores', valor: folga / 100 });
+  if (entradas !== 0) linhas.push({ id: 'entradas', rotulo: 'Entradas de hoje', valor: entradas / 100 });
+  linhas.push({ id: 'cota', rotulo: 'Cota de hoje', valor: cota / 100 });
+  linhas.push({ id: 'gasto', rotulo: 'Gasto de hoje', valor: (0 - gasto) / 100 });
+  return { total: total / 100, linhas };
+}
+
 function getPlanRhythmStatus(stats) {
   const { mediaGastoPorDia, valorDiarioBase, projecaoDiff, diaAtual, totalGastos } = stats;
   const poucosDados = diaAtual < 3 || totalGastos === 0;
@@ -1463,27 +1480,31 @@ function TelaFechamentoCiclo({ state, onNovoMes, onHistorico, onVoltar }) {
 // ═══════════════════════════════════════════════════════════════
 // CalculationBreakdownSheet — Bottom sheet "Como chegamos aqui"
 // ═══════════════════════════════════════════════════════════════
-function CalculationBreakdownSheet({ dailyQuota, todaySpent, carryBeforeToday, availableNow, totalEntradas = 0, onClose }) {
+function CalculationBreakdownSheet({ stats, gastosHoje, entradasHoje, onClose }) {
   const [visible, setVisible] = React.useState(false);
   React.useEffect(() => { const t = setTimeout(() => setVisible(true), 10); return () => clearTimeout(t); }, []);
   const handleClose = () => { setVisible(false); setTimeout(onClose, 350); };
   useEsc(handleClose);
 
-  const todayOverflow   = Math.max(0, todaySpent - dailyQuota);
-  const usedPlanBuffer  = Math.min(carryBeforeToday, todayOverflow);
-  const remainingBuffer = carryBeforeToday - usedPlanBuffer;
-  const withinQuota     = todaySpent <= dailyQuota;
-  const isNegative      = availableNow < 0;
-  const hasCarry        = carryBeforeToday > 0;
+  const conta     = contaDoDia(stats, gastosHoje, entradasHoje);
+  const { total } = conta;
+  const valorDe   = id => conta.linhas.find(l => l.id === id)?.valor ?? 0;
+  const withinQuota    = -valorDe('gasto') <= valorDe('cota');
+  const hasCarry       = valorDe('folga') > 0;
+  const resultPositive = total >= 0;
 
-  const resultPositive = !isNegative;
-  const resultValue    = withinQuota ? dailyQuota - todaySpent : isNegative ? Math.abs(availableNow) : remainingBuffer;
-  const resultTitle    = withinQuota ? 'Ainda dá hoje' : isNegative ? 'Saiu do plano' : 'Ainda sobra no plano';
-  const resultSubtitle = withinQuota
-    ? 'É o que ainda sobra da sua cota de hoje'
-    : isNegative
-      ? 'Você gastou mais do que tinha disponível hoje'
-      : 'É o que sobra da folga dos dias anteriores';
+  const resultTitle    = total < 0 ? 'Saiu do plano' : 'Disponível hoje';
+  const resultValue    = total < 0 ? `−${fmt(Math.abs(total))}` : fmt(total);
+  const resultSubtitle = total < 0
+    ? 'Você gastou mais do que tinha disponível hoje'
+    : !withinQuota
+      ? 'É o que sobra da folga dos dias anteriores'
+      : hasCarry
+        ? 'É a folga dos dias anteriores mais o que sobra da cota de hoje'
+        : 'É o que ainda sobra da sua cota de hoje';
+
+  // Valor de uma linha da soma, com o sinal; zero fica sem sinal
+  const comSinal = v => v === 0 ? fmt(0) : `${v > 0 ? '+' : '−'} ${fmt(Math.abs(v))}`;
 
   const IconCircle = ({ bg, border, emoji }) => (
     <div style={{
@@ -1508,6 +1529,19 @@ function CalculationBreakdownSheet({ dailyQuota, todaySpent, carryBeforeToday, a
       <div style={{ fontSize: 15, fontWeight: 700, color: textoCor(valueColor || T.text), flexShrink: 0 }}>{value}</div>
     </div>
   );
+
+  const ICONES = {
+    folga: hasCarry
+      ? <IconCircle bg={T.greenLight} border={T.green} emoji="✨" />
+      : <IconCircle bg={T.redLight} border={T.red} emoji="⬆️" />,
+    entradas: <IconCircle bg={T.greenLight} border={T.green} emoji="💰" />,
+    cota: <IconCircle bg={T.blueLight} border={T.blue} emoji="📅" />,
+    gasto: <IconCircle bg={T.redLight} border={T.red} emoji="💸" />,
+  };
+  const SUBTITULOS = {
+    cota: 'Valor planejado para hoje',
+    gasto: `lançamentos de hoje, ${new Date().toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'})}`,
+  };
 
   return (
     <div onClick={handleClose} style={{
@@ -1566,43 +1600,8 @@ function CalculationBreakdownSheet({ dailyQuota, todaySpent, carryBeforeToday, a
             <div style={{ fontSize: 13, fontWeight: 700, color: textoCor(resultPositive ? '#3D8A60' : '#9B4A55') }}>{resultTitle}</div>
             <div style={{ fontSize: 12, color: textoCor(resultPositive ? '#3D8A60' : '#9B4A55'), marginTop: 1, opacity: 0.85, lineHeight: '16px' }}>{resultSubtitle}</div>
           </div>
-          <div style={{ fontSize: 17, fontWeight: 800, color: textoCor(resultPositive ? T.green : T.red), flexShrink: 0 }}>{fmt(resultValue)}</div>
+          <div style={{ fontSize: 17, fontWeight: 800, color: textoCor(resultPositive ? T.green : T.red), flexShrink: 0 }}>{resultValue}</div>
         </div>
-
-        {/* EQUAÇÃO — orienta o usuário antes do detalhe */}
-        {!withinQuota && hasCarry && (
-          <div style={{
-            padding: '14px 16px', marginBottom: 12,
-            background: '#F8FAFC', borderRadius: 12,
-            border: '1px solid rgba(15,23,42,0.06)',
-          }}>
-            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
-              {/* Termo 1: folga acumulada */}
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                <span style={{ fontSize: 10, fontWeight: 700, color: textoCor(T.green), background: T.greenLight, padding: '2px 8px', borderRadius: 99, whiteSpace: 'nowrap', letterSpacing: 0.2 }}>folga acumulada</span>
-                <span style={{ fontSize: 13, fontWeight: 800, color: textoCor(T.green), whiteSpace: 'nowrap' }}>+{fmt(carryBeforeToday)}</span>
-              </div>
-              {/* Operador */}
-              <span style={{ fontSize: 17, color: T.textSec, fontWeight: 300, lineHeight: '20px' }}>−</span>
-              {/* Termo 2: passou hoje */}
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                <span style={{ fontSize: 10, fontWeight: 700, color: textoCor(T.red), background: T.redLight, padding: '2px 8px', borderRadius: 99, whiteSpace: 'nowrap', letterSpacing: 0.2 }}>passou hoje</span>
-                <span style={{ fontSize: 13, fontWeight: 800, color: textoCor(T.red), whiteSpace: 'nowrap' }}>{fmt(usedPlanBuffer)}</span>
-              </div>
-              {/* Operador */}
-              <span style={{ fontSize: 17, color: T.textSec, fontWeight: 300, lineHeight: '20px' }}>=</span>
-              {/* Termo 3: resultado */}
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                <span style={{ fontSize: 10, fontWeight: 700, color: textoCor(resultPositive ? T.green : T.red), background: resultPositive ? T.greenLight : T.redLight, padding: '2px 8px', borderRadius: 99, whiteSpace: 'nowrap', letterSpacing: 0.2 }}>
-                  {isNegative ? 'saiu do plano' : 'folga restante'}
-                </span>
-                <span style={{ fontSize: 13, fontWeight: 800, color: textoCor(resultPositive ? T.green : T.red), whiteSpace: 'nowrap' }}>
-                  {isNegative ? `−${fmt(Math.abs(availableNow))}` : fmt(remainingBuffer)}
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* CONTEXTO — sobe para acima das linhas, só quando excedeu */}
         {!withinQuota && (
@@ -1623,86 +1622,24 @@ function CalculationBreakdownSheet({ dailyQuota, todaySpent, carryBeforeToday, a
         {/* LINHAS DE CÁLCULO — prova da conta */}
         <div style={{ marginBottom: 8 }}>
 
-          {/* 1. Valor de hoje */}
+          {conta.linhas.map(({ id, rotulo, valor }) => (
+            <CalcRow
+              key={id}
+              icon={ICONES[id]}
+              title={rotulo}
+              subtitle={SUBTITULOS[id]}
+              value={comSinal(valor)}
+              valueColor={id === 'cota' ? T.text : id === 'gasto' || valor < 0 ? T.red : T.green}
+            />
+          ))}
+
+          {/* Resultado — o mesmo rótulo e valor do bloco do alto */}
           <CalcRow
-            icon={<IconCircle bg={T.blueLight} border={T.blue} emoji="📅" />}
-            title="Cota de hoje"
-            subtitle="Valor planejado para hoje"
-            value={fmt(dailyQuota)}
+            icon={<IconCircle bg={resultPositive ? T.greenLight : T.redLight} border={resultPositive ? T.green : T.red} emoji="=" />}
+            title={resultTitle}
+            value={resultValue}
+            valueColor={resultPositive ? T.green : T.red}
           />
-
-          {/* 2. Gasto de hoje */}
-          <CalcRow
-            icon={<IconCircle bg={T.redLight} border={T.red} emoji="💸" />}
-            title="Gasto de hoje"
-            subtitle={`lançamentos de hoje, ${new Date().toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'})}`}
-            value={fmt(todaySpent)}
-            valueColor={T.red}
-          />
-
-          {/* 3. Folga acumulada — informativo quando dentro da cota e há carry */}
-          {withinQuota && hasCarry && (
-            <div style={{
-              display: 'flex', alignItems: 'center', gap: 10,
-              padding: '12px 0',
-              borderBottom: '1px solid rgba(15,23,42,0.06)',
-            }}>
-              <div style={{
-                width: 36, height: 36, borderRadius: '50%',
-                background: T.greenLight, border: `1.5px solid ${T.green}`,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                flexShrink: 0, fontSize: 16,
-              }}>✨</div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>Folga dos dias anteriores</div>
-                <div style={{ fontSize: 12, color: textoCor('#3D8A60'), marginTop: 2, lineHeight: 1.4 }}>
-                  Você tem mais <strong>{fmt(carryBeforeToday)}</strong> guardados — disponível se precisar usar.
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* 4. Quanto passou — só quando excedeu */}
-          {!withinQuota && (
-            <CalcRow
-              icon={<IconCircle bg={T.redLight} border={T.red} emoji="⬆️" />}
-              title="Quanto você passou hoje"
-              value={fmt(todayOverflow)}
-              valueColor={T.red}
-            />
-          )}
-
-          {/* 4. Folga acumulada — só quando excedeu e há carry */}
-          {!withinQuota && hasCarry && (
-            <CalcRow
-              icon={<IconCircle bg={T.greenLight} border={T.green} emoji="✨" />}
-              title="Folga acumulada"
-              subtitle={totalEntradas > 0 ? 'Dias anteriores + entradas' : 'Dos dias anteriores'}
-              value={`+ ${fmt(carryBeforeToday)}`}
-              valueColor={T.green}
-            />
-          )}
-
-          {/* Conector — torna a causalidade explícita */}
-          {!withinQuota && hasCarry && (
-            <div style={{
-              textAlign: 'center', fontSize: 11, color: T.textSec,
-              paddingTop: 4, paddingBottom: 4, fontWeight: 500,
-            }}>
-              usamos parte dela:
-            </div>
-          )}
-
-          {/* 5. Quanto foi usado da folga — só quando excedeu e há carry */}
-          {!withinQuota && hasCarry && (
-            <CalcRow
-              icon={<IconCircle bg="#FFF3E0" border="#F97316" emoji="🔄" />}
-              title="Quanto foi usado da folga"
-              subtitle="Para cobrir o que passou"
-              value={`− ${fmt(usedPlanBuffer)}`}
-              valueColor={T.red}
-            />
-          )}
 
         </div>
 
@@ -2011,6 +1948,7 @@ function TelaPainel({ state, flashId, flashType, onRegistrarGasto, onAdicionarEx
   const orcamentoUsadoPct = state.valorMensal > 0 ? (stats.totalGastos / (state.valorMensal + stats.totalEntradas)) * 100 : 0;
   const hojeKey = fmtDateKey(new Date().toISOString());
   const gastosHoje = state.transacoes.filter(t => t && t.tipo === 'gasto' && fmtDateKey(t.data) === hojeKey).reduce((s, t) => s + t.valor, 0);
+  const entradasHoje = state.transacoes.filter(t => t && t.tipo === 'extra' && fmtDateKey(t.data) === hojeKey).reduce((s, t) => s + t.valor, 0);
   const isPositive = margemAteHoje >= 0;
   const [showBreakdown, setShowBreakdown] = React.useState(false);
   const accBufferStart = Math.max(0, margemAteHoje + gastosHoje - stats.valorDiarioBase);
@@ -2341,11 +2279,9 @@ function TelaPainel({ state, flashId, flashType, onRegistrarGasto, onAdicionarEx
 
       {showBreakdown && (
         <CalculationBreakdownSheet
-          dailyQuota={stats.valorDiarioBase}
-          todaySpent={gastosHoje}
-          carryBeforeToday={accBufferStart}
-          availableNow={margemAteHoje}
-          totalEntradas={stats.totalEntradas}
+          stats={stats}
+          gastosHoje={gastosHoje}
+          entradasHoje={entradasHoje}
           onClose={() => setShowBreakdown(false)}
         />
       )}
