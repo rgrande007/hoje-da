@@ -451,14 +451,16 @@ function usoDoCiclo(totalGastos, valorMensal) {
 }
 
 // A soma que chega ao "Disponível hoje" do painel, em centavos inteiros. A folga é o que falta
-// para fechar a conta, então as linhas sempre somam `total`.
+// para fechar a conta, então as linhas sempre somam `total`. Um centavo de diferença é só
+// arredondamento: vai para a cota, sem linha de folga.
 function contaDoDia(stats, gastosHoje = 0, entradasHoje = 0) {
   const centavos = v => Math.round(v * 100);
   const total    = centavos(stats.disponivelHoje);
-  const cota     = centavos(stats.valorDiarioBase);
   const gasto    = centavos(gastosHoje);
   const entradas = centavos(entradasHoje);
-  const folga    = total - cota - entradas + gasto;
+  const sobra    = total - centavos(stats.valorDiarioBase) - entradas + gasto;
+  const folga    = Math.abs(sobra) <= 1 ? 0 : sobra;
+  const cota     = total - folga - entradas + gasto;
   const linhas = [];
   if (folga !== 0) linhas.push({ id: 'folga', rotulo: folga > 0 ? 'Folga dos dias anteriores' : 'Saiu do plano nos dias anteriores', valor: folga / 100 });
   if (entradas !== 0) linhas.push({ id: 'entradas', rotulo: 'Entradas de hoje', valor: entradas / 100 });
@@ -1489,19 +1491,23 @@ function CalculationBreakdownSheet({ stats, gastosHoje, entradasHoje, onClose })
   const conta     = contaDoDia(stats, gastosHoje, entradasHoje);
   const { total } = conta;
   const valorDe   = id => conta.linhas.find(l => l.id === id)?.valor ?? 0;
-  const withinQuota    = -valorDe('gasto') <= valorDe('cota');
+  // Compara com a cota real: a linha da cota pode levar um centavo de arredondamento
+  const withinQuota    = Math.round(gastosHoje * 100) <= Math.round(stats.valorDiarioBase * 100);
   const hasCarry       = valorDe('folga') > 0;
+  const temEntrada     = valorDe('entradas') > 0;
   const resultPositive = total >= 0;
 
   const resultTitle    = total < 0 ? 'Saiu do plano' : 'Disponível hoje';
   const resultValue    = total < 0 ? `−${fmt(Math.abs(total))}` : fmt(total);
   const resultSubtitle = total < 0
     ? 'Você gastou mais do que tinha disponível hoje'
-    : !withinQuota
-      ? 'É o que sobra da folga dos dias anteriores'
-      : hasCarry
-        ? 'É a folga dos dias anteriores mais o que sobra da cota de hoje'
-        : 'É o que ainda sobra da sua cota de hoje';
+    : temEntrada || valorDe('folga') < 0
+      ? 'É o resultado da conta abaixo'
+      : !withinQuota
+        ? 'É o que sobra da folga dos dias anteriores'
+        : hasCarry
+          ? 'É a folga dos dias anteriores mais o que sobra da cota de hoje'
+          : 'É o que ainda sobra da sua cota de hoje';
 
   // Valor de uma linha da soma, com o sinal; zero fica sem sinal
   const comSinal = v => v === 0 ? fmt(0) : `${v > 0 ? '+' : '−'} ${fmt(Math.abs(v))}`;
@@ -1603,8 +1609,8 @@ function CalculationBreakdownSheet({ stats, gastosHoje, entradasHoje, onClose })
           <div style={{ fontSize: 17, fontWeight: 800, color: textoCor(resultPositive ? T.green : T.red), flexShrink: 0 }}>{resultValue}</div>
         </div>
 
-        {/* CONTEXTO — sobe para acima das linhas, só quando excedeu */}
-        {!withinQuota && (
+        {/* CONTEXTO — sobe para acima das linhas, só quando excedeu; sem folga, a entrada de hoje já explica a conta */}
+        {!withinQuota && (hasCarry || !temEntrada) && (
           <div style={{
             borderRadius: 12, padding: '10px 14px', marginBottom: 4,
             background: T.blueLight, border: '1px solid rgba(47,111,237,0.15)',

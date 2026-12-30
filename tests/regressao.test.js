@@ -844,3 +844,35 @@ test('a folha usa contaDoDia e os nomes do painel', () => {
   for (const t of ['Ainda dá hoje', 'Ainda sobra no plano', 'usedPlanBuffer', 'Quanto foi usado da folga', 'folga restante']) assert.ok(!folha.includes(t), t);
   assert.ok(corpoDe('function TelaPainel(', 'function TelaEntrada(').includes('entradasHoje'));
 });
+
+const somaEmCentavos = conta => plano(conta).linhas.reduce((s, l) => s + Math.round(l.valor * 100), 0);
+
+test('contaDoDia: um centavo de arredondamento vai para a cota, não vira folga', () => {
+  const { calcStats, contaDoDia } = app({ Date: dateFixa('2026-12-30T12:00:00-03:00') });
+  const stats = calcStats({ valorMensal: 1985.06, diasDoMes: 28, dataInicio: '2026-12-30T12:00:00-03:00',
+    transacoes: [{ id: 'a', tipo: 'gasto', valor: 35.43, data: '2026-12-30T10:00:00-03:00' }] });
+  const real = contaDoDia(stats, 35.43);
+  assert.deepEqual(plano(real).linhas.map(l => l.id), ['cota', 'gasto']);
+  assert.equal(real.total, stats.disponivelHoje);
+  assert.equal(somaEmCentavos(real), Math.round(real.total * 100));
+
+  for (const [disponivelHoje, cota] of [[31.11, 50.01], [31.09, 49.99]]) {
+    const c = contaDoDia({ disponivelHoje, valorDiarioBase: 50 }, 18.9);
+    assert.deepEqual(linhasDe(c), [['cota', 'Cota de hoje', cota], ['gasto', 'Gasto de hoje', -18.9]]);
+    assert.equal(somaEmCentavos(c), Math.round(disponivelHoje * 100));
+  }
+  // com entrada de hoje, a conta também fecha
+  const e = contaDoDia({ disponivelHoje: 131.11, valorDiarioBase: 50 }, 18.9, 100);
+  assert.deepEqual(plano(e).linhas.map(l => [l.id, l.valor]), [['entradas', 100], ['cota', 50.01], ['gasto', -18.9]]);
+  // dois centavos já são folga de verdade
+  assert.deepEqual(linhasDe(contaDoDia({ disponivelHoje: 31.12, valorDiarioBase: 50 }, 18.9)),
+    [['folga', 'Folga dos dias anteriores', 0.02], ['cota', 'Cota de hoje', 50], ['gasto', 'Gasto de hoje', -18.9]]);
+  assert.deepEqual(linhasDe(contaDoDia({ disponivelHoje: 31.08, valorDiarioBase: 50 }, 18.9))[0],
+    ['folga', 'Saiu do plano nos dias anteriores', -0.02]);
+});
+
+test('a folha não fala em folga quando a entrada de hoje ou o negativo explicam o total', () => {
+  const folha = corpoDe('function CalculationBreakdownSheet(', 'function UsoDoDiaBar(');
+  assert.ok(folha.includes("'É o resultado da conta abaixo'"));
+  assert.ok(folha.includes('{!withinQuota && (hasCarry || !temEntrada) && ('));
+});
