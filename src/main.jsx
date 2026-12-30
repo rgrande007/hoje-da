@@ -553,14 +553,14 @@ function Divider({ left = 60 }) {
 
 function ScreenHeader({ title, onBack, right }) {
   return (
-    <div style={{
+    <header style={{
       background: '#FFFFFF', padding: '14px 20px',
       display: 'flex', alignItems: 'center', gap: 6,
       borderBottom: `1px solid rgba(15,23,42,0.06)`,
       position: 'sticky', top: 0, zIndex: 10,
     }}>
       {onBack && (
-        <button onClick={onBack} style={{
+        <button onClick={onBack} aria-label="Voltar" style={{
           background: 'none', border: 'none', cursor: 'pointer',
           width: 44, height: 44, borderRadius: 14,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -569,9 +569,9 @@ function ScreenHeader({ title, onBack, right }) {
           <IcoBack c={T.blue} s={22} />
         </button>
       )}
-      <span style={{ flex: 1, fontSize: 18, fontWeight: 800, color: '#0F172A', letterSpacing: -0.4 }}>{title}</span>
+      <h1 style={{ flex: 1, fontSize: 18, fontWeight: 800, color: '#0F172A', letterSpacing: -0.4 }}>{title}</h1>
       {right}
-    </div>
+    </header>
   );
 }
 
@@ -609,7 +609,7 @@ function MoneyInput({ value, onChange, wrapperStyle = {}, valueStyle = {} }) {
   const pad = ['1','2','3','4','5','6','7','8','9', raw.length > 0 ? 'C' : '','0','⌫'];
 
   return (
-    <div>
+    <div role="group" aria-label="Valor">
       {/* Valor display */}
       <div style={{ textAlign: 'center', padding: '18px 20px 14px', ...wrapperStyle }}>
         <div aria-live="polite" className={noLimite ? 'shake' : undefined} style={{
@@ -804,7 +804,7 @@ function TelaConfig({ onIniciar, saldoAnterior = 0, onCancelar = null, initialCo
       {/* Back — visível só quando há ciclo anterior para retornar */}
       {onCancelar && (
         <div style={{ marginBottom: 4, marginLeft: -6 }}>
-          <button onClick={onCancelar} style={{
+          <button onClick={onCancelar} aria-label="Voltar" style={{
             background: 'none', border: 'none', cursor: 'pointer',
             width: 38, height: 38, borderRadius: 12,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -820,9 +820,9 @@ function TelaConfig({ onIniciar, saldoAnterior = 0, onCancelar = null, initialCo
           <div style={{ width: 6, height: 6, borderRadius: '50%', background: T.blue }} />
           <span style={{ fontSize: 12, fontWeight: 600, color: textoCor(T.blue) }}>Configuração</span>
         </div>
-        <div style={{ fontSize: 26, fontWeight: 800, color: T.text, letterSpacing: -0.8, lineHeight: 1.2 }}>
+        <h1 style={{ fontSize: 26, fontWeight: 800, color: T.text, letterSpacing: -0.8, lineHeight: 1.2 }}>
           {initialConfig ? 'Editar ciclo' : 'Defina o valor do ciclo'}
-        </div>
+        </h1>
         <div style={{ fontSize: 14, color: T.textSec, lineHeight: 1.5, maxWidth: 270, margin: '8px auto 0' }}>
           O valor planejado dividido pelos dias do ciclo vira a sua cota diária.
         </div>
@@ -909,6 +909,7 @@ function TelaConfig({ onIniciar, saldoAnterior = 0, onCancelar = null, initialCo
             ref={inputRef}
             type="text"
             inputMode="decimal"
+            aria-label="Valor do ciclo"
             autoComplete="off"
             value={displayValue}
             onChange={handleChange}
@@ -917,7 +918,7 @@ function TelaConfig({ onIniciar, saldoAnterior = 0, onCancelar = null, initialCo
             onKeyDown={e => { if (e.key === 'Enter') inputRef.current?.blur(); }}
             placeholder="0,00"
             style={{
-              border: 'none', outline: 'none', flex: 1, minWidth: 0,
+              border: 'none', flex: 1, minWidth: 0,
               fontSize: 36, fontWeight: 700,
               color: valor > 0 ? T.text : '#CBD5E1',
               fontFamily: T.font, background: 'transparent', letterSpacing: -1,
@@ -1227,7 +1228,7 @@ function WeeklyMiniChart({ transacoes, valorDiarioBase, onAnalise, showLegend = 
         minHeight: 220,
       }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ fontSize: 18, fontWeight: 800, color: T.text }}>Esta semana</div>
+          <h2 style={{ fontSize: 18, fontWeight: 800, color: T.text }}>Esta semana</h2>
           {onAnalise && (
             <button onClick={onAnalise} style={{
               background: 'none', border: 'none', cursor: 'pointer', padding: '4px 0',
@@ -1339,7 +1340,7 @@ function TelaFechamentoCiclo({ state, onNovoMes, onHistorico, onVoltar }) {
     <div style={{ minHeight: '100%', background: 'linear-gradient(160deg, #0A1628 0%, #163B75 55%, #1E4FA0 100%)', display: 'flex', flexDirection: 'column', fontFamily: T.font, position: 'relative' }} className="screen-enter fundo-escuro">
       {/* Botão voltar */}
       {onVoltar && (
-        <button onClick={onVoltar} style={{
+        <button onClick={onVoltar} aria-label="Voltar" style={{
           position: 'absolute', top: 20, left: 20, zIndex: 10,
           width: 36, height: 36, borderRadius: 12, border: '1px solid rgba(255,255,255,0.2)',
           background: 'rgba(255,255,255,0.1)', cursor: 'pointer',
@@ -1350,9 +1351,9 @@ function TelaFechamentoCiclo({ state, onNovoMes, onHistorico, onVoltar }) {
       )}
       {/* Topo */}
       <div style={{ padding: '56px 24px 0', textAlign: 'center' }}>
-        <div style={{ fontSize: 12, fontWeight: 600, color: 'rgba(255,255,255,0.5)', marginBottom: 20 }}>
+        <h1 style={{ fontSize: 12, fontWeight: 600, color: 'rgba(255,255,255,0.5)', marginBottom: 20 }}>
           Ciclo encerrado
-        </div>
+        </h1>
         <div style={{ fontSize: 64, lineHeight: 1, marginBottom: 16 }}>
           {positivo ? '🏆' : '💪'}
         </div>
@@ -2032,12 +2033,12 @@ function TelaPainel({ state, flashId, flashType, onRegistrarGasto, onAdicionarEx
     <div style={{ background: T.bg, minHeight: '100%', overflowY: 'auto', overflowX: 'hidden', padding: '24px 24px 40px' }}>
 
       {/* ── Header ───────────────────────────────────────────── */}
-      <div style={{ paddingBottom: 20, borderBottom: '1px solid rgba(15,23,42,0.07)' }}>
+      <header style={{ paddingBottom: 20, borderBottom: '1px solid rgba(15,23,42,0.07)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
           {/* "Editar ciclo" fica no menu de opções (engrenagem) */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <img src="/icons/icon-192.png" width="28" height="28" alt="" style={{ borderRadius: 7, flexShrink: 0 }} />
-            <span style={{ fontSize: 22, fontWeight: 800, color: T.text, letterSpacing: -0.5 }}>Hoje Dá</span>
+            <h1 style={{ fontSize: 22, fontWeight: 800, color: T.text, letterSpacing: -0.5 }}>Hoje Dá</h1>
           </div>
           <button onClick={onOpenMenu} aria-label="Abrir opções" style={{
             width: 44, height: 44, borderRadius: 12, cursor: 'pointer',
@@ -2057,7 +2058,7 @@ function TelaPainel({ state, flashId, flashType, onRegistrarGasto, onAdicionarEx
             Dia {stats.diaAtual} de {state.diasDoMes}
           </span>
         </div>
-      </div>
+      </header>
 
       {onTerminarDeTrazer && <LembreteDeTrazer onTerminar={onTerminarDeTrazer} />}
       {avisoEnvio && <AvisoDeEnvio aviso={avisoEnvio} onReenviar={onReenviar} />}
@@ -2228,7 +2229,7 @@ function TelaPainel({ state, flashId, flashType, onRegistrarGasto, onAdicionarEx
             boxShadow: '0 4px 16px rgba(15,23,42,0.06)', border: T.border,
           }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 8 }}>
-              <div style={{ fontSize: 18, fontWeight: 800, color: T.text }}>Resumo do ciclo</div>
+              <h2 style={{ fontSize: 18, fontWeight: 800, color: T.text }}>Resumo do ciclo</h2>
               {rhythm.estado !== 'cedo' && (
                 <span style={{
                   fontSize: 12, fontWeight: 700, color: textoCor(rhythm.cor),
@@ -2276,7 +2277,7 @@ function TelaPainel({ state, flashId, flashType, onRegistrarGasto, onAdicionarEx
         <div style={{ marginTop: 20 }}>
           <div style={{ background: '#FFFFFF', borderRadius: 28, overflow: 'hidden', boxShadow: '0 8px 24px rgba(15,23,42,0.07)', border: '1px solid rgba(15,23,42,0.05)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '24px 24px 16px' }}>
-              <span style={{ fontSize: 18, fontWeight: 800, color: T.text }}>Últimos movimentos</span>
+              <h2 style={{ fontSize: 18, fontWeight: 800, color: T.text }}>Últimos movimentos</h2>
               <button onClick={onHistorico} style={{
                 background: 'none', border: 'none', cursor: 'pointer',
                 fontSize: 15, color: textoCor(T.blue), fontWeight: 700, fontFamily: T.font,
@@ -2503,8 +2504,9 @@ function TelaEntrada({ tipo, onSalvar, onVoltar, initialData = null, minDate = n
               onChange={e => setDesc(e.target.value)}
               placeholder={isGasto ? 'O que foi? (opcional)' : 'De onde veio? (opcional)'}
               maxLength={40}
+              aria-label={isGasto ? 'Descrição do gasto' : 'Descrição da entrada'}
               style={{
-                flex: 1, background: 'none', border: 'none', outline: 'none',
+                flex: 1, background: 'none', border: 'none',
                 fontSize: 14, color: T.text, fontFamily: T.font, fontWeight: 500, padding: '15px 0',
               }}
             />
@@ -2640,8 +2642,9 @@ function TelaHistorico({ transacoes, ciclosAnteriores = [], onExcluir, onEditar,
               value={busca}
               onChange={e => { setBusca(e.target.value); setExpandido(null); }}
               placeholder="Buscar por descrição ou categoria..."
+              aria-label="Buscar lançamentos"
               style={{
-                flex: 1, background: 'none', border: 'none', outline: 'none',
+                flex: 1, background: 'none', border: 'none',
                 fontSize: 14, color: T.text, fontFamily: T.font, fontWeight: 500, padding: '13px 0',
               }}
             />
@@ -2929,7 +2932,7 @@ function TelaAnalise({ state, onVoltar }) {
         <Card>
           <div style={{ padding: '16px 16px 18px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 }}>
-              <span style={{ fontSize: 15, fontWeight: 800, color: T.text }}>Gasto por dia</span>
+              <h2 style={{ fontSize: 15, fontWeight: 800, color: T.text }}>Gasto por dia</h2>
               <span style={{ fontSize: 12, color: T.textTer, fontWeight: 600 }}>
                 dia {diasDecorridos} de {state.diasDoMes}
               </span>
@@ -3066,7 +3069,7 @@ function TelaAnalise({ state, onVoltar }) {
           <div style={{ margin: '12px 16px 0' }}>
             <Card>
               <div style={{ padding: '16px 16px 12px' }}>
-                <div style={{ fontSize: 15, fontWeight: 800, color: T.text, marginBottom: 3 }}>Gastos por categoria</div>
+                <h2 style={{ fontSize: 15, fontWeight: 800, color: T.text, marginBottom: 3 }}>Gastos por categoria</h2>
                 <div style={{ fontSize: 13, color: T.textSec, marginBottom: 14, fontWeight: 500 }}>Toque em uma categoria para ver os lançamentos</div>
                 {catItems.map((c, i) => {
                   const pct = totalCat > 0 ? Math.round((c.total / totalCat) * 100) : 0;
@@ -3126,7 +3129,7 @@ function TelaAnalise({ state, onVoltar }) {
       <div style={{ margin: '12px 16px 0' }}>
         <Card>
           <div style={{ padding: '16px' }}>
-            <div style={{ fontSize: 15, fontWeight: 800, color: T.text, marginBottom: 6 }}>Próximos dias</div>
+            <h2 style={{ fontSize: 15, fontWeight: 800, color: T.text, marginBottom: 6 }}>Próximos dias</h2>
             {diasParaProjetar === 0 ? (
               <div style={{ fontSize: 14, color: T.textSec, lineHeight: 1.5 }}>
                 Hoje é o último dia do ciclo.
@@ -3505,7 +3508,7 @@ function DialogNotificacoes({ onFechar }) {
                 style={{
                   border: `1.5px solid ${T.blue}`, borderRadius: T.r12, padding: '6px 10px',
                   fontSize: 16, fontWeight: 700, color: textoCor(T.blue), background: T.blueLight,
-                  fontFamily: T.font, outline: 'none', cursor: 'pointer',
+                  fontFamily: T.font, cursor: 'pointer',
                 }}
               />
             </div>
@@ -3609,18 +3612,18 @@ function TabBar({ tela, onChange }) {
     { id: 'analise',   label: 'Análise',   icon: c => <IcoChart c={c} s={22} /> },
   ];
   return (
-    <div style={{ background: '#FFFFFF', borderTop: '1px solid rgba(15,23,42,0.07)', display: 'flex', padding: '6px 0 calc(10px + env(safe-area-inset-bottom))', flexShrink: 0 }}>
+    <nav aria-label="Navegação principal" style={{ background: '#FFFFFF', borderTop: '1px solid rgba(15,23,42,0.07)', display: 'flex', padding: '6px 0 calc(10px + env(safe-area-inset-bottom))', flexShrink: 0 }}>
       {tabs.map(tab => {
         const active = tela === tab.id;
         const c = active ? T.blue : T.textTer;
         return (
-          <button key={tab.id} onClick={() => onChange(tab.id)} style={{ flex: 1, border: 'none', background: 'none', cursor: 'pointer', fontFamily: T.font, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, padding: '4px 0' }}>
+          <button key={tab.id} onClick={() => onChange(tab.id)} aria-current={active ? 'page' : undefined} style={{ flex: 1, border: 'none', background: 'none', cursor: 'pointer', fontFamily: T.font, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, padding: '4px 0' }}>
             {tab.icon(c)}
             <span style={{ fontSize: 10, fontWeight: active ? 700 : 500, color: c }}>{tab.label}</span>
           </button>
         );
       })}
-    </div>
+    </nav>
   );
 }
 
@@ -4220,11 +4223,11 @@ function App({ chave = SK, sinc = null, onSair = null, onFaltaConta, trocandoCic
 
   const appContent = (
     <div style={outerStyle}>
-          <div ref={scrollRef} style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
+          <main ref={scrollRef} style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden' }}>
             {!onboardingVisto ? (
               <OnboardingScreen onComecar={handleOnboardingVisto} />
             ) : renderTela(sinc && !state.configurado ? TELAS.config : tela)}
-          </div>
+          </main>
           {onboardingVisto && showTabBar && <TabBar tela={tela} onChange={setTela} />}
           {onboardingVisto && (
             <>

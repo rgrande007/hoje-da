@@ -769,3 +769,35 @@ test('cor de categoria só recebe transparência por comAlfa', () => {
   assert.doesNotMatch(SCRIPT, /\$\{c\.cor\}[0-9A-Fa-f]{2}/);
   assert.equal((SCRIPT.match(/comAlfa\(c\.cor, '(15|28|20)'\)/g) || []).length, 5);
 });
+
+// ── Task 3: foco visível, nomes e marcos (A31, A09) ─────────────────────────
+test('A31: nenhum campo desliga o contorno de foco', () => {
+  assert.ok(!SCRIPT.includes("outline: 'none'"));
+});
+
+test('A09: setas de voltar, campos e navegação têm nome', () => {
+  const tem = (inicio, fim, trecho) => assert.ok(corpoDe(inicio, fim).includes(trecho), `${inicio} sem ${trecho}`);
+  tem('function ScreenHeader(', 'function MoneyInput(', 'aria-label="Voltar"');
+  tem('function TelaConfig(', 'function SpendingGauge(', 'aria-label="Voltar"');
+  tem('function TelaFechamentoCiclo(', 'function CalculationBreakdownSheet(', 'aria-label="Voltar"');
+  tem('function MoneyInput(', 'function NativeDatePicker(', 'role="group" aria-label="Valor"');
+  tem('function TelaConfig(', 'function SpendingGauge(', 'aria-label="Valor do ciclo"');
+  tem('function TelaEntrada(', 'function TelaHistorico(', "aria-label={isGasto ? 'Descrição do gasto' : 'Descrição da entrada'}");
+  tem('function TelaHistorico(', 'function TelaAnalise(', 'aria-label="Buscar lançamentos"');
+  tem('function TabBar(', 'function JanelaRecusa(', '<nav aria-label="Navegação principal"');
+  tem('function TabBar(', 'function JanelaRecusa(', "aria-current={active ? 'page' : undefined}");
+});
+
+test('A09: marcos e títulos de verdade', () => {
+  const cabecalho = corpoDe('function ScreenHeader(', 'function MoneyInput(');
+  assert.match(cabecalho, /<header[\s>]/);
+  assert.match(cabecalho, /<h1[\s>]/);
+  assert.match(corpoDe('function TelaPainel(', 'function TelaEntrada('), /<header[\s>]/);
+  assert.match(corpoDe('function TelaConfig(', 'function SpendingGauge('), /<h1[\s>]/);
+  assert.ok(corpoDe('function App(', 'function TrazerDados(').includes('<main ref={scrollRef}'));
+  assert.match(SCRIPT, /<h1[^>]*>Hoje Dá<\/h1>/);
+  assert.match(SCRIPT, /<h1[^>]*>\s*Ciclo encerrado\s*<\/h1>/);
+  for (const t of ['Esta semana', 'Resumo do ciclo', 'Últimos movimentos', 'Gasto por dia', 'Próximos dias']) {
+    assert.match(SCRIPT, new RegExp(`<h2[^>]*>${t}</h2>`), t);
+  }
+});
