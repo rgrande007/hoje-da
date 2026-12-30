@@ -227,3 +227,14 @@ As telas da Casa que o dono viu (painel no celular e no computador) são da etap
 ## 9. Fica com quem constrói
 
 Medidas exatas, proporção das colunas, o desenho de cada ícone, o interior dos componentes, a ordem em que as telas migram e onde cada token antigo é trocado. Componentes novos de uso geral entram entre `ScreenHeader` e `MoneyInput`, e o trilho logo depois de `TabBar`, para não cair dentro dos trechos que os testes recortam.
+
+## 10. Herdado das correções de uso
+
+Pontos pequenos que a revisão das correções de uso (ramo `etapa-2a-correcoes`) deixou para esta entrega, porque as telas serão refeitas aqui:
+
+- **Enter depois de um clique.** No computador, depois de clicar numa categoria (ou num dígito do teclado desenhado) com o mouse, Enter repete o botão em vez de confirmar. No formulário novo do computador, "digitar o valor, clicar na categoria, Enter" tem de confirmar o lançamento.
+- **Dois contornos em "Valor do ciclo".** O campo mostra a moldura azul dele e o contorno de foco por dentro, já ao abrir a tela. O campo novo tem um contorno só.
+- **Título da tela de erro.** "Algo não funcionou" (`ErrorBoundary`) vira um título de verdade (`h1`).
+- **"113%" em verde no fechamento.** A porcentagem de uso do ciclo pode passar de 100% com a cor de saldo positivo quando houve entrada ou saldo anterior. Decidir a cor junto com o desenho do fechamento.
+- **Fechar o aviso de baixo.** O código que fecha o aviso existe em dois lugares do `App`; a `Janela` única é a hora de juntar.
+- **Janelas e telas novas entram no voltar.** Cada janela nova entra em `ORDEM_DE_FECHAR` e em `aberto`; cada tela nova, em `destinoDoVoltar` e em `aposVoltar` (ver "Decisões de UX" no `CLAUDE.md`). A conferência do voltar com o botão do próprio Chrome, sem toque entre os apertos, repete-se ao fim desta entrega.
