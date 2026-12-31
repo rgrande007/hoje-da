@@ -1,6 +1,8 @@
 // Sincronização de uma pessoa com sessão (src/dados/sessaoSync.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { createRequire } from 'node:module';
 import { chaveBase, chaveEstado, chaveFila } from '../src/dados/cache.js';
 import { estadoParaLinhas } from '../src/dados/converter.js';
 import { avisoDeEnvio, avisoDeIgnorados, criarSincronizador, textoDoBloqueio } from '../src/dados/sessaoSync.js';
@@ -513,8 +515,8 @@ test('textoDoBloqueio diz qual é o item e o que acontece', () => {
   assert.equal(texto(salvar('perfis', {})).item, 'O saldo do ciclo anterior');
   const inteira = tabela => textoDoBloqueio(salvar(tabela, null), formatos, { mudancaInteira: true });
   assert.deepEqual(inteira('ciclos'), {
-    item: 'O backup restaurado', botao: 'Descartar esta restauração',
-    consequencia: 'Esta restauração não pôde ser salva. Ao descartar, este aparelho volta ao que está salvo na sua conta.',
+    item: 'A cópia recuperada', botao: 'Descartar esta recuperação',
+    consequencia: 'Esta recuperação não pôde ser salva. Ao descartar, este aparelho volta ao que está salvo na sua conta.',
   });
   assert.equal(inteira('perfis').consequencia, 'Esta alteração não pôde ser salva. Ao descartar, este aparelho volta ao que está salvo na sua conta.');
 });
@@ -796,4 +798,64 @@ test('envio que falha com a fila vazia não faz o download ser repetido sem para
   travado = true;
   assert.ok((await ap.sinc.sincronizarAgora()).erro);
   assert.deepEqual([ap.sinc.situacao().pendentes, ap.sinc.situacao().refazer], [0, false]);
+});
+
+// ─── Encerrar o ciclo que a pessoa estava vendo, e nenhum outro ─────────────
+const { SCRIPT, carregar } = createRequire(import.meta.url)('./extrair.js');
+const doApp = carregar(['emCentavos', 'calcStats', 'arquivarCiclo', 'preferenciasDe', 'estadoNovoCiclo', 'mesmoCiclo', 'fmtDateKey', 'janelaDoCiclo', 'lancamentosDoCiclo']);
+const trecho = (de, ate) => { const i = SCRIPT.indexOf(de); assert.ok(i >= 0, de); return SCRIPT.slice(i, SCRIPT.indexOf(ate, i)); };
+// "Iniciar próximo ciclo" na janela "Novo ciclo": as funções do App, com o resumo aberto em `visto` e o estado de agora em `state`
+function confirmar(visto, state, sinc) {
+  const feito = { gravou: [], telas: [], avisos: [], janela: true };
+  const ctx = vm.createContext({
+    ...doApp, state, sinc, TELAS: { painel: 'painel', config: 'config' }, cicloVistoRef: { current: visto }, prevStateRef: { current: null }, isNovoCicloRef: { current: false }, trocaAdiadaRef: { current: false },
+    faltaTerminarDeTrazer: () => false, contaNaoConferida: () => false, haptic() {}, persistir: e => { feito.gravou.push(e); return true; }, setState() {}, setTela: t => feito.telas.push(t), setShowNovoMes: v => { feito.janela = v; }, showSnackbar: m => feito.avisos.push(m),
+  });
+  vm.runInContext(`${trecho('function saiuDoCicloVisto(', 'React.useEffect(')}${trecho('function handleNovoMes(', 'function handleCancelarNovoMes(')}confirmarNovoMes({ carregarSaldo: true });`, ctx);
+  return feito;
+}
+
+test('resumo aberto, e outro aparelho encerrou o ciclo e começou outro: confirmar não arquiva nada e mostra o atual', async () => {
+  const a = await aparelho({ estado: ciclo([A1]) }), b = await aparelho({ api: a.api });
+  await b.sincronizar();
+  const visto = a.estado; // A abre o resumo
+  await b.mudar(encerrarDe(b.estado));
+  await b.mudar(ciclo([tx(5)], { cicloId: id(901), dataInicio: '2026-12-21T03:00:00.000Z', ciclosAnteriores: b.estado.ciclosAnteriores }));
+  await a.sincronizar(); // o download não espera a janela
+  assert.equal(a.estado.cicloId, id(901));
+  const r = confirmar(visto, a.estado, a.sinc);
+  assert.deepEqual([r.gravou, r.telas, r.janela, r.avisos.length], [[], ['painel'], false, 1]);
+  assert.match(r.avisos[0], /já foi encerrado em outro aparelho\. Este é o ciclo atual\./);
+  // a fila segue livre, e o ciclo novo continua aberto na conta
+  await a.mudar({ ...a.estado, transacoes: [tx(6), ...a.estado.transacoes] });
+  assert.equal(a.sinc.situacao().pendentes, 0);
+  assert.equal(a.api.tabelas.ciclos.get(id(901)).encerrado_em ?? null, null);
+});
+
+test('resumo aberto, e outro aparelho só encerrou o ciclo: confirmar não arquiva um ciclo vazio', async () => {
+  const a = await aparelho({ estado: ciclo([A1]) }), b = await aparelho({ api: a.api });
+  await b.sincronizar();
+  const visto = a.estado;
+  await b.mudar(encerrarDe(b.estado));
+  await a.sincronizar();
+  const r = confirmar(visto, a.estado, a.sinc);
+  assert.deepEqual([a.estado.configurado, r.gravou, r.telas, r.janela, r.avisos.length], [false, [], [], false, 1]);
+});
+
+test('o mesmo ciclo encerra normalmente: com lançamento ou edição de outro aparelho, e sem login', async () => {
+  const a = await aparelho({ estado: ciclo([A1]) }), b = await aparelho({ api: a.api });
+  await b.sincronizar();
+  const visto = a.estado;
+  await b.mudar({ ...b.estado, valorMensal: 4000, dataInicio: '2026-12-02T03:00:00.000Z', transacoes: [A2, ...b.estado.transacoes] });
+  await a.sincronizar();
+  assert.equal(a.estado.valorMensal, 4000);
+  const r = confirmar(visto, a.estado, a.sinc);
+  assert.deepEqual([r.gravou.length, r.gravou[0].configurado, r.gravou[0].ciclosAnteriores[0].transacoes.length, r.telas, r.avisos], [1, false, 2, ['config'], []]);
+  // sem login não há id: o ciclo é o mesmo enquanto o começo for o mesmo
+  const { cicloId, ...local } = ciclo([A1]);
+  const semLogin = confirmar(local, { ...local, transacoes: [A2, A1] }, null);
+  assert.deepEqual([semLogin.gravou.length, semLogin.telas, semLogin.avisos], [1, ['config'], []]);
+  assert.deepEqual(confirmar(local, { ...local, dataInicio: '2026-12-21T03:00:00.000Z' }, null).gravou, []);
+  // o ciclo que acabou de ganhar o id continua sendo o mesmo
+  assert.equal(doApp.mesmoCiclo(local, ciclo([A1])), true);
 });

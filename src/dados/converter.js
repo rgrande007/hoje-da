@@ -71,6 +71,39 @@ function centavos(valor) {
 }
 const reais = cent => cent / 100;
 
+// ─── Planejado por categoria e grupos (colunas de `perfis`) ─────────────────
+// Campo do estado de cada coluna. No banco o planejado é em centavos inteiros.
+export const CAMPO_DA_COLUNA = { planejado_categorias: 'planejadoCategorias', grupos_categorias: 'gruposCategorias' };
+const GRUPOS = ['essencial', 'desejos'];
+const ehObjeto = v => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+const converterMapa = (mapa, converter) =>
+  Object.fromEntries(Object.entries(mapa).map(([id, v]) => [id, converter(v)]).filter(([, v]) => v !== null));
+const grupoValido = g => GRUPOS.includes(g) ? g : null;
+const centavosPlanejados = valor => { const c = centavos(valor); return c > 0 ? c : null; }; // sem valor, sem planejado
+const reaisPlanejados = c => Number.isInteger(c) && c > 0 ? reais(c) : null;
+
+// As duas pulam o que falta: um cache antigo ou uma conta sem as colunas não dizem que não há planejado,
+// e tomar a ausência como vazio apagaria o que existe do outro lado. Categoria que o app não conhece fica.
+export const preferenciasDoEstado = estado => ({
+  ...(ehObjeto(estado?.planejadoCategorias) && { planejado_categorias: converterMapa(estado.planejadoCategorias, centavosPlanejados) }),
+  ...(ehObjeto(estado?.gruposCategorias) && { grupos_categorias: converterMapa(estado.gruposCategorias, grupoValido) }),
+});
+export const preferenciasDoPerfil = perfil => ({
+  ...(ehObjeto(perfil?.planejado_categorias) && { planejadoCategorias: converterMapa(perfil.planejado_categorias, reaisPlanejados) }),
+  ...(ehObjeto(perfil?.grupos_categorias) && { gruposCategorias: converterMapa(perfil.grupos_categorias, grupoValido) }),
+});
+
+// Mudanças de uma coluna, por categoria: o valor novo, ou null para remover. O que outro
+// aparelho mudou em outra categoria não se perde, porque só estas chaves são trocadas.
+export const mudancasDoMapa = (antes, depois) => Object.fromEntries([...new Set([...Object.keys(antes), ...Object.keys(depois)])]
+  .filter(id => antes[id] !== depois[id]).map(id => [id, depois[id] ?? null]));
+export const aplicarMudancas = (mapa, mudancas) =>
+  Object.fromEntries(Object.entries({ ...mapa, ...mudancas }).filter(([id, v]) => !(id in mudancas) || v !== null));
+
+// O mapa de uma coluna como está na conta, ou null se o perfil não o traz: sobre isso não se grava nada.
+export const mapaDaConta = (perfil, coluna) => ehObjeto(perfil?.[coluna]) ? perfil[coluna] : null;
+
 // O sanitizeState já garante valor > 0, data válida, algum `tipo` e descrição em texto; falta
 // o valor que arredonda para 0 centavos (ou estoura a coluna) e o tipo desconhecido.
 const aceitoPeloBanco = t =>

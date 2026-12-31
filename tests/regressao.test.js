@@ -10,8 +10,11 @@ const { SCRIPT, carregar, criarLocalStorage, dateFixa } = require('./extrair');
 
 const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'novoId', 'parseValorBR', 'dataLancamentoISO', 'dataEditadaISO',
   'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem', 'usoDoCiclo', 'contaDoDia', 'textosDaConta', 'comAlfa', 'TEMPO_AVISO_COM_ACAO',
-  'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado', 'saidaDoFormulario', 'ORDEM_DE_FECHAR', 'destinoDoVoltar', 'aposVoltar', 'niveisAbertos', 'ajusteDoHistorico', 'passosDaPessoa',
-  'aplicarTecla', 'focoDoElemento', 'teclaDoValor'];
+  'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'preferenciasDe', 'GRUPOS', 'emCentavos', 'grupoDaCategoria', 'planoDoEstado', 'totalDoPlano', 'mudancasDoPlano', 'aplicarPlano', 'contaDoPlanejado', 'textoDoPlanejado', 'gastosPorGrupo', 'porcentagensDosGrupos', 'planejadoDigitado', 'LIMITE_DO_PLANEJADO', 'cedoParaComparar', 'avisoDoPlanejado', 'categoriaMaisApertada', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado', 'saidaDoFormulario', 'ORDEM_DE_FECHAR', 'destinoDoVoltar', 'aposVoltar', 'niveisAbertos', 'ajusteDoHistorico', 'passosDaPessoa',
+  'aplicarTecla', 'focoDoElemento', 'teclaDoValor', 'COR_DE_TEXTO', 'textoCor', 'decidirLayout', 'TELAS_EM_COLUNAS', 'TELAS_EM_DUAS_PARTES', 'emDuasPartes', 'larguraDoConteudo', 'avatarDaPessoa', 'tamanhoDoNumero', 'escalaDaSemana', 'pontosDoAcumulado', 'desenhoDoCiclo', 'temPrevisao', 'colunaDoDia', 'TOPO_DO_PAINEL', 'linhasDoPainel', 'larguraDaGrade', 'valorDigitado', 'valorDeTexto', 'valorColado', 'entrouDeUmaVez', 'CATS', 'getCat', 'gastosPorCategoria', 'gastosPorDia', 'eixoDosDias', 'rotulosDasLinhas', 'janelaDoCiclo', 'lancamentosDoCiclo', 'porcentagem', 'diaNoPonto', 'lugarDoValor', 'getPlanRhythmStatus', 'fimDoCiclo', 'textosDoFechamento',
+  'somarDias', 'diasEntre', 'ultimoDiaDoCiclo', 'periodoSugerido', 'periodoDoAtalho', 'quantosFicamFora', 'duracaoDoCiclo', 'contaDoFechamento', 'conclusaoDosGrupos', 'conclusaoDosDias', 'planejadoDoFechamento', 'conclusaoDoPlanejado', 'destaquesDoFechamento', 'cicloAnteriorResumido', 'verboDoResultado', 'temGastoForaDosDias', 'notaDosDiasQueFaltam', 'categoriasDoFechamento', 'semGastoNoCiclo',
+  'textoDosDiasFora', 'valorSugerido', 'gastosDoArquivado', 'getStatusDiario', 'avisoDeSucesso', 'linhaDaVolta', 'semAcento', 'combinaComBusca', 'somaDaLista', 'contar', 'textoDaSoma', 'semanaDoCiclo', 'valoresAcimaDaBarra', 'fundoDoEstado', 'larguraDaDescricao', 'descricaoNaTabelaLarga', 'parteDaBarra', 'diaCurto', 'passouDaCota', 'resumoDoDia', 'textoDoResumo', 'resumoCurto', 'textoDosDiasRestantes',
+  'ORDEM_PADRAO', 'colunasDoPainel', 'ordemDoPainel', 'trocarCartoes', 'moverCartao'];
 
 function app(opts) {
   const a = carregar(NOMES, opts);
@@ -575,7 +578,7 @@ test('desfazer exclusão funciona mesmo rodando depois, e duas vezes não duplic
 });
 
 test('restaurar e recomeçar com sessão avisam que o que está na conta também muda', () => {
-  const i = SCRIPT.indexOf('Restaurar backup?');
+  const i = SCRIPT.indexOf('Recuperar esta cópia?');
   assert.ok(/\{sinc \? '[^']*na sua conta[^']*todos os aparelhos/.test(SCRIPT.slice(i, i + 700)));
   assert.ok(SCRIPT.includes("{sinc ? ', neste aparelho e na sua conta' : ''}"));
 });
@@ -603,7 +606,7 @@ function rodar(nome, fim, contexto, ...args) {
   const anotar = nome => (...a) => { feito.push([nome, ...a]); };
   const base = Object.fromEntries(['haptic', 'persistir', 'setState', 'setTela', 'setImportPending', 'showSnackbar', 'handleCancelarNovoMes'].map(n => [n, anotar(n)]));
   const ctx = vm.createContext({
-    ...base, TELAS: { config: 'config', painel: 'painel' }, state: 'estado', bloqueadoSemInternet: () => false, contaNaoConferida: () => false,
+    ...base, telaDoCiclo: 'painel', TELAS: { config: 'config', painel: 'painel' }, state: 'estado', bloqueadoSemInternet: () => false, contaNaoConferida: () => false,
     faltaTerminarDeTrazer: () => false, avisoImportarBackup: null, trocaAdiadaRef: { current: false }, isNovoCicloRef: { current: false },
     prevStateRef: { current: null }, estadoIniciado: () => 'novo', estadoRestaurado: () => 'restaurado', ...contexto,
   });
@@ -742,9 +745,11 @@ test('fechamento: a porcentagem é a real, só a barra para em 100%', () => {
   assert.deepEqual(plano(usoDoCiclo(750, 1500)), { pct: 50, barra: 0.5 });
   assert.deepEqual(plano(usoDoCiclo(0, 1500)), { pct: 0, barra: 0 });
   assert.deepEqual(plano(usoDoCiclo(100, 0)), { pct: 100, barra: 1 }); // sem valor planejado: como hoje
-  const tela = corpoDe('function TelaFechamentoCiclo(', 'function CalculationBreakdownSheet(');
-  assert.ok(tela.includes('usoDoCiclo(stats.totalGastos, state.valorMensal)'));
-  assert.ok(!tela.includes('Math.round(pct * 100)'));
+  const { contaDoFechamento } = app();
+  const uso = (totalGastos, totalEntradas = 0) => contaDoFechamento({ valorMensal: 1500 }, { totalGastos, totalEntradas, saldoTotalRestante: 1500 + totalEntradas - totalGastos }).pct;
+  assert.deepEqual([uso(1692.9), uso(750), uso(0), uso(900, 300)], [113, 50, 0, 50]);
+  const cartao = componente('CartaoDosGrupos');
+  assert.ok(cartao.includes('{conta.pct}% do que você tinha') && !cartao.includes('Math.round('));
 });
 
 test('editar o ciclo: o título diz "Editar ciclo"', () => {
@@ -765,10 +770,10 @@ test('comAlfa: hexadecimal recebe o alfa colado; oklch recebe o alfa dentro dos 
 test('cor de categoria só recebe transparência por comAlfa', () => {
   const { comAlfa } = app();
   const cores = [...SCRIPT.matchAll(/cor: '(oklch\([^']+\))'/g)].map(m => m[1]);
-  assert.equal(cores.length, 12);
+  assert.equal(cores.length, 14);
   for (const c of cores) assert.match(comAlfa(c, '15'), /^oklch\([^)/]+ \/ 0\.08\)$/);
   assert.doesNotMatch(SCRIPT, /\$\{c\.cor\}[0-9A-Fa-f]{2}/);
-  assert.equal((SCRIPT.match(/comAlfa\(c\.cor, '(15|28|20)'\)/g) || []).length, 5);
+  assert.match(SCRIPT, /comAlfa\(c\.cor, '[0-9A-Fa-f]{2}'\)/);
 });
 
 // ── Task 3: foco visível, nomes e marcos (A31, A09) ─────────────────────────
@@ -778,28 +783,24 @@ test('A31: nenhum campo desliga o contorno de foco', () => {
 
 test('A09: setas de voltar, campos e navegação têm nome', () => {
   const tem = (inicio, fim, trecho) => assert.ok(corpoDe(inicio, fim).includes(trecho), `${inicio} sem ${trecho}`);
-  tem('function ScreenHeader(', 'function MoneyInput(', 'aria-label="Voltar"');
+  assert.ok(componente('ScreenHeader').includes('aria-label="Voltar"'));
   tem('function TelaConfig(', 'function SpendingGauge(', 'aria-label="Voltar"');
   tem('function TelaFechamentoCiclo(', 'function CalculationBreakdownSheet(', 'aria-label="Voltar"');
   tem('function MoneyInput(', 'function NativeDatePicker(', 'role="group" aria-label="Valor"');
   tem('function TelaConfig(', 'function SpendingGauge(', 'aria-label="Valor do ciclo"');
   tem('function TelaEntrada(', 'function TelaHistorico(', "aria-label={isGasto ? 'Descrição do gasto' : 'Descrição da entrada'}");
   tem('function TelaHistorico(', 'function TelaAnalise(', 'aria-label="Buscar lançamentos"');
-  tem('function TabBar(', 'function JanelaRecusa(', '<nav aria-label="Navegação principal"');
-  tem('function TabBar(', 'function JanelaRecusa(', "aria-current={active ? 'page' : undefined}");
 });
 
 test('A09: marcos e títulos de verdade', () => {
-  const cabecalho = corpoDe('function ScreenHeader(', 'function MoneyInput(');
+  const cabecalho = componente('ScreenHeader');
   assert.match(cabecalho, /<header[\s>]/);
   assert.match(cabecalho, /<h1[\s>]/);
-  assert.match(corpoDe('function TelaPainel(', 'function TelaEntrada('), /<header[\s>]/);
   assert.match(corpoDe('function TelaConfig(', 'function SpendingGauge('), /<h1[\s>]/);
   assert.ok(corpoDe('function App(', 'function TrazerDados(').includes('<main ref={scrollRef}'));
-  assert.match(SCRIPT, /<h1[^>]*>Hoje Dá<\/h1>/);
   assert.match(SCRIPT, /<h1[^>]*>\s*Ciclo encerrado\s*<\/h1>/);
-  assert.match(corpoDe('function OnboardingScreen(', 'const SK_NOTIF'), /<h1[^>]*>\s*Organize seus gastos<br \/>do dia a dia\s*<\/h1>/);
-  for (const t of ['Esta semana', 'Resumo do ciclo', 'Últimos movimentos', 'Gasto por dia', 'Próximos dias']) {
+  assert.match(corpoDe('function OnboardingScreen(', 'const SK_NOTIF'), /<h1[^>]*>Quanto ainda dá hoje\?<\/h1>/);
+  for (const t of ['Esta semana', 'Resumo do ciclo', 'Últimos lançamentos', 'Gasto por dia', 'Próximos dias']) {
     assert.match(SCRIPT, new RegExp(`<h2[^>]*>${t}</h2>`), t);
   }
 });
@@ -812,10 +813,10 @@ test('contaDoDia: as linhas somam o disponível do painel', () => {
   exige(contaDoDia, 'contaDoDia');
   const a = contaDoDia({ disponivelHoje: 198.2, valorDiarioBase: 50 }, 18.9, 0); // o caso da auditoria
   assert.equal(a.total, 198.2);
-  assert.deepEqual(linhasDe(a), [['folga', 'Folga dos dias anteriores', 167.1], ['cota', 'Cota de hoje', 50], ['gasto', 'Gasto de hoje', -18.9]]);
+  assert.deepEqual(linhasDe(a), [['folga', 'Margem dos dias anteriores', 167.1], ['cota', 'Cota de hoje', 50], ['gasto', 'Gasto de hoje', -18.9]]);
   // a entrada de hoje tem linha própria e não infla a folga
   assert.deepEqual(linhasDe(contaDoDia({ disponivelHoje: 298.2, valorDiarioBase: 50 }, 18.9, 100)),
-    [['folga', 'Folga dos dias anteriores', 167.1], ['entradas', 'Entradas de hoje', 100], ['cota', 'Cota de hoje', 50], ['gasto', 'Gasto de hoje', -18.9]]);
+    [['folga', 'Margem dos dias anteriores', 167.1], ['entradas', 'Entradas de hoje', 100], ['cota', 'Cota de hoje', 50], ['gasto', 'Gasto de hoje', -18.9]]);
   // primeiro dia: não mostra folga de R$ 0,00
   assert.deepEqual(linhasDe(contaDoDia({ disponivelHoje: 31.1, valorDiarioBase: 50 }, 18.9)), [['cota', 'Cota de hoje', 50], ['gasto', 'Gasto de hoje', -18.9]]);
   // sem gasto: a linha do gasto fica, zerada
@@ -868,7 +869,7 @@ test('contaDoDia: um centavo de arredondamento vai para a cota, não vira folga'
   assert.deepEqual(plano(e).linhas.map(l => [l.id, l.valor]), [['entradas', 100], ['cota', 50.01], ['gasto', -18.9]]);
   // dois centavos já são folga de verdade
   assert.deepEqual(linhasDe(contaDoDia({ disponivelHoje: 31.12, valorDiarioBase: 50 }, 18.9)),
-    [['folga', 'Folga dos dias anteriores', 0.02], ['cota', 'Cota de hoje', 50], ['gasto', 'Gasto de hoje', -18.9]]);
+    [['folga', 'Margem dos dias anteriores', 0.02], ['cota', 'Cota de hoje', 50], ['gasto', 'Gasto de hoje', -18.9]]);
   assert.deepEqual(linhasDe(contaDoDia({ disponivelHoje: 31.08, valorDiarioBase: 50 }, 18.9))[0],
     ['folga', 'Saiu do plano nos dias anteriores', -0.02]);
 });
@@ -878,11 +879,11 @@ test('textosDaConta: título, subtítulo e nota não dizem o que as linhas não 
   exige(textosDaConta, 'textosDaConta');
   const NEGATIVO = 'Você gastou mais do que tinha disponível hoje';
   const CONTA    = 'É o resultado da conta abaixo';
-  const DA_FOLGA = 'É o que sobra da folga dos dias anteriores';
-  const COM_COTA = 'É a folga dos dias anteriores mais o que sobra da cota de hoje';
+  const DA_FOLGA = 'É o que sobra da margem dos dias anteriores';
+  const COM_COTA = 'É a margem dos dias anteriores mais o que sobra da cota de hoje';
   const SO_COTA  = 'É o que ainda sobra da sua cota de hoje';
-  const COM = 'Você gastou mais do que o valor de hoje, então usamos sua folga acumulada para manter o plano equilibrado.';
-  const SEM = 'Você gastou mais do que o valor de hoje e não havia folga acumulada para cobrir a diferença.';
+  const COM = 'Você gastou mais do que o valor de hoje, então usamos sua margem acumulada para manter o plano equilibrado.';
+  const SEM = 'Você gastou mais do que o valor de hoje e não havia margem acumulada para cobrir a diferença.';
   const casos = [
     // [o que é, disponível, cota, gasto, entradas, linhas, subtítulo, nota]
     ['dentro da cota, sem folga',                31.1,  50,    18.9,  0,   'cota gasto',                SO_COTA,  null],
@@ -962,9 +963,10 @@ test('saidaDoFormulario: quando perguntar antes de sair', () => {
 });
 
 test('A06: a pergunta de saída fica presa ao cabeçalho e é anunciada', () => {
-  assert.ok(corpoDe('function ScreenHeader(', 'function MoneyInput(').includes('{abaixo}'));
+  assert.ok(componente('ScreenHeader').includes('{abaixo}'));
   const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
-  assert.ok(tela.includes('abaixo={confirmSaida && ('));
+  assert.ok(tela.includes('const pergunta = confirmSaida && ('));
+  assert.ok(tela.includes('abaixo={pergunta}'));
   assert.ok(tela.includes('role="alert"'));
   assert.ok(tela.includes('saidaDoFormulario({'));
   assert.ok(tela.includes("isEdit ? 'Descartar as alterações?' : 'Sair sem salvar?'"));
@@ -1091,6 +1093,7 @@ test('niveisAbertos: cada passo de voltar desce exatamente um nível, em cada te
   const telas = [
     ...['painel', 'historico', 'analise', 'fechamento', 'gasto', 'extra', 'config'].map(tela => ({ tela })),
     { tela: 'editar', telaDaEdicao: 'painel' }, { tela: 'editar', telaDaEdicao: 'historico' },
+    { tela: 'fechamento', telaDoFechamento: 'historico' }, { tela: 'fechamento', telaDoFechamento: 'analise' },
     { tela: 'config', cicloEmTroca: true }, { tela: 'config', configurado: false, cicloEmTroca: true },
     { tela: 'config', configurado: false }, { tela: 'painel', tutorial: true },
   ];
@@ -1146,7 +1149,7 @@ test('aposVoltar leva aonde os handlers de verdade levam', () => {
   const feito = {};
   const ctx = vm.createContext({
     TELAS: { painel: 'painel', historico: 'historico', config: 'config' }, estadoAoCancelar,
-    state: { configurado: false }, prevStateRef: { current: anterior }, persistir() {},
+    state: { configurado: false }, telaDoCiclo: 'painel', prevStateRef: { current: anterior }, persistir() {},
     setState: v => { feito.state = v; }, setTela: v => { feito.tela = v; },
   });
   vm.runInContext(corpoDe('function handleCancelarNovoMes(', 'function handleEditarCiclo(') + '\nhandleCancelarNovoMes();', ctx);
@@ -1184,7 +1187,8 @@ test('A10: cada janela do App tem lugar na ordem de fechar e sabe como fechar', 
 test('A10: sair da página com um valor por salvar pede confirmação, e só nesse caso', () => {
   const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
   assert.match(tela, /const porSalvar = confirmSaida \|\| saidaDoFormulario\(\{[^}]*salvo: saved \}\) === 'perguntar';/);
-  assert.match(tela, /if \(!porSalvar\) return;[\s\S]*?addEventListener\('beforeunload', segurar\);\s*return \(\) => window\.removeEventListener\('beforeunload', segurar\);\s*\}, \[porSalvar\]\);/);
+  assert.ok(tela.includes('useSegurarSaida(porSalvar);'));
+  assert.match(componente('useSegurarSaida'), /if \(!porSalvar\) return;[\s\S]*?addEventListener\('beforeunload', segurar\);\s*return \(\) => window\.removeEventListener\('beforeunload', segurar\);\s*\}, \[porSalvar\]\);/);
   assert.equal(SCRIPT.split("addEventListener('beforeunload'").length - 1, 1);
 });
 
@@ -1200,4 +1204,2634 @@ test('fmt: valor que arredonda para zero aparece sem o sinal de menos', () => {
   for (const v of [0, -0, 0.004, -0.004, -0.0049, -1e-9]) assert.equal(f(v), 'R$ 0,00', String(v));
   for (const [v, texto] of [[0.01, 'R$ 0,01'], [-0.01, '-R$ 0,01'], [0.005, 'R$ 0,01'], [-0.005, '-R$ 0,01'], [-0.006, '-R$ 0,01'],
     [-0.125, '-R$ 0,13'], [1234.5, 'R$ 1.234,50'], [-1234.5, '-R$ 1.234,50']]) assert.equal(f(v), texto, String(v));
+});
+
+// ── Visual novo, Task 1: paleta, escala e contraste ─────────────────────────
+const ler = (...partes) => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', ...partes), 'utf8');
+const FONTES = () => [SCRIPT, ...['TelaLogin.jsx', 'TelaModoUso.jsx', 'TelaTrazerDados.jsx'].map(lerTela)];
+const componente = nome => {
+  const inicio = SCRIPT.indexOf(`function ${nome}(`);
+  assert.ok(inicio >= 0, `${nome} não existe`);
+  const fim = SCRIPT.slice(inicio + 1).search(/\n(function|const|class) /);
+  return SCRIPT.slice(inicio, fim < 0 ? undefined : inicio + 1 + fim);
+};
+const canal = (hex, i) => parseInt(hex.slice(i, i + 2), 16);
+const luminancia = hex => [1, 3, 5].map(i => canal(hex, i) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+  .reduce((soma, v, i) => soma + v * [0.2126, 0.7152, 0.0722][i], 0);
+const contraste = (a, b) => { const [claro, escuro] = [luminancia(a), luminancia(b)].sort((x, y) => y - x); return (claro + 0.05) / (escuro + 0.05); };
+const sobrepor = (cima, alfa, baixo) => '#' + [1, 3, 5].map(i => Math.round(canal(cima, i) * alfa + canal(baixo, i) * (1 - alfa)).toString(16).padStart(2, '0')).join('');
+const paradas = gradiente => gradiente.match(/#[0-9A-Fa-f]{6}/g);
+function medidasSoltas(trecho) {
+  const achados = [...trecho.matchAll(/fontSize\s*[:=]\s*\{?\s*['"]?\d+|borderRadius:\s*\d+|boxShadow:\s*['"`](?!0 0 0 |none)[^'"`]*|\bT\.(?:r\d+|shadow)\b/g)].map(m => m[0]);
+  for (const m of trecho.matchAll(/\b(?:padding|margin|gap)\w*:\s*(-?\d+\b|'[^']*')/g)) {
+    const numeros = m[1].startsWith("'") ? [...m[1].matchAll(/(\d+(?:\.\d+)?)px/g)].map(x => Number(x[1])) : [Math.abs(Number(m[1]))];
+    if (numeros.some(n => n >= 4 && n % 4 !== 0)) achados.push(m[0]);
+  }
+  return achados;
+}
+const CORES_LIVRES = ['#FFF', '#FFFFFF', 'RGBA(255,255,255', 'RGBA(15,23,42', '#34A853', '#4285F4', '#EA4335', '#FBBC05']; // branco, tinta de sombra e o "G" do Google
+const coresSoltas = trecho => [...trecho.matchAll(/(?<![&\w])#(?:[0-9A-Fa-f]{8}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})\b|rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+/g)]
+  .map(m => m[0].replace(/\s/g, '').toUpperCase()).filter(c => !CORES_LIVRES.includes(c));
+const foraDaEscala = trecho => [...medidasSoltas(trecho), ...coresSoltas(trecho)];
+
+test('auxiliares: medidasSoltas e coresSoltas acham o que está fora da escala', () => {
+  const limpo = "fontSize: T.fTexto, borderRadius: T.rM, boxShadow: T.sombra, padding: '12px 16px', gap: 8, marginTop: 2, color: '#FFF', x: 'rgba(15, 23, 42, 0.07)', y: '&#8217;' <text fontSize={T.fPeq}> boxShadow: `0 0 0 2px ${T.card}, ${T.sombra}`";
+  const sujo = "fontSize: 13, borderRadius: 14, boxShadow: '0 2px 6px rgba(15,23,42,0.2)', padding: '10px 16px', gap: 6, marginTop: 18, <text fontSize=\"10\"> borderRadius: T.r14";
+  assert.deepEqual(foraDaEscala(limpo), []);
+  assert.equal(medidasSoltas(sujo).length, 8);
+  assert.deepEqual(coresSoltas("'#2F6FED' 'rgba(0,0,0,0.5)' '#abc' '#FFFFFF80'"), ['#2F6FED', 'RGBA(0,0,0', '#ABC', '#FFFFFF80']);
+});
+
+test('paleta suave: os valores aprovados', () => {
+  const { T } = app();
+  const esperado = { bg: '#F5F5F8', bgAlt: '#EDEDF2', bgSuave: '#F8F8FB', card: '#FFFFFF', sep: '#E6E6EE', text: '#0F172A', textSec: '#5B6678', textTer: '#5D6B82',
+    marca: '#5464CE', marcaTexto: '#4250B4', marcaClara: '#EEF0FF', marcaMedia: '#BFC5FA', tinta: '#29327B', noPlano: '#4250B4', acento: '#F1A290', lancarTexto: '#3A1206', avisoFundo: '#1E293B',
+    green: '#509F74', greenLight: '#EAF7F0', greenText: '#1F7A4D', yellow: '#DFB965', yellowLight: '#FFF7E3', yellowText: '#8A6400', red: '#D36C73', redLight: '#FDECEF', redText: '#C23B4B' };
+  for (const [nome, valor] of Object.entries(esperado)) assert.equal(T[nome], valor, nome);
+  assert.deepEqual(paradas(T.gradTopo), ['#2F50B1', '#4F59C6', '#7651CC']);
+  assert.deepEqual(paradas(T.gradBotao), ['#3958BF', '#6A4FC7']);
+  assert.deepEqual(paradas(T.gradLancar), ['#F6CBAE', '#F1A589']);
+  assert.match(T.brilhoTopo, /rgba\(255,150,140,0\.20\)/);
+  assert.deepEqual([T.rP, T.rM, T.rG, T.rPilula, T.fNav, T.fPeq, T.fTexto, T.fForte, T.fTitulo, T.fTela, T.fNumero, T.toque], [12, 20, 28, 999, 11, 12, 14, 16, 18, 24, 48, 44]);
+  assert.deepEqual(Object.keys(T).filter(k => /^blue|^shadow$/.test(k)), []);
+});
+
+test('paleta: o azul antigo saiu de todo lugar', () => {
+  const tudo = [...FONTES(), ler('src', 'estilos.css'), ler('index.html'), ler('vite.config.js')].join('\n');
+  for (const cor of ['#2F6FED', '#163B75', '#2560D6', '#EEF4FF', '#EFF6FF', '#2563EB', '#4284F5', '#7BAEFF', '#1E4FA0', '#0A1628', '#3D7FF5', '#2362DB', '#3B5EA6', '#60A5FA', '#F4F8FF', '#F0F6FF']) {
+    assert.ok(!tudo.toLowerCase().includes(cor.toLowerCase()), cor);
+  }
+  for (const rgb of ['47,111,237', '96,165,250', '123,174,255', '22,59,117', '10,22,40']) assert.ok(!tudo.replace(/\s/g, '').includes(`rgba(${rgb}`), rgb);
+  assert.doesNotMatch(tudo, /T\.blue|T\.shadow\b/);
+  assert.doesNotMatch(tudo, /\$\{T\.(grad|brilho)\w+\}[0-9A-Fa-f]{2}\b/);
+});
+
+test('contraste: todo texto mede 4,5:1 ou mais sobre o fundo em que aparece', () => {
+  const { T } = app();
+  const BRANCO = '#FFFFFF';
+  const pares = [];
+  for (const fundo of [T.card, T.bg, T.bgAlt, T.bgSuave, T.marcaClara]) for (const texto of [T.text, T.textSec, T.textTer, T.marcaTexto, T.noPlano, T.tinta]) pares.push([texto, fundo]);
+  for (const [texto, claro] of [[T.greenText, T.greenLight], [T.yellowText, T.yellowLight], [T.redText, T.redLight]]) for (const fundo of [T.card, T.bg, T.bgSuave, claro]) pares.push([texto, fundo]);
+  for (const parada of paradas(T.gradTopo)) pares.push([BRANCO, parada], [BRANCO, sobrepor('#FF968C', 0.20, parada)], [BRANCO, sobrepor(T.tinta, 0.26, parada)]); // limpa, sob o brilho e sob o vidro escuro
+  for (const parada of paradas(T.gradBotao)) pares.push([BRANCO, parada]);
+  for (const parada of paradas(T.gradLancar)) pares.push([T.lancarTexto, parada]);
+  for (const fundo of [T.marcaTexto, T.greenText, T.redText, T.tinta, T.avisoFundo]) pares.push([BRANCO, fundo]);
+  pares.push([T.marcaMedia, T.avisoFundo]);
+  for (const [texto, fundo] of pares) assert.ok(contraste(texto, fundo) >= 4.5, `${texto} sobre ${fundo}: ${contraste(texto, fundo).toFixed(2)}`);
+});
+
+test('textoCor: cada preenchimento tem o seu tom de texto', () => {
+  const { T, textoCor } = app();
+  assert.deepEqual([T.green, T.red, T.yellow, T.marca].map(textoCor), [T.greenText, T.redText, T.yellowText, T.marcaTexto]);
+  assert.equal(textoCor(T.text), T.text);
+});
+
+test('a casca veste as cores dos tokens', () => {
+  const { T } = app();
+  assert.ok(ler('index.html').includes(`<meta name="theme-color" content="${T.tinta}" />`));
+  const vite = ler('vite.config.js');
+  assert.ok(vite.includes(`theme_color: '${T.tinta}'`) && vite.includes(`background_color: '${T.bg}'`));
+  const css = ler('src', 'estilos.css');
+  assert.ok(css.includes(`:focus-visible { outline: 3px solid ${T.marca};`));
+  const valores = Object.values(T).map(v => String(v).toUpperCase());
+  for (const [cor] of css.matchAll(/#[0-9A-Fa-f]{6}\b/g)) assert.ok(valores.includes(cor.toUpperCase()), `${cor} não é token`);
+});
+
+test('fechamento do ciclo: todo texto sobre o gradiente é branco sólido', () => {
+  const tela = componente('TelaFechamentoCiclo');
+  const cores = [...tela.matchAll(/\bcolor:\s*([^,}]+)/g)].map(m => m[1].trim());
+  assert.ok(cores.length > 0);
+  for (const cor of cores) assert.match(cor, /^'#(fff|FFFFFF)'$/);
+});
+
+// ── Visual novo, Task 2: ícones ─────────────────────────────────────────────
+test('ícones: uma família só, em traço', () => {
+  assert.doesNotMatch(SCRIPT, /\bIco[A-Z]\w*/, 'sobrou ícone antigo');
+  const nomes = [...corpoDe('const ICONES = {', 'function Icone(').matchAll(/^  (\w+):/gm)].map(m => m[1]);
+  for (const nome of ['engrenagem', 'esq', 'mais', 'menos', 'pessoa', 'relogio', 'grafico', 'lapis', 'lixo', 'ok', 'fechar', 'busca']) assert.ok(nomes.includes(nome), nome);
+  for (const m of SCRIPT.matchAll(/<Icone[^>]*\bnome="(\w+)"/g)) assert.ok(nomes.includes(m[1]), `ícone sem desenho: ${m[1]}`);
+  for (const m of SCRIPT.matchAll(/\bicone: '(\w+)'/g)) assert.ok(nomes.includes(m[1]), `ícone sem desenho: ${m[1]}`);
+  for (const t of ['viewBox="0 0 24 24"', 'strokeLinecap="round"', 'aria-hidden="true"']) assert.ok(componente('Icone').includes(t), t);
+});
+
+// ── Visual novo, Task 3: formatos, casca e trilho ───────────────────────────
+test('decidirLayout: o formato sai da largura; a altura só diz se a tela é baixa', () => {
+  const { decidirLayout } = app();
+  exige(decidirLayout, 'decidirLayout');
+  const casos = [[320, 568, 'celular', false], [390, 844, 'celular', false], [767, 1024, 'celular', false], [390, 500, 'celular', true],
+    [768, 1024, 'trilho', false], [844, 390, 'trilho', true], [1199, 800, 'trilho', false],
+    [1200, 800, 'largo', false], [1366, 768, 'largo', false], [1440, 900, 'largo', false], [1920, 1080, 'largo', false], [1366, 559, 'largo', true], [1366, 560, 'largo', false]];
+  for (const [largura, altura, formato, baixo] of casos) assert.deepEqual(plano(decidirLayout(largura, altura)), { formato, baixo }, `${largura}×${altura}`);
+  assert.deepEqual(plano(decidirLayout()), { formato: 'celular', baixo: false });
+});
+
+test('larguraDoConteudo: coluna de 560 enquanto a tela não tem colunas', () => {
+  const { larguraDoConteudo } = app();
+  for (const [formato, tela] of [['celular', 'painel'], ['largo', 'config'], ['celular', 'fechamento'], ['largo', 'gasto']]) assert.equal(larguraDoConteudo(formato, tela), 560, `${formato} ${tela}`);
+  for (const tela of ['painel', 'fechamento']) assert.equal(larguraDoConteudo('trilho', tela), null, tela);
+});
+
+test('casca: sem moldura de celular, com trilho ao lado e barra embaixo', () => {
+  assert.doesNotMatch(SCRIPT, /android-frame|AndroidDevice|useIsMobile/);
+  assert.ok(!require('node:fs').existsSync(require('node:path').join(__dirname, '..', 'src', 'android-frame.jsx')));
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  for (const t of ['const layout = useLayout();', '<Trilho ', '<TabBar ', 'larguraDoConteudo(layout.formato, ', 'onLancar={calcStats(state).cicloEncerrado ? undefined : ']) assert.ok(noApp.includes(t), t);
+  for (const nome of ['TabBar', 'Trilho']) {
+    for (const t of ['<nav aria-label="Navegação principal"', "aria-current={active ? 'page' : undefined}", 'ABAS.map(']) assert.ok(componente(nome).includes(t), `${nome}: ${t}`);
+  }
+  assert.ok(componente('Trilho').includes('{onLancar && ('));
+  assert.ok(!ler('vite.config.js').includes('orientation'));
+  const css = ler('src', 'estilos.css');
+  assert.doesNotMatch(css, /^body \{[^}]*align-items/m);
+  assert.ok(!css.includes('max-width: 500px') && !css.includes('min-width: 501px'));
+  assert.doesNotMatch(css, /^::-webkit-scrollbar/m);
+  assert.match(css, /@media \(max-width: 767px\) \{\s*::-webkit-scrollbar \{ width: 0; height: 0; \}/);
+  for (const trecho of [componente('TabBar'), componente('Trilho'), componente('Snackbar')]) assert.deepEqual(foraDaEscala(trecho), []);
+});
+
+// ── Visual novo, Task 4: Janela única ───────────────────────────────────────
+test('Janela: uma só, sobre <dialog>, e ninguém mais desenha sobreposição', () => {
+  const janela = componente('Janela');
+  for (const t of ['<dialog', 'className={', 'aria-modal="true"', '.showModal()', 'onCancel={', 'e.preventDefault()', "addEventListener('close'", '.close()', '[data-foco-inicial]', 'aria-label="Fechar"', 'useLayout()', '{abaixo}', '{rodape}', '{children}']) assert.ok(janela.includes(t), t);
+  assert.equal((SCRIPT.match(/<dialog/g) || []).length, 1);
+  assert.ok(!SCRIPT.includes('role="dialog"'), 'sobrou sobreposição escrita à mão');
+  assert.ok(!SCRIPT.includes('useEsc'));
+  for (const nome of ['CalculationBreakdownSheet', 'DialogReiniciar', 'DialogNotificacoes', 'JanelaRecusa', 'JanelaTerminarDeTrazer', 'JanelaSair']) assert.ok(componente(nome).includes('<Janela'), nome);
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  assert.ok((noApp.match(/<Janela[\s>]/g) || []).length >= 3, 'menu, recomeçar e restaurar');
+  const css = ler('src', 'estilos.css');
+  for (const t of ['dialog.janela {', 'dialog.janela::backdrop { background: rgba(18,16,48,0.5); }', 'dialog.janela-leve::backdrop { background: rgba(18,16,48,0.24); }']) assert.ok(css.includes(t), t);
+  for (const nome of ['Janela', 'CalculationBreakdownSheet', 'DialogReiniciar', 'DialogNotificacoes', 'JanelaRecusa', 'JanelaTerminarDeTrazer', 'JanelaSair']) assert.deepEqual(foraDaEscala(componente(nome)), [], nome);
+});
+
+test('o aviso de baixo é fechado num lugar só', () => {
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  assert.ok(corpoDe('function handleExcluir(', 'function handleNovoMes(').includes('fecharAviso()'));
+  assert.equal((noApp.match(/clearTimeout\(snackTimerRef\.current\)/g) || []).length, 2); // ao mostrar e em fecharAviso
+});
+
+test('Janela: um Esc que o navegador não deixa segurar pede para fechar uma vez só', () => {
+  // esse Esc dispara `cancel` (não cancelável) e depois `close`; só o segundo chama onFechar
+  assert.match(componente('Janela'), /onCancel=\{e => \{ e\.preventDefault\(\); if \(e\.cancelable\) onFechar\(\); \}\}/);
+});
+
+test('aviso que nasce com uma janela aberta aparece dentro dela', () => {
+  // fora do <dialog> ele ficaria atrás do véu, sem toque e sem ser anunciado
+  assert.match(componente('Janela'), /<Snackbar \{\.\.\.React\.useContext\(AvisoAtual\)\} \/>/);
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  assert.ok(noApp.includes('<AvisoAtual.Provider value={{ message: showRecusa ? undefined : snackbar?.message, action: snackbar?.action, onAction: snackbar?.onAction }}>'));
+  assert.ok(noApp.includes('atrasDeJanela={algoAberto}'));
+});
+
+// ── Visual novo, Task 5: foto e "Conta e ajustes" ───────────────────────────
+test('avatarDaPessoa: foto, inicial ou engrenagem', () => {
+  const { avatarDaPessoa } = app();
+  exige(avatarDaPessoa, 'avatarDaPessoa');
+  const pessoa = { nome: 'Pessoa Exemplo', foto_url: 'https://exemplo.test/foto.png', email: 'pessoa@exemplo.test' };
+  const casos = [
+    [null, false, { tipo: 'engrenagem' }],
+    [pessoa, false, { tipo: 'foto', url: 'https://exemplo.test/foto.png', inicial: 'P' }],
+    [pessoa, true, { tipo: 'inicial', inicial: 'P' }],                                    // a foto não carregou
+    [{ ...pessoa, foto_url: null }, false, { tipo: 'inicial', inicial: 'P' }],
+    [{ ...pessoa, foto_url: 'http://exemplo.test/foto.png' }, false, { tipo: 'inicial', inicial: 'P' }],
+    [{ ...pessoa, foto_url: 'javascript:alert(1)' }, false, { tipo: 'inicial', inicial: 'P' }],
+    [{ nome: '  ', foto_url: null, email: 'zeta@exemplo.test' }, false, { tipo: 'inicial', inicial: 'Z' }],
+    [{ nome: ' ótima pessoa', foto_url: null, email: null }, false, { tipo: 'inicial', inicial: 'Ó' }],
+    [{ nome: null, foto_url: null, email: null }, false, { tipo: 'inicial', inicial: '?' }],
+    [{}, false, { tipo: 'inicial', inicial: '?' }],
+  ];
+  for (const [p, falhou, esperado] of casos) assert.deepEqual(plano(avatarDaPessoa(p, falhou)), esperado, JSON.stringify(p));
+});
+
+test('foto: a conta chega ao App e abre "Conta e ajustes"', () => {
+  assert.match(SCRIPT, /import \{[^}]*\bdadosDaConta\b[^}]*\} from '\.\/dados\/api\.js';/);
+  assert.ok(corpoDe('function PortaoDeSessao(', 'ReactDOM.createRoot').includes('pessoa={usuario && { ...dadosDaConta(usuario), email: usuario.email }}'));
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  for (const t of ["titulo={pessoa ? 'Conta e ajustes' : 'Ajustes'}", 'variante="lado"', 'pessoa={pessoa}']) assert.ok(noApp.includes(t), t);
+  assert.doesNotMatch(noApp, /\bico: /, 'item do menu ainda com emoji');
+  for (const [rotulo, icone] of [['Editar ciclo', 'lapis'], ['Novo ciclo', 'repetir'], ['Lembretes diários', 'sino'], ['Guardar uma cópia', 'baixar'], ['Recuperar uma cópia', 'subir'], ['Trazer dados deste aparelho', 'pasta'], ['Modo de uso', 'pessoas'], ['Como funciona?', 'ajuda'], ['Recomeçar do zero', 'lixo'], ['Sair', 'sair']]) {
+    assert.ok(noApp.split('\n').find(l => l.includes(`label: '${rotulo}'`)).includes(`icone: '${icone}'`), rotulo);
+  }
+  for (const t of ['avatarDaPessoa(pessoa, falhou)', 'referrerPolicy="no-referrer"', 'onError={', 'alt=""']) assert.ok(componente('Avatar').includes(t), t);
+  assert.ok(componente('BotaoDaConta').includes("aria-label={pessoa ? 'Conta e ajustes' : 'Ajustes'}"));
+  assert.ok(componente('Trilho').includes('<BotaoDaConta'));
+  assert.ok(corpoDe('function TelaPainel(', 'function TelaEntrada(').includes('{botaoDaConta}'));
+  assert.ok(!SCRIPT.includes('aria-label="Abrir opções"'));
+  for (const nome of ['Avatar', 'BotaoDaConta']) assert.deepEqual(foraDaEscala(componente(nome)), [], nome);
+});
+
+test('Janela baixa: altura do conteúdo, e o painel inteiro rola quando quase não há altura', () => {
+  const janela = componente('Janela');
+  assert.ok(!janela.includes("height: baixo ? '100%'"), 'janela curta esticada até a altura toda');
+  for (const t of ["maxHeight: baixo ? '100%' : '92%'", "maxHeight: baixo ? '100%' : 'calc(100% - 48px)'", 'const rolaInteira = altura < 360;', "overflowY: rolaInteira ? 'auto' : 'hidden'", "rolaInteira ? { flexShrink: 0 }"]) assert.ok(janela.includes(t), t);
+});
+
+test('menu: o foco inicial é o primeiro item', () => {
+  assert.ok(corpoDe('function App(', 'function TrazerDados(').includes('data-foco-inicial={i === 0 || undefined}'));
+});
+
+test('Janela: sem o botão que a abriu, o foco vai para o botão da conta', () => {
+  assert.ok(componente('Janela').includes("if (!quemAbriu.isConnected) document.querySelector('[data-botao-da-conta]')?.focus();"));
+  assert.ok(componente('BotaoDaConta').includes('data-botao-da-conta'));
+});
+
+// ── Visual novo, Task 6: Hoje no celular ────────────────────────────────────
+test('tamanhoDoNumero: o número principal cabe na largura que tem', () => {
+  const { tamanhoDoNumero } = app();
+  exige(tamanhoDoNumero, 'tamanhoDoNumero');
+  const casos = [ // [texto, máximo, largura útil, tamanho]
+    ['R$ 71,40', 48, 310, 48], ['R$ 1.234,56', 48, 310, 48], ['-R$ 12.345,67', 48, 310, 42],
+    ['R$ 1.000.000,00', 48, 240, 28], ['R$ 100.000.000,00', 48, 200, 24],
+    ['R$ 71,40', 84, 340, 75], ['-R$ 0,05', 84, 340, 75], ['R$ 1.234,56', 84, 340, 55],
+  ];
+  for (const [texto, maximo, largura, tamanho] of casos) {
+    assert.equal(tamanhoDoNumero(texto, maximo, largura), tamanho, texto);
+    if (tamanho > 24) assert.ok(0.56 * texto.length * tamanho <= largura, `${texto} não cabe`);
+  }
+});
+
+test('Hoje no celular: faixa do topo, cartão branco e gráfico na família da marca', () => {
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  for (const t of ['<FaixaDoTopo', "titulo={formato === 'celular' ? 'Hoje Dá' : 'Hoje'}", '{botaoDaConta}', 'tamanhoDoNumero(']) assert.ok(painel.includes(t), t);
+  const faixa = componente('FaixaDoTopo');
+  assert.match(faixa, /<header[\s>]/);
+  assert.match(faixa, /<h1[^>]*>\{titulo\}<\/h1>/);
+  for (const t of ['background: T.gradTopo', '<Brilho T={T} />', 'fundo-escuro']) assert.ok(faixa.includes(t), t);
+  assert.ok(faixa.includes('{ largo: 36, trilho: 24, celular: 16 }[formato]')); // o mesmo respiro lateral da grade: o título alinha com os cartões
+  const semana = componente('WeeklyMiniChart');
+  for (const t of ['T.marcaMedia', 'T.acento', 'Dias anteriores', 'Acima da cota', 'Dias que faltam']) assert.ok(semana.includes(t), t);
+  assert.doesNotMatch(semana, /T\.(green|yellow|red)/);
+  assert.ok(corpoDe('function App(', 'function TrazerDados(').includes('<BotaoDaConta pessoa={pessoa} onAbrir={() => setShowMenu(true)} sobreFaixa />'));
+  for (const trecho of [faixa, semana, corpoDe('function UsoDoDiaBar(', 'function TelaEntrada(')]) assert.deepEqual(foraDaEscala(trecho), []);
+});
+
+test('escalaDaSemana: o gráfico cabe na altura e a cota continua legível', () => {
+  const { escalaDaSemana } = app();
+  exige(escalaDaSemana, 'escalaDaSemana');
+  const casos = [ // [valores, cota, linha da cota, alturas], com 108 de altura
+    [[0, 25, 50], 50, 72, [0, 36, 72]],        // ninguém passou
+    [[50, 75], 50, 72, [72, 108]],             // passou pouco: mesma régua em cima e embaixo
+    [[50, 100], 50, 54, [54, 108]],            // o dobro da cota: a régua encolhe por igual
+    [[25, 50, 700], 50, 36, [18, 36, 108]],    // muito acima: só o pedaço acima da cota é comprimido
+    [[0, 0], 50, 72, [0, 0]],
+    [[0, 30, 60], 0, 0, [0, 54, 108]],         // sem cota
+  ];
+  for (const [valores, cota, linha, alturas] of casos) {
+    const r = escalaDaSemana(valores, cota, 108);
+    assert.deepEqual([r.linha, ...r.alturas].map(Math.round), [linha, ...alturas], `${valores} com cota ${cota}`);
+  }
+});
+
+test('Hoje no celular: o anel de foco de um aviso-botão fica dentro do cartão branco', () => {
+  const { T } = app();
+  // por fora ele cairia no gradiente da faixa, onde a cor do anel não chega a 3:1
+  for (const parada of paradas(T.gradTopo)) assert.ok(contraste(T.marca, parada) < 3, parada);
+  assert.ok(contraste(T.marca, T.card) >= 3);
+  assert.match(SCRIPT, /const BOTAO_DE_CARTAO = \{[^}]*outlineOffset: -4\b/);
+  assert.equal((corpoDe('function AvisoDeEnvio(', 'function TelaEntrada(').match(/style=\{BOTAO_DE_CARTAO\}/g) || []).length, 1); // só o de envio: o ciclo encerrado tem um botão só, o do cartão do dia
+});
+
+test('Hoje no celular: frase e links em 14, "Recebi" verde-claro e até cinco movimentos', () => {
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  assert.match(SCRIPT, /const LINK_DE_CARTAO = \{[^}]*fontSize: T\.fTexto/);
+  assert.match(painel, /fontSize: T\.fTexto[^}]*\}\}>\s*Como chegamos aqui\?/);
+  assert.match(painel, /fontSize: T\.fTexto[^}]*\}\}>\s*\{noTx \?/);
+  assert.match(painel, /background: T\.greenLight, border: `2px solid \$\{T\.green\}`, color: T\.greenText/);
+  assert.ok(painel.includes('.slice(0, 5)'));
+});
+
+test('Hoje no celular: sem alfa colado, sem texto apagado e alvos de 44', () => {
+  const { T, textoCor } = app();
+  for (const trecho of [componente('WeeklyMiniChart'), corpoDe('function UsoDoDiaBar(', 'function TelaEntrada(')]) {
+    assert.doesNotMatch(trecho, /\$\{[^}]*(?:[cC]or|[cC]olor|T\.\w+)\}[0-9A-Fa-f]{2}\b/);
+    assert.doesNotMatch(trecho, /[cC]ol?or \+ '/);
+    assert.doesNotMatch(trecho, /opacity:/);
+  }
+  assert.ok(componente('UsoDoDiaBar').includes('background: textoCor(balloonColor)'), 'balão com texto branco sobre o tom de texto');
+  for (const cor of [T.red, T.yellow, T.marca]) assert.ok(contraste('#FFFFFF', textoCor(cor)) >= 4.5, cor);
+  assert.match(SCRIPT, /const LINK_DE_CARTAO = \{\s*minHeight: T\.toque, minWidth: T\.toque/);
+  for (const rotulo of ['Como chegamos aqui?', 'Ver análise', 'Ver tudo']) {
+    const antes = SCRIPT.slice(0, SCRIPT.search(new RegExp(`>\\s*${rotulo.replace('?', '\\?')}\\s*</button>`)));
+    assert.match(antes.slice(antes.lastIndexOf('<button')), /minHeight: T\.toque|style=\{LINK_DE_CARTAO\}/, rotulo);
+  }
+});
+
+// ── Visual novo, Task 7: Hoje no computador ─────────────────────────────────
+test('pontosDoAcumulado: planejado, gasto e a distância de hoje', () => {
+  const state = { configurado: true, valorMensal: 1500, diasDoMes: 30, dataInicio: '2026-12-27T12:00:00-03:00', transacoes: [
+    { id: 'a', tipo: 'gasto', valor: 20, data: '2026-12-27T10:00:00-03:00' },
+    { id: 'b', tipo: 'extra', valor: 60, data: '2026-12-28T09:00:00-03:00' },
+    { id: 'c', tipo: 'gasto', valor: 12.9, data: '2026-12-29T23:30:00-03:00' }, // tarde da noite: ainda é o dia 3
+    { id: 'd', tipo: 'gasto', valor: 18.9, data: '2026-12-30T08:00:00-03:00' },
+    { id: 'e', tipo: 'gasto', valor: 999, data: '2026-12-20T08:00:00-03:00' },  // antes do ciclo: fora
+  ] };
+  const { calcStats, pontosDoAcumulado } = app({ Date: dateFixa('2026-12-30T12:00:00-03:00') });
+  exige(pontosDoAcumulado, 'pontosDoAcumulado');
+  const stats = calcStats(state);
+  const p = plano(pontosDoAcumulado(state, stats));
+  assert.deepEqual([p.dias, p.hoje, p.planejado.length, p.teto], [30, 4, 31, 1560]);
+  assert.deepEqual(p.planejado.slice(0, 6), [0, 50, 160, 210, 260, 310]);
+  assert.equal(p.planejado[30], 1560);
+  assert.deepEqual(p.gasto, [0, 20, 20, 32.9, 51.8]);
+  assert.equal(Math.round((p.planejado[p.hoje] - p.gasto[p.hoje]) * 100) / 100, stats.disponivelHoje); // 208,20: o número do cartão
+  assert.deepEqual(p.projecao, { dia: 30, valor: 388.5 });
+
+  const depois = app({ Date: dateFixa('2027-02-10T12:00:00-03:00') }); // ciclo encerrado
+  const fim = plano(depois.pontosDoAcumulado(state, depois.calcStats(state)));
+  assert.deepEqual([fim.hoje, fim.gasto.length, fim.projecao.valor], [30, 31, fim.gasto[30]]);
+
+  const quebrado = { ...state, diasDoMes: 30.4 }, statsQuebrado = calcStats(quebrado); // dias com fração: arredonda, como o sanitizeState
+  const q = plano(pontosDoAcumulado(quebrado, statsQuebrado));
+  assert.deepEqual([q.dias, q.planejado.length, Math.round((q.planejado[q.hoje] - q.gasto[q.hoje]) * 100) / 100], [30, 31, statsQuebrado.disponivelHoje]);
+});
+
+test('Hoje no computador: colunas, conta aberta e gráfico novo', () => {
+  const { larguraDoConteudo } = app();
+  assert.deepEqual([larguraDoConteudo('largo', 'painel'), larguraDoConteudo('trilho', 'painel'), larguraDoConteudo('celular', 'painel')], [1768, null, 560]);
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  for (const t of ["titulo={formato === 'celular' ? 'Hoje Dá' : 'Hoje'}", "{formato !== 'celular' && <GraficoDoCiclo ", '<LinhasDaConta ', 'useLayout()', "larguraDoConteudo(formato, 'painel')"]) assert.ok(painel.includes(t), t);
+  const grafico = componente('GraficoDoCiclo');
+  for (const t of ['pontosDoAcumulado(state, stats)', 'role="img"', 'aria-label="Gasto acumulado no ciclo comparado com o planejado"', 'Gasto real', 'Planejado', 'No ritmo atual']) assert.ok(grafico.includes(t), t);
+  assert.doesNotMatch(grafico, /T\.(green|yellow|red)/);
+  assert.ok(corpoDe('function CalculationBreakdownSheet(', 'function UsoDoDiaBar(').includes('function LinhasDaConta('));
+  assert.ok(componente('CalculationBreakdownSheet').includes('<LinhasDaConta '));
+  for (const trecho of [grafico, componente('LinhasDaConta'), painel]) assert.deepEqual(foraDaEscala(trecho), []);
+});
+
+test('Hoje no computador: dez movimentos ou os que couberem, editar e apagar em cada um, e o celular com cinco', () => {
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  for (const t of ["(formato === 'celular' ? recentes.slice(0, 5) : recentes.slice(0, linhas)).map(", 'nome="lapis"', 'nome="lixo"', 'aria-label={`Editar ${']) assert.ok(painel.includes(t), t);
+  // os avisos que põem o número em dúvida vêm antes do cartão do dia em qualquer formato
+  assert.equal((painel.match(/\{avisosDoNumero\}\{cartaoDoDia\}/g) || []).length, 2);
+});
+
+test('Hoje no computador: a primeira coluna acompanha a janela, e o número acompanha a coluna', () => {
+  const { colunaDoDia } = app();
+  exige(colunaDoDia, 'colunaDoDia');
+  assert.deepEqual([1200, 1280, 1366, 1440, 1920].map(l => Math.round(colunaDoDia('largo', l))), [340, 356, 383, 400, 400]);
+  assert.deepEqual([768, 1199].map(l => colunaDoDia('trilho', l)), [299.5, 515]);
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  for (const t of ["'clamp(340px, 32%, 400px) minmax(0, 1fr) min((100% - 48px - clamp(340px, 32%, 400px)) / 2, 520px)'", 'colunaDoDia(formato, largura)']) assert.ok(painel.includes(t), t);
+});
+
+test('previsão: a frase do resumo e o gráfico usam a mesma condição', () => {
+  const { calcStats, pontosDoAcumulado, desenhoDoCiclo, temPrevisao } = app({ Date: dateFixa('2026-12-30T12:00:00-03:00') });
+  exige(temPrevisao, 'temPrevisao');
+  const casos = [ // [início, gasto, tem previsão]
+    ['2026-12-30', 150, false], ['2026-12-29', 150, false], ['2026-12-28', 150, true], ['2026-12-20', 0, false], ['2026-12-20', 40, true]];
+  for (const [inicio, valor, tem] of casos) {
+    const state = { valorMensal: 1500, diasDoMes: 30, dataInicio: `${inicio}T12:00:00-03:00`, transacoes: valor ? [{ id: 'a', tipo: 'gasto', valor, data: '2026-12-30T10:00:00-03:00' }] : [] };
+    const stats = calcStats(state), d = plano(desenhoDoCiclo(pontosDoAcumulado(state, stats), stats, 380));
+    assert.deepEqual([temPrevisao(stats), d.projetada.length > 0, d.rotulos.some(r => r.id === 'fim')], [tem, tem, tem], `${inicio} ${valor}`);
+    if (!tem) assert.equal(d.yPlanejado, 18); // uma previsão que não aparece também não achata o desenho
+  }
+  // definida uma vez só: ninguém refaz a conta por fora
+  assert.ok(corpoDe('function TelaPainel(', 'function TelaEntrada(').includes('const temProjecao = temPrevisao(stats);'));
+  assert.equal((SCRIPT.match(/diaAtual >= 3 && stats\.totalGastos > 0/g) || []).length, 1);
+});
+
+test('desenhoDoCiclo: rótulos sem encostar em outro rótulo, em linha ou na borda', () => {
+  const agora = '2026-12-30T12:00:00-03:00';
+  const { calcStats, pontosDoAcumulado, desenhoDoCiclo } = app({ Date: dateFixa(agora) });
+  exige(desenhoDoCiclo, 'desenhoDoCiclo');
+  const atras = n => new Date(new Date(agora).getTime() - n * 86400000).toISOString();
+  const casos = [];
+  for (const [valorMensal, diasDoMes] of [[1500, 30], [1000000, 30], [350, 7], [2000, 45], [90, 1]])
+    for (const passados of [0, 2, 5, 11, 28, 29, 44, 50])
+      for (const uso of [0, 0.3, 0.95, 1.05, 2, 12])
+        for (const entrada of [0, valorMensal / 4])
+          for (const largura of [258, 335, 483]) casos.push({ valorMensal, diasDoMes, passados, uso, entrada, largura });
+  for (const c of casos) {
+    const dia = Math.min(c.passados + 1, c.diasDoMes), cota = c.valorMensal / c.diasDoMes;
+    const transacoes = Array.from({ length: dia }, (_, i) => ({ id: `g${i}`, tipo: 'gasto', valor: cota * c.uso, data: atras(c.passados - i) }));
+    if (c.entrada) transacoes.push({ id: 'e', tipo: 'extra', valor: c.entrada, data: atras(Math.floor(c.passados / 2)) });
+    const state = { valorMensal: c.valorMensal, diasDoMes: c.diasDoMes, dataInicio: atras(c.passados), transacoes };
+    const stats = calcStats(state);
+    const d = plano(desenhoDoCiclo(pontosDoAcumulado(state, stats), stats, c.largura));
+    const nome = JSON.stringify(c);
+    const caixas = [...d.rotulos, ...d.eixo].map(r => ({ ...r, x1: r.x + r.w, y0: r.y - 10 * d.u, y1: r.y + 3 * d.u }));
+    for (const [i, a] of caixas.entries()) {
+      assert.ok(a.x >= 5.9 && a.x1 <= 450.1 && a.y0 >= 17.9 - 16 * d.u, `${a.id} sai do desenho ${nome}`);
+      for (const b of caixas.slice(i + 1)) assert.ok(a.x1 <= b.x || b.x1 <= a.x || a.y1 <= b.y0 || b.y1 <= a.y0, `${a.id} sobre ${b.id} ${nome}`);
+    }
+    for (const r of caixas.slice(0, d.rotulos.length)) for (const linha of [d.planejada, d.real, d.projetada]) for (const [px, py] of linha)
+      assert.ok(!(px > r.x && px < r.x1 && py > r.y0 && py < r.y1), `${r.id} sobre uma linha ${nome}`);
+    assert.ok(d.rotulos.some(r => r.id === 'distancia'), `sem a distância ${nome}`);
+    assert.equal(d.eixo.some(r => r.id === 'hoje'), !stats.cicloEncerrado, nome);
+    if (stats.cicloEncerrado) assert.ok(d.projetada.length === 0 && !d.rotulos.some(r => r.id === 'fim' || /hoje/i.test(r.valor + r.depois)), nome);
+  }
+});
+
+test('desenhoDoCiclo: a distância em hoje é o número do cartão, e a entrada é um degrau', () => {
+  const { calcStats, pontosDoAcumulado, desenhoDoCiclo, fmt } = app({ Date: dateFixa('2026-12-30T12:00:00-03:00') });
+  const desenhar = gasto => {
+    const state = { valorMensal: 1500, diasDoMes: 30, dataInicio: '2026-12-19T12:00:00-03:00', transacoes: [
+      { id: 'a', tipo: 'gasto', valor: gasto, data: '2026-12-20T12:00:00-03:00' }, { id: 'b', tipo: 'extra', valor: 60, data: '2026-12-27T12:00:00-03:00' }] };
+    const stats = calcStats(state);
+    return { stats, d: plano(desenhoDoCiclo(pontosDoAcumulado(state, stats), stats, 456)) };
+  };
+  const texto = (d, id) => { const r = d.rotulos.find(x => x.id === id); return r && r.antes + r.valor + r.depois; };
+  const dentro = desenhar(588.6), fora = desenhar(900);
+  assert.equal(texto(dentro.d, 'distancia'), `${fmt(dentro.stats.disponivelHoje)} abaixo do planejado`);
+  assert.equal(texto(fora.d, 'distancia'), `${fmt(240)} acima do planejado`);
+  assert.equal(texto(dentro.d, 'fim'), `sobra ${fmt(dentro.stats.projecaoDiff)}`);
+  assert.equal(texto(fora.d, 'fim'), `falta ${fmt(-fora.stats.projecaoDiff)}`);
+  assert.equal(texto(dentro.d, 'planejado'), `Planejado + entradas: ${fmt(1560).replace(/,00$/, '')}`);
+  const degraus = dentro.d.planejada.filter(([x], i, p) => i > 0 && p[i - 1][0] === x);
+  assert.equal(degraus.length, 1);
+});
+
+// ── Visual novo, Task 8: lançar e editar no celular ─────────────────────────
+test('Enter depois de escolher a categoria confirma o lançamento', () => {
+  const { focoDoElemento, teclaDoValor } = app();
+  assert.equal(focoDoElemento({ tagName: 'BUTTON', tabIndex: 0, dataset: { escolha: '' } }), 'escolha');
+  assert.equal(focoDoElemento({ tagName: 'BUTTON', tabIndex: 0, dataset: {} }), 'botao');
+  assert.equal(focoDoElemento({ tagName: 'BUTTON', tabIndex: 0 }), 'botao');
+  // só a escolha já marcada: numa outra, alcançada com Tab, o Enter precisa marcá-la
+  const categoria = marcada => ({ tagName: 'BUTTON', tabIndex: 0, dataset: { escolha: 'true' }, getAttribute: n => n === 'aria-pressed' ? marcada : null });
+  assert.equal(focoDoElemento(categoria('true')), 'escolha');
+  assert.equal(focoDoElemento(categoria('false')), 'botao');
+  assert.equal(teclaDoValor({ key: 'Enter' }, 'escolha'), 'confirmar');
+  assert.equal(teclaDoValor({ key: 'Enter', repeat: true }, 'escolha'), null);
+  assert.equal(teclaDoValor({ key: '7' }, 'escolha'), '7');
+  assert.equal(teclaDoValor({ key: 'Backspace' }, 'escolha'), '⌫');
+  assert.equal(teclaDoValor({ key: 'Enter' }, 'botao'), null); // seta de voltar e teclas desenhadas continuam com o Enter delas
+});
+
+test('lançar no celular: três categorias por linha, maçã e títulos sem emoji', () => {
+  assert.ok(SCRIPT.includes("{ id: 'alimentacao', label: 'Alimentação', emoji: '🍎'") && SCRIPT.split('🍽').length === 2 && SCRIPT.includes("label: 'Comer fora',  emoji: '🍽️'"));
+  const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
+  for (const t of ["isGasto ? 'Quanto você gastou?' : 'Quanto entrou?'", 'data-escolha', 'aria-pressed={', "gridTemplateColumns: 'repeat(3, minmax(0, 1fr))'", 'T.gradBotao']) assert.ok(tela.includes(t), t);
+  assert.doesNotMatch(SCRIPT, /\$\{c\.cor\}[0-9A-Fa-f]{2}/);
+  assert.match(tela, /comAlfa\(\w+\.cor, '[0-9A-F]{2}'\)/);
+  for (const trecho of [tela, corpoDe('function MoneyInput(', 'function TelaConfig(')]) {
+    assert.deepEqual(foraDaEscala(trecho), []);
+    assert.doesNotMatch(trecho, /\$\{[\w.]+\}[0-9A-Fa-f]{2}\b/); // nenhum alfa colado
+  }
+});
+
+test('aviso no formulário: pendurado na borda de baixo do cabeçalho, por cima, sem empurrar nada', () => {
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  assert.ok(noApp.includes("const noFormulario = ['gasto', 'extra', 'editar'].includes(telaMostrada);"));
+  assert.match(noApp, /new ResizeObserver\(medir\)/); // a pergunta "Sair sem salvar?" aumenta o cabeçalho
+  assert.ok(noApp.includes('topo={noFormulario ? alturaDoCabecalho + 8 : undefined}'));
+  assert.ok(noApp.includes('distancia={comBarra ? ALTURA_DA_BARRA + 16 : 24}'));
+  assert.match(componente('Snackbar'), /position: 'absolute', \.\.\.\(topo === undefined \? \{ bottom: `calc\(\$\{distancia\}px \+ env\(safe-area-inset-bottom\)\)` \} : \{ top: topo \}\)/);
+});
+
+test('"Confirmar" fica preso ao pé do formulário, menos em tela baixa', () => {
+  const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
+  assert.ok(tela.includes('const { baixo } = useLayout();'));
+  assert.match(tela, /<div className="pe" style=\{\{ padding: '8px 16px calc\(16px \+ env\(safe-area-inset-bottom\)\)', \.\.\.\(!baixo && \{ position: 'sticky', bottom: 0, zIndex: 1, background: T\.bg \}\) \}\}>/);
+  // o foco do teclado não para atrás do cabeçalho nem da barra
+  assert.match(ler('src', 'estilos.css'), /\.campos > :not\(\.pe\) :is\(button, input, \[role="button"\]\) \{ scroll-margin: 168px 0 108px; \}/);
+});
+
+test('aviso dentro de uma janela: no alto do painel, logo abaixo do título', () => {
+  const janela = componente('Janela');
+  const [titulo, aviso, faixa, meio, painel] = ['aria-label="Fechar"', '<Snackbar', '{abaixo}', '{children}</div>', '</dialog>'].map(t => janela.indexOf(t));
+  assert.ok(titulo > 0 && titulo < aviso && aviso < faixa && faixa < meio && meio < painel);
+  // sem `distancia` quem o contém decide o lugar: a Janela o põe por cima, sem altura (Task 13)
+  assert.match(componente('Snackbar'), /\.\.\.\(distancia === undefined \? \{ marginBottom: 8 \} : \{\s*position: 'absolute'/);
+});
+
+// ── Visual novo, Task 9: lançar e editar no computador ──────────────────────
+test('campo de valor do computador: digitar vale em centavos, como no teclado desenhado, e colar vale em reais', () => {
+  const { valorDigitado, valorColado, aplicarTecla } = app();
+  exige(valorDigitado, 'valorDigitado'); exige(valorColado, 'valorColado');
+  const digitar = [ // [texto do campo depois da tecla, raw de antes, raw esperado, limite]
+    ['4', '', '4', false], ['0,045', '4', '45', false], ['0,459', '45', '459', false], ['4,590', '459', '4590', false],
+    ['45,9', '4590', '459', false],             // apagou um
+    ['', '4', '', false], ['0,0', '4', '', false],
+    ['12,5a', '125', '125', false],             // letra não entra
+    ['12.345,678', '1234567', '1234567', true], // oitavo dígito: fica como estava
+  ];
+  for (const [texto, antes, raw, limite] of digitar) assert.deepEqual(plano(valorDigitado(texto, antes)), { raw, limite }, texto);
+  assert.equal(valorDigitado('4,590', '459').raw, [...'4590'].reduce((raw, t) => aplicarTecla(raw, t).raw, ''));
+  for (const [texto, raw] of [['12,50', '1250'], ['1.234,56', '123456'], ['R$ 45,90', '4590'], ['45,00', '4500'], ['R$ 45', '4500'], ['1.500', '150000'], ['45', '4500'], ['1500', '150000'], ['1 500', '150000'], ['1\u00a0500,50', '150050'], ['4590', '459000'], [' 1400\n', '140000'], ['0,07', '7'], ['99.999,99', '9999999']]) {
+    assert.deepEqual(plano(valorColado(texto, '')), { raw, limite: false }, texto);
+  }
+  assert.deepEqual(plano(valorColado('123.456,78', '7')), { raw: '7', limite: true });
+  for (const texto of ['abc', '', '0', '-']) assert.deepEqual(plano(valorColado(texto, '7')), { raw: '7', limite: false }, `"${texto}"`);
+});
+
+test('lançar no computador: Janela sobre a tela de onde saiu, sem perder o que foi digitado', () => {
+  const { aposVoltar, niveisAbertos } = app();
+  for (const tela of ['gasto', 'extra', 'editar']) for (const origem of ['painel', 'historico', 'analise']) assert.equal(aposVoltar({ tela, telaDaEdicao: origem }).tela, origem, `${tela} de ${origem}`);
+  assert.equal(aposVoltar({ tela: 'gasto' }).tela, 'painel');
+  assert.deepEqual([niveisAbertos({ tela: 'gasto', telaDaEdicao: 'historico' }), niveisAbertos({ tela: 'extra', telaDaEdicao: 'painel' })], [2, 1]);
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  assert.ok(noApp.includes('const [editReturnTela, setEditReturnTela] = React.useState(TELAS.painel);'));
+  assert.match(noApp, /function abrirLancamento\(tipo\) \{\s*setEditReturnTela\(/);
+  assert.doesNotMatch(noApp, /setTela\(TELAS\.(gasto|extra)\)/);
+  for (const caso of ['case TELAS.gasto:', 'case TELAS.extra:', 'case TELAS.editar:']) {
+    const [, destino] = noApp.split('\n').find(l => l.includes(caso)).match(/onVoltar=\{\(tipo\) => \{.*setTela\(([\w.]+)\); \}\}/);
+    assert.equal(destino, noApp.match(/telaDaEdicao: ([\w.]+)/)[1], caso);
+  }
+  for (const t of ['key="lancamento"', "onLancar={calcStats(state).cicloEncerrado ? undefined : () => abrirLancamento('gasto')}"]) assert.ok(noApp.includes(t), t);
+  const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
+  for (const t of ['const pergunta = confirmSaida && (', '<Janela', 'onFechar={handleBack}', '<CampoDeValor', 'gridTemplateColumns: `repeat(${isGasto ? 6 : 5}, minmax(0, 1fr))`', '>Cancelar</button>']) assert.ok(tela.includes(t), t);
+  assert.equal(tela.split('abaixo={pergunta}').length - 1, 2);
+  const campo = componente('CampoDeValor');
+  for (const t of ['className="campo"', 'className="campo-interno"', 'data-foco-inicial', 'inputMode="decimal"', 'aria-label="Valor"', 'valorDigitado(', 'valorColado(', 'onPaste={']) assert.ok(campo.includes(t), t);
+  const css = ler('src', 'estilos.css');
+  for (const t of ['.campo:focus-within { outline: 3px solid #5464CE; outline-offset: 2px; }', '.campo .campo-interno:focus-visible { outline: none; }']) assert.ok(css.includes(t), t);
+  assert.equal(css.split('outline: none').length - 1, 1, 'o contorno só é desligado dentro de .campo');
+  assert.deepEqual(foraDaEscala(campo), []);
+});
+
+test('formulário em janela: o aviso é o da janela, e o cabeçalho só é medido no formulário que ocupa a tela', () => {
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  assert.ok(noApp.includes("const fundo = noFormulario ? (layout.formato === 'celular' ? null : editReturnTela) : editandoCiclo ? (layout.formato === 'celular' ? null : telaDoCiclo) : telaMostrada;"));
+  assert.ok(noApp.includes('const formEmJanela = noFormulario && fundo !== null;'));
+  assert.ok(noApp.includes('{...(formEmJanela && { atrasDeJanela: true })}'));
+  // sem as boas-vindas por cima: com elas o cabeçalho ainda não existe
+  assert.ok(noApp.includes('const comCabecalho = noFormulario && fundo === null && onboardingVisto;'));
+  assert.match(noApp, /const cabecalho = comCabecalho && [\s\S]*?\}, \[comCabecalho\]\);/);
+  assert.equal((noApp.match(/emJanela=\{formEmJanela\}/g) || []).length, 3); // os três formulários: o App decide o formato
+});
+
+test('Esc numa janela que se recusa a fechar: passa sempre pelo dono, e o foco volta ao valor', () => {
+  // o Chrome não deixa segurar dois Esc seguidos pelo `cancel`: a janela piscaria, fechando e reabrindo
+  assert.ok(componente('Janela').includes("if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing) return;"));
+  assert.match(componente('Janela'), /isComposing\) return;\s*e\.preventDefault\(\);\s*if \(!e\.repeat\) onFechar\(\);/);
+  const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
+  assert.match(tela, /onClick=\{continuar\}[^\n]*>Continuar<\/button>/);
+  assert.match(tela, /function continuar\(\) \{\s*setConfirmSaida\(false\);\s*formRef\.current\?\.querySelector\('\[data-foco-inicial\]'\)\?\.focus\(\);/);
+  assert.match(ler('src', 'estilos.css'), /dialog\.janela :is\(button, input, \[role="button"\]\) \{ scroll-margin: 8px 0; \}/);
+});
+
+test('campo de valor: texto solto, ditado ou sugerido é lido como o colado, em reais; valor importado acima do limite pode ser apagado', () => {
+  const { valorDigitado, entrouDeUmaVez } = app();
+  exige(entrouDeUmaVez, 'entrouDeUmaVez');
+  for (const evento of [{ inputType: 'insertFromDrop', data: '45' }, { inputType: 'insertFromDrop', data: null }, { inputType: 'insertFromPaste', data: '4' }, { inputType: 'insertText', data: '45' }, { inputType: 'insertReplacementText', data: null }]) assert.equal(entrouDeUmaVez(evento), true, JSON.stringify(evento));
+  for (const evento of [{ inputType: 'insertText', data: '5' }, { inputType: 'insertText', data: null }, { inputType: 'deleteContentBackward', data: null }, {}]) assert.equal(Boolean(entrouDeUmaVez(evento)), false, JSON.stringify(evento));
+  assert.deepEqual(plano(valorDigitado('1.234.567,8', '123456789')), { raw: '12345678', limite: false });
+  assert.deepEqual(plano(valorDigitado('12.345.678,90', '123456789')), { raw: '123456789', limite: true });
+  assert.ok(componente('CampoDeValor').includes('entrouDeUmaVez(nativeEvent) ? valorColado(nativeEvent.data ?? target.value, raw) : valorDigitado(target.value, raw)'));
+});
+
+test('salvar: o aviso de sucesso espera o formulário fechar', () => {
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  assert.match(noApp, /function avisarSalvo\(\.\.\.aviso\) \{\s*avisoAoFecharRef\.current = aviso;\s*\}/);
+  assert.ok(noApp.includes('avisarSalvo(msg, null, null, 3000);') && noApp.includes("avisarSalvo('✅ Lançamento atualizado');"));
+  assert.match(noApp, /if \(noFormulario \|\| !avisoAoFecharRef\.current\) return;[\s\S]*?showSnackbar\(\.\.\.aviso\);\s*\}, \[noFormulario\]\);/);
+});
+
+test('aparelho que se recusa a gravar: só o aviso da falha, nada entra no app e o formulário fica como está', () => {
+  const vm = require('node:vm');
+  const { aplicarEdicao, fmt } = app();
+  const antes = { transacoes: [{ id: 'a', tipo: 'gasto', valor: 10, descricao: '', categoria: 'pets', data: '2026-12-30T12:00:00-03:00' }] };
+  const campos = { valor: 45.9, descricao: 'Feira', categoria: 'outros', dataLancamento: '2026-12-30' };
+  const rodar = (chamada, grava) => {
+    const feito = { avisos: [], estado: antes };
+    const ctx = vm.createContext({
+      state: antes, chave: 'k', editandoItem: { id: 'a' }, aplicarEdicao, fmt, novoId: () => 'novo', dataLancamentoISO: d => d, campos,
+      saveState: () => grava, haptic() {}, bloqueadoSemInternet: () => false,
+      setState: v => { feito.estado = typeof v === 'function' ? v(feito.estado) : v; },
+      showSnackbar: m => feito.avisos.push(m), avisarSalvo: m => feito.avisos.push(m),
+    });
+    const codigo = [['function update(', 'function showSnackbar('], ['function handleEntrada(', 'const [editReturnTela'], ['function handleSalvarEdicao(', 'function handleExcluir(']].map(([de, ate]) => corpoDe(de, ate)).join('\n');
+    feito.volta = vm.runInContext(`${codigo}\n${chamada};`, ctx);
+    return feito;
+  };
+  for (const chamada of ["handleEntrada('gasto', campos)", "handleEntrada('extra', campos)", 'handleSalvarEdicao(campos)']) {
+    const falhou = rodar(chamada, false);
+    assert.equal(falhou.volta, false, chamada); // false: o formulário não diz "Pronto, anotado" nem fecha
+    assert.equal(falhou.estado, antes, chamada); // tentar de novo não duplica
+    assert.equal(falhou.avisos.length, 1, chamada);
+    assert.match(falhou.avisos[0], /Não foi possível salvar/);
+    const deu = rodar(chamada, true);
+    assert.notEqual(deu.volta, false, chamada);
+    assert.ok(deu.estado.transacoes.some(x => x.valor === 45.9), chamada);
+    assert.equal(deu.avisos.length, 1, chamada);
+    assert.match(deu.avisos[0], /^✅/);
+  }
+  // com o armazenamento bloqueado, guardar a última categoria também falha: vem depois, e não pode interromper
+  assert.match(corpoDe('function TelaEntrada(', 'function TelaHistorico('), /=== false\) return;\s*haptic\('success'\);\s*try \{ localStorage\.setItem\(isGasto \? SK_LAST_CAT : SK_LAST_INCOME_CAT, atual\.categoria\); \} catch \{\}\s*setSaved\(true\);/);
+});
+
+// ── Visual novo, Task 10: Histórico ─────────────────────────────────────────
+test('Histórico: aba com foto no celular, tabela no computador', () => {
+  const { larguraDoConteudo } = app();
+  assert.deepEqual([larguraDoConteudo('largo', 'historico'), larguraDoConteudo('trilho', 'historico'), larguraDoConteudo('celular', 'historico')], [1768, null, 560]);
+  const tela = corpoDe('function TelaHistorico(', 'function TelaAnalise(');
+  for (const t of ['<FaixaDoTopo', 'titulo="Histórico"', '{botaoDaConta}', 'aria-label="Buscar lançamentos"', '<table', '<th scope="col"', 'role="region" aria-label="Ciclos anteriores"', "larguraDoConteudo(formato, 'historico')"]) assert.ok(tela.includes(t), t);
+  for (const coluna of ['Data', 'Descrição', 'Categoria', 'Valor', 'Ações']) assert.match(tela, new RegExp(`<th scope="col"[^>]*>${coluna}</th>`), coluna);
+  assert.ok(!tela.includes('title="Movimentos"'));
+  assert.ok(corpoDe('function App(', 'function TrazerDados(').split('\n').find(l => l.includes('case TELAS.historico:')).includes('botaoDaConta={botaoDaConta}'));
+  assert.deepEqual(foraDaEscala(tela), []);
+});
+
+test('Histórico: cada linha diz o que é e se está aberta, e apagar não perde o foco', () => {
+  const tela = corpoDe('function TelaHistorico(', 'function TelaAnalise(');
+  for (const t of ['aria-expanded={aberto}', 'aria-pressed={', 'aria-label={`Editar ${nome}`}', 'aria-label={`Excluir ${nome}`}']) assert.ok(tela.includes(t), t);
+  assert.equal((tela.match(/data-lancamento=\{t\.id\}/g) || []).length, 2, 'celular e computador');
+  assert.equal((tela.match(/onClick=\{\(\) => apagar\(t\)\}/g) || []).length, 2, 'celular e computador');
+  assert.ok(!tela.includes('role="button"'));
+  assert.ok(tela.includes('<table aria-label="Lançamentos do ciclo"'));
+  // na tabela o foco vai para a linha, e não para um botão: um Enter segurado não abre nem apaga nada
+  assert.ok(tela.includes('<tr key={t.id} data-lancamento={t.id} tabIndex={-1}>'));
+
+  const vm = require('node:vm');
+  const rodar = ({ apagado, sobram, focado = null, resposta }) => {
+    const body = {};
+    const feito = { foco: null, efeito: null };
+    const alvo = nome => ({ dataset: { lancamento: nome }, focus: () => { feito.foco = nome; } });
+    const lista = ['1', '2', '3'].map(id => ({ id }));
+    const ctx = vm.createContext({
+      emOrdem: lista, t: lista.find(x => x.id === apagado), haptic() {}, setExpandido() {}, setConfirmandoId() {},
+      focarRef: { current: null }, vazioRef: { current: alvo('vazio') }, acoesRef: { current: { onExcluir: () => resposta } },
+      telaRef: { current: { querySelectorAll: () => sobram.map(alvo) } }, document: { body, activeElement: focado || body },
+      React: { useEffect: (fn, deps) => { assert.equal(deps, undefined); feito.efeito = fn; } },
+    });
+    vm.runInContext(`${corpoDe('function apagar(', 'const doLancamento')}\napagar(t);`, ctx);
+    feito.efeito();
+    const primeiro = feito.foco;
+    feito.foco = null;
+    feito.efeito();
+    assert.equal(feito.foco, null, 'o foco só é levado uma vez');
+    return primeiro;
+  };
+  assert.equal(rodar({ apagado: '2', sobram: ['1', '3'] }), '3'); // a de baixo
+  assert.equal(rodar({ apagado: '3', sobram: ['1', '2'] }), '2'); // a última: a de cima
+  assert.equal(rodar({ apagado: '2', sobram: [] }), 'vazio');
+  assert.equal(rodar({ apagado: '2', sobram: ['1', '2', '3'] }), '2'); // recusado: a própria linha
+  assert.equal(rodar({ apagado: '2', sobram: ['1', '3'], focado: {} }), null); // o foco já está em outro lugar
+  assert.equal(rodar({ apagado: '2', sobram: ['1', '2', '3'], resposta: false }), null); // clique repetido
+});
+
+test('excluir e desfazer: com a gravação recusada só o aviso da falha, e clique duplo apaga um só', () => {
+  const vm = require('node:vm');
+  const { exclusaoComDesfazer } = app();
+  const lanc = (id, dia) => ({ id, tipo: 'gasto', valor: 10, descricao: '', categoria: 'pets', data: `2026-12-${dia}T12:00:00-03:00` });
+  const antes = { transacoes: [lanc('b', 30), lanc('a', 29)] };
+  const montar = grava => {
+    const feito = { avisos: [], estado: antes, grava, fechou: 0, agora: 0 };
+    const ctx = vm.createContext({
+      state: antes, estadoRef: { get current() { return feito.estado; } }, chave: 'k', exclusaoComDesfazer,
+      excluiuEmRef: { current: -Infinity }, performance: { now: () => feito.agora },
+      saveState: () => feito.grava, haptic() {}, bloqueadoSemInternet: () => false, fecharAviso: () => { feito.fechou++; },
+      setState: v => { feito.estado = typeof v === 'function' ? v(feito.estado) : v; },
+      showSnackbar: (m, acao, aoTocar) => { feito.avisos.push(m); feito.desfazer = aoTocar; },
+    });
+    const codigo = [['function update(', 'function showSnackbar('], ['function handleExcluir(', 'function handleNovoMes(']].map(([de, ate]) => corpoDe(de, ate)).join('\n');
+    feito.excluir = id => { ctx.state = feito.estado; return vm.runInContext(`${codigo}\nhandleExcluir('${id}');`, ctx); }; // cada desenho do App tem o seu
+    feito.excluir('a');
+    return feito;
+  };
+  const ids = feito => plano(feito.estado.transacoes.map(t => t.id));
+  const recusou = montar(false);
+  assert.equal(recusou.estado, antes);
+  assert.equal(recusou.avisos.length, 1);
+  assert.match(recusou.avisos[0], /Não foi possível salvar/);
+
+  const feito = montar(true);
+  assert.deepEqual([ids(feito), feito.avisos], [['b'], ['Lançamento excluído']]);
+  const { desfazer } = feito;
+  feito.estado = { ...feito.estado, transacoes: [lanc('c', 30), ...feito.estado.transacoes] }; // lançado depois de excluir
+  feito.grava = false;
+  desfazer();
+  assert.deepEqual(ids(feito), ['c', 'b']);
+  assert.equal(feito.avisos.length, 2);
+  assert.match(feito.avisos[1], /Não foi possível salvar/);
+  assert.equal(feito.fechou, 0, 'o aviso da falha foi fechado');
+  feito.grava = true;
+  desfazer();
+  assert.deepEqual(ids(feito), ['c', 'b', 'a']);
+  assert.equal(feito.fechou, 1);
+
+  // clique duplo: a linha de baixo sobe para debaixo do mouse, e o segundo clique não pode apagá-la
+  const duplo = montar(true);
+  duplo.agora = 499;
+  assert.equal(duplo.excluir('b'), false);
+  assert.deepEqual([ids(duplo), duplo.avisos], [['b'], ['Lançamento excluído']]);
+  duplo.desfazer(); // logo depois de excluir, nunca é barrado
+  assert.deepEqual(ids(duplo), ['b', 'a']);
+  duplo.agora = 1000;
+  assert.notEqual(duplo.excluir('b'), false);
+  assert.deepEqual(ids(duplo), ['a']);
+  // uma exclusão recusada não conta
+  const depoisDaRecusa = montar(false);
+  depoisDaRecusa.grava = true;
+  depoisDaRecusa.agora = 10;
+  depoisDaRecusa.excluir('a');
+  assert.deepEqual(ids(depoisDaRecusa), ['b']);
+});
+
+test('painel: cada lixeira diz o que apaga', () => {
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  assert.ok(painel.includes('aria-label={`Excluir ${nome}`}') && !painel.includes('"Excluir lançamento"'));
+});
+
+// ── Visual novo, Task 11: Análise ───────────────────────────────────────────
+test('Análise: aba com foto no celular, duas colunas no computador', () => {
+  const { larguraDoConteudo } = app();
+  assert.deepEqual([larguraDoConteudo('largo', 'analise'), larguraDoConteudo('trilho', 'analise'), larguraDoConteudo('celular', 'analise')], [1768, null, 560]);
+  const tela = corpoDe('function TelaAnalise(', 'function DialogReiniciar(');
+  for (const t of ['<FaixaDoTopo', 'titulo="Análise"', '{botaoDaConta}', '<SpendingGauge', 'projecaoMargem(', 'corSaldo(', "larguraDoConteudo(formato, 'analise')", 'Dias anteriores', 'Acima da cota', 'Dias que faltam']) assert.ok(tela.includes(t), t);
+  for (const titulo of ['Como está meu ritmo\\?', 'Gasto por dia', 'Para onde foi', 'Próximos dias']) assert.match(tela + componente('SpendingGauge'), new RegExp(`<h2[^>]*>${titulo}</h2>`), titulo);
+  assert.ok(!tela.includes('title="Análise do ciclo"'));
+  assert.ok(corpoDe('function App(', 'function TrazerDados(').split('\n').find(l => l.includes('case TELAS.analise:')).includes('botaoDaConta={botaoDaConta}'));
+  for (const trecho of [tela, componente('SpendingGauge')]) assert.deepEqual(foraDaEscala(trecho), []);
+});
+
+test('Análise: gráficos só na família da marca, com texto para quem não os vê', () => {
+  const grafico = componente('GraficoPorDia');
+  for (const t of ['T.marcaMedia', 'T.acento', 'role="img"', 'aria-label={`Gasto por dia']) assert.ok(grafico.includes(t), t);
+  assert.doesNotMatch(grafico, /T\.(green|yellow|red)/);
+  const tela = componente('TelaAnalise');
+  assert.ok(tela.includes('aria-expanded={aberta}'));
+  assert.doesNotMatch(tela, /background: c\.cor/); // a barra da categoria é da marca, igual em todas
+});
+
+test('Análise: tendência para baixo vira o ícone, e não uma caixa em volta', () => {
+  assert.match(componente('TelaAnalise'), /transform: projecaoPos \? 'none' : 'scaleY\(-1\)' \}\}><Icone nome="tendencia"/);
+});
+
+test('"há dados para prever" é uma condição só', () => {
+  assert.doesNotMatch(SCRIPT, /diaAtual < 3/);
+  for (const nome of ['getPlanRhythmStatus', 'TelaAnalise']) assert.ok(componente(nome).includes('temPrevisao(stats)'), nome);
+  for (const nome of ['SpendingGauge', 'TelaAnalise', 'GraficoPorDia']) assert.doesNotMatch(componente(nome), /\$\{[\w.]*(?:cor|Color)\}[0-9A-F]{2}|\.color \+ '/i, nome); // alfa colado
+});
+
+test('gastosPorCategoria: categoria que não existe mais conta em Outros, e nada some da soma', () => {
+  const { gastosPorCategoria } = app();
+  exige(gastosPorCategoria, 'gastosPorCategoria');
+  const g = (valor, categoria, dia, tipo = 'gasto') => ({ id: `${categoria}${dia}`, tipo, valor, categoria, data: `2026-12-${dia}T12:00:00-03:00` });
+  const lista = gastosPorCategoria([g(10, 'pets', 10), g(30, 'antiga', 11), g(5, 'outros', 12), g(20, 'pets', 13), g(99, 'salario', 13, 'extra')]);
+  assert.deepEqual(plano(lista.map(c => [c.id, c.total, c.lancamentos.map(t => t.id)])), [['outros', 35, ['outros12', 'antiga11']], ['pets', 30, ['pets13', 'pets10']]]);
+  assert.equal(gastosPorCategoria([]).length, 0);
+});
+
+test('eixoDosDias: os nomes não se encostam, e hoje sempre aparece', () => {
+  const { eixoDosDias } = app();
+  exige(eixoDosDias, 'eixoDosDias');
+  const textos = (...a) => plano(eixoDosDias(...a).map(r => r.texto));
+  assert.deepEqual(textos(30, 12, false, 316), ['Dia 1', '5', 'Hoje', '15', '20', '25', 'Dia 30']);
+  assert.deepEqual(textos(7, 3, false, 316), ['Dia 1', '2', 'Hoje', '4', '5', '6', 'Dia 7']);
+  assert.deepEqual(textos(30, 1, false, 316)[0], 'Hoje');
+  assert.ok(!textos(30, 30, true, 316).includes('Hoje'));
+  assert.deepEqual(textos(1, 1, false, 316), ['Hoje']);
+  for (const largura of [246, 266, 316, 716]) for (const dias of [1, 2, 7, 15, 28, 30, 45, 90, 365]) for (let hoje = 1; hoje <= dias; hoje++) {
+    const eixo = eixoDosDias(dias, hoje, false, largura);
+    assert.ok(eixo.some(r => r.texto === 'Hoje'));
+    eixo.forEach((r, i) => {
+      assert.ok(r.x >= 0 && r.x + r.w <= largura + 0.01, `${largura} ${dias} ${hoje} ${r.texto}`);
+      if (i) assert.ok(r.x >= eixo[i - 1].x + eixo[i - 1].w, `${largura} ${dias} ${hoje}: ${eixo[i - 1].texto} e ${r.texto}`);
+    });
+  }
+});
+
+test('rotulosDasLinhas: cota e média não se encostam nem cobrem barra quando há lugar', () => {
+  const { rotulosDasLinhas, escalaDaSemana } = app();
+  exige(rotulosDasLinhas, 'rotulosDasLinhas');
+  const ALTO = 15;
+  const montar = (gastos, dias, largura, altura = 140, cota = 50) => {
+    const media = gastos.reduce((s, v) => s + v, 0) / gastos.length;
+    const { linha, alturas } = escalaDaSemana([...gastos, media], cota, altura);
+    const yMedia = alturas.pop();
+    const linhas = [{ id: 'cota', texto: 'Cota R$ 50', y: linha }, { id: 'media', texto: 'Média R$ 49,05', y: yMedia }];
+    return { alturas, linhas, passo: largura / dias, r: rotulosDasLinhas(linhas, { alturas, linha, dias, largura, altura }) };
+  };
+  const cobre = ({ alturas, passo }, c) => alturas.some((h, i) => i * passo < c.x + c.w && (i + 1) * passo > c.x && h > c.y);
+  const casos = [
+    [Array(12).fill(49), 30], [Array(12).fill(50), 30], [Array(12).fill(52), 30], [Array(12).fill(60), 30], [Array(12).fill(20), 30],
+    [[60, 40, 42, 55, 96, 30, 45, 47, 41, 80, 48, 22], 30], [[700, ...Array(11).fill(10)], 30], [Array(30).fill(75), 30], [[80], 30], [Array(45).fill(48), 45], [[10, 90, 90], 7],
+  ];
+  for (const largura of [246, 316, 716]) for (const [gastos, dias] of casos) {
+    const caso = montar(gastos, dias, largura), [a, b] = caso.r, nome = `${largura} ${dias} ${gastos.length}x${gastos[0]}`;
+    assert.equal(caso.r.length, 2, nome);
+    assert.ok(a.y + ALTO <= b.y || b.y + ALTO <= a.y || a.x + a.w <= b.x || b.x + b.w <= a.x, `${nome}: um sobre o outro`);
+    for (const c of caso.r) {
+      assert.ok(c.x >= 0 && c.x + c.w <= largura + 0.01 && c.y >= 0 && c.y <= 145, `${nome}: ${c.id} fora`);
+      assert.ok(!cobre(caso, c), `${nome}: ${c.id} cobre barra`);
+      assert.ok(!caso.linhas.some(l => l.y > c.y && l.y < c.y + ALTO), `${nome}: linha cruza ${c.id}`);
+    }
+    const yDe = id => caso.linhas.find(l => l.id === id).y, naMesmaColuna = a.x < b.x + b.w && b.x < a.x + a.w;
+    if (naMesmaColuna) assert.ok((a.y - b.y) * (yDe(a.id) - yDe(b.id)) >= 0, `${nome}: ordem trocada`);
+  }
+  // um em cima do outro: na mesma ordem das linhas, com a média abaixo e acima da cota
+  for (const [gastos, deCima] of [[[60, 40, 42, 55, 96, 30, 45, 47, 41, 70, 40, 22], 'cota'], [[60, 40, 42, 55, 96, 30, 45, 47, 41, 80, 48, 22], 'media']]) {
+    const { r } = montar(gastos, 30, 316), cima = r.find(x => x.id === deCima), baixo = r.find(x => x.id !== deCima);
+    assert.ok(Math.round(cima.x + cima.w) === 316 && Math.round(baixo.x + baixo.w) === 316 && cima.y >= baixo.y + ALTO, deCima);
+  }
+});
+
+test('gastosPorDia: um valor por dia até hoje, e nada de fora do ciclo', () => {
+  const { gastosPorDia, calcStats } = app({ Date: dateFixa('2026-12-30T12:00:00-03:00') });
+  exige(gastosPorDia, 'gastosPorDia');
+  const g = (valor, dia, tipo = 'gasto') => ({ tipo, valor, data: `2026-12-${dia}T12:00:00-03:00` });
+  const ver = (inicio, diasDoMes, transacoes) => { const s = { valorMensal: 300, diasDoMes, dataInicio: `2026-12-${inicio}T00:00:00-03:00`, transacoes }; return plano(gastosPorDia(s, calcStats(s))); };
+  assert.deepEqual(ver(27, 30, [g(10.1, 27), g(20.2, 29), g(0.1, 29), g(5, 30), g(50, 28, 'extra'), g(7, 26)]), { dias: 30, hoje: 4, gastos: [10.1, 0, 20.3, 5] });
+  assert.deepEqual(ver(20, 3, [g(10, 20), g(4, 22), g(90, 25)]), { dias: 3, hoje: 3, gastos: [10, 0, 4] }); // ciclo encerrado
+});
+
+test('Análise: as categorias somam o mesmo que o ciclo, mesmo com o início mudado para depois', () => {
+  const { lancamentosDoCiclo, gastosPorCategoria, calcStats } = app({ Date: dateFixa('2026-12-30T12:00:00-03:00') });
+  exige(lancamentosDoCiclo, 'lancamentosDoCiclo');
+  const g = (id, valor, data, tipo = 'gasto') => ({ id, tipo, valor, categoria: 'pets', data });
+  const transacoes = [
+    g('antes', 100, '2026-12-19T23:59:00-03:00'), g('primeiro', 10.1, '2026-12-20T00:00:00-03:00'), g('meio', 20.2, '2026-12-25T12:00:00-03:00'),
+    g('hoje', 5, '2026-12-30T23:50:00-03:00'), g('amanhã', 70, '2026-12-31T00:01:00-03:00'), g('extra', 40, '2026-12-25T12:00:00-03:00', 'extra'), g('sem data', 9, 'x'), null,
+  ];
+  for (const [dataInicio, ids] of [['2026-12-20T00:00:00-03:00', ['hoje', 'meio', 'primeiro']], ['2026-12-25T00:00:00-03:00', ['hoje', 'meio']], ['', ['hoje']]]) {
+    const s = { valorMensal: 300, diasDoMes: 30, dataInicio, transacoes };
+    const lista = gastosPorCategoria(lancamentosDoCiclo(s));
+    assert.deepEqual(plano(lista.flatMap(c => c.lancamentos.map(t => t.id))), ids);
+    assert.equal(Math.round(lista.reduce((soma, c) => soma + c.total, 0) * 100) / 100, calcStats(s).totalGastos);
+  }
+  assert.ok(componente('TelaAnalise').includes('gastosPorCategoria(lancamentosDoCiclo(state))'));
+  assert.ok(componente('calcStats').includes('lancamentosDoCiclo(state)'), 'a condição é uma só');
+});
+
+test('Análise: a barra da categoria é a parte dela no total, a mesma da porcentagem', () => {
+  const { porcentagem } = app();
+  exige(porcentagem, 'porcentagem');
+  assert.deepEqual([porcentagem(46, 100), porcentagem(100, 100), porcentagem(0.4, 100), porcentagem(0.5, 100), porcentagem(0.01, 9999)], ['46%', '100%', '<1%', '1%', '<1%']);
+  const tela = componente('TelaAnalise');
+  assert.ok(tela.includes('...parteDaBarra(c.total / totalCat)') && tela.includes('{porcentagem(c.total, totalCat)}'));
+  assert.ok(!tela.includes('categorias[0].total'));
+});
+
+test('Gasto por dia: o toque escolhe o dia mais perto, e dia que falta não mostra nada', () => {
+  const { diaNoPonto } = app();
+  exige(diaNoPonto, 'diaNoPonto');
+  assert.deepEqual([-5, 0, 9.9, 10, 119, 120, 299, 400].map(x => diaNoPonto(x, 300, 30, 12)), [1, 1, 1, 2, 12, null, null, null]);
+  assert.deepEqual([0, 299, 300, 400].map(x => diaNoPonto(x, 300, 30, 30)), [1, 30, 30, 30]);
+  assert.equal(diaNoPonto(10, 0, 30, 12), null);
+  const grafico = componente('GraficoPorDia');
+  // uma parada só do Tab, com as setas do próprio controle; o leitor de tela ouve o dia e o valor
+  assert.equal((grafico.match(/type="range"/g) || []).length, 1);
+  assert.doesNotMatch(grafico, /tabIndex/);
+  for (const t of ['min={1}', 'max={hoje}', 'aria-label="Ver o gasto de cada dia"', 'aria-valuetext={', "touchAction: 'pan-y pinch-zoom'", 'onPointerMove', 'onPointerCancel', 'onFocus', 'onBlur']) assert.ok(grafico.includes(t), t);
+  assert.ok(grafico.indexOf('type="range"') > grafico.indexOf('</div>', grafico.indexOf('role="img"')), 'dentro da imagem o leitor de tela não acharia o controle');
+});
+
+test('balão do dia: dentro da tela, e nunca sobre o gráfico, onde ficam a barra, "Cota" e "Média"', () => {
+  const { lugarDoValor } = app();
+  exige(lugarDoValor, 'lugarDoValor');
+  const telas = { celular: [0, 390, 0, 780], pequeno: [0, 320, 0, 504], tablet: [80, 768, 0, 1024], computador: [80, 1440, 0, 900], alto: [80, 1920, 0, 1080] };
+  for (const [nome, [esq, dir, cima, baixo]] of Object.entries(telas)) for (const alto of [132, 184, 324]) for (let topo = -40; topo < baixo - 40; topo += 20) for (const h of [60, 190]) {
+    const tela = { esq, dir, topo: cima, pe: baixo }, w = 256, pe = topo + alto;
+    for (const centro of [esq + 30, (esq + dir) / 2, dir - 30]) {
+      const r = lugarDoValor({ centro, w, h, topo, pe, tela }), caso = `${nome} gráfico ${topo}-${pe} balão ${h}`;
+      assert.ok(r.x >= esq + 8 && r.x + w <= dir - 8 && r.y >= cima + 8 && r.y + h <= baixo - 8, `${caso}: fora da tela`);
+      if (r.cabe) assert.ok(r.y + h <= topo - 8 || r.y >= pe + 8, `${caso}: sobre o gráfico`);
+      else assert.ok(topo - cima < h + 16 && baixo - pe < h + 16, `${caso}: havia lugar`);
+    }
+  }
+  // com lugar, em cima e no meio da barra
+  assert.deepEqual(plano(lugarDoValor({ centro: 700, w: 256, h: 100, topo: 400, pe: 560, tela: { esq: 80, dir: 1440, topo: 0, pe: 900 } })), { x: 572, y: 292, cabe: true });
+  const balao = componente('BalaoDoDia');
+  for (const t of ['createPortal(', "position: 'fixed'", "pointerEvents: 'none'", 'aria-hidden="true"', 'lugarDoValor({', 'r.y + 15 - altura']) assert.ok((balao + componente('GraficoPorDia')).includes(t), t);
+});
+
+test('Análise: ciclo encerrado fala no passado, e o último dia não promete tempo', () => {
+  const { fimDoCiclo, getPlanRhythmStatus } = app();
+  exige(fimDoCiclo, 'fimDoCiclo');
+  const s = (projecaoDiff, media, x = {}) => ({ diaAtual: 12, diasRestantes: 18, cicloEncerrado: false, totalGastos: media * 12, valorDiarioBase: 50, mediaGastoPorDia: media, projecaoDiff, ...x });
+  const ultimo = { diaAtual: 30, diasRestantes: 0 }, encerrado = { ...ultimo, cicloEncerrado: true };
+  assert.deepEqual(plano(fimDoCiclo(s(10, 40))), { rotulo: 'Como o ciclo vai terminar', frase: 'No ritmo atual, você deve terminar no positivo.' });
+  assert.match(fimDoCiclo(s(-10, 60)).frase, /Ainda dá tempo/);
+  const futuro = /vai |deve|atual|continu|Ainda|está |próxim|pode/i;
+  for (const [diff, media] of [[900, 20], [100, 48], [-150, 55], [-900, 80], [50, 55]]) {
+    const fim = fimDoCiclo(s(diff, media, encerrado)), frase = getPlanRhythmStatus(s(diff, media, encerrado)).frase;
+    assert.equal(fim.rotulo, 'Como o ciclo terminou');
+    for (const t of [fim.frase, frase]) assert.doesNotMatch(t, futuro);
+    assert.match(fim.frase, diff < 0 ? /saiu do plano/ : /dentro do plano/);
+    for (const t of [fimDoCiclo(s(diff, media, ultimo)).frase, getPlanRhythmStatus(s(diff, media, ultimo)).frase]) assert.doesNotMatch(t, /Ainda dá tempo|continuar|deve |passou/);
+  }
+  // no último dia o resultado já é conhecido, mesmo sem gasto ou num ciclo de um ou dois dias
+  for (const x of [encerrado, ultimo]) assert.ok(fimDoCiclo(s(1500, 0, x)), 'sem gasto');
+  assert.equal(fimDoCiclo(s(1500, 0)), null);
+  assert.equal(fimDoCiclo(s(10, 40, { diaAtual: 2 })), null);
+  const tela = componente('TelaAnalise');
+  assert.match(tela, /const proximosDias = !stats\.cicloEncerrado && \(/);
+  assert.ok(componente('SpendingGauge').includes('Como foi meu ritmo?'));
+  const grafico = componente('GraficoPorDia');
+  assert.doesNotMatch(grafico, /'Média do ciclo'|'Média atual'|'Cota por dia'/); // já estão escritas sobre as linhas
+  assert.ok(grafico.includes("...(cicloEncerrado || hoje > 1 ? [['Dias anteriores'"));
+});
+
+// ── Visual novo, Task 12: ciclo, boas-vindas, erro e telas de entrada ───────
+test('ciclo, boas-vindas e erro no visual novo', () => {
+  const config = corpoDe('function TelaConfig(', 'function SpendingGauge(');
+  for (const t of ['className="campo"', 'className="campo-interno"', 'aria-label="Valor do ciclo"', 'T.gradBotao']) assert.ok(config.includes(t), t);
+  const fechamento = corpoDe('function TelaFechamentoCiclo(', 'function CalculationBreakdownSheet(');
+  assert.ok(fechamento.includes('<FaixaDoTopo ') && componente('FaixaDoTopo').includes('fundo-escuro')); // o foco sobre o gradiente continua visível
+  assert.doesNotMatch(fechamento, /T\.(green|red|yellow)Text|corSaldo\(|textoCor\(T\.(green|red|yellow)\)/); // sobre o gradiente o texto é branco
+  const erro = corpoDe('class ErrorBoundary', 'function TabBar(');
+  assert.match(erro, /<h1[^>]*>\s*Algo não funcionou\s*<\/h1>/);
+  const casca = corpoDe('function App(', 'function TrazerDados(');
+  for (const t of ['background: telaCheia ? T.gradTopo : T.bg', '{telaCheia && <Brilho T={T} />}']) assert.ok(casca.includes(t), t);
+  const telas = ['TelaLogin.jsx', 'TelaModoUso.jsx', 'TelaTrazerDados.jsx'].map(lerTela);
+  for (const trecho of [config, fechamento, corpoDe('function OnboardingScreen(', 'const SK_NOTIF'), erro, ...telas]) assert.deepEqual(foraDaEscala(trecho), []);
+});
+
+test('sobre o gradiente: botão principal branco, e só a tela rola', () => {
+  const fechamento = componente('TelaFechamentoCiclo'), boasVindas = componente('OnboardingScreen');
+  // no fechamento o botão saiu do gradiente: fica no pé claro, e é o único cheio da tela
+  assert.ok(fechamento.includes('onNovoMes={onNovoMes}') && componente('PeDoFechamento').includes('<button onClick={onNovoMes}') && componente('PeDoFechamento').includes('T.gradBotao'));
+  assert.ok(boasVindas.includes('<BotaoSobreGradiente onClick={onComecar}>'));
+  // o gradiente é do <main>, que cobre a janela toda; uma rolagem dentro da outra deixava 130 px para ler no celular deitado
+  for (const tela of [fechamento, boasVindas]) assert.doesNotMatch(tela, /gradTopo|gradBotao|overflowY|overflow: 'hidden', fontFamily/);
+  const { T } = app();
+  assert.ok(contraste(T.marcaTexto, '#FFFFFF') >= 4.5);
+  // com saldo zero não há verbo: nada sobrou nem faltou
+  assert.equal(app().verboDoResultado(0), '');
+  assert.ok(fechamento.includes('{verbo && '));
+});
+
+test('nas telas do ciclo e de entrada, transparência só por comAlfa', () => {
+  for (const fonte of FONTES()) assert.doesNotMatch(fonte, /\$\{T\.\w+\}[0-9A-Fa-f]{2}\b/);
+});
+
+test('aparelho que se recusa a gravar: iniciar, editar, encerrar, cancelar, restaurar e apagar não mudam nada além do aviso', () => {
+  const vm = require('node:vm');
+  const ciclo = { configurado: true, valorMensal: 1500, transacoes: [{ id: 'a' }], ciclosAnteriores: [{ id: 'c' }] };
+  const vazio = { configurado: false, valorMensal: 0, transacoes: [], ciclosAnteriores: [{ id: 'c' }, { id: 'atual' }] };
+  // [chamada, até onde vai a função, estado na tela, ciclo anterior guardado, vem de "Novo ciclo", estado novo, tela depois]
+  const casos = [
+    ['handleIniciar({})', 'function handleEntrada(', vazio, ciclo, true, 'iniciado', 'painel'],
+    ['handleIniciar({})', 'function handleEntrada(', ciclo, ciclo, false, 'iniciado', 'painel'],
+    ['handleNovoMes({ carregarSaldo: true })', 'function handleCancelarNovoMes(', ciclo, null, false, 'encerrado', 'config'],
+    ['handleCancelarNovoMes()', 'function handleEditarCiclo(', vazio, ciclo, true, ciclo, 'painel'],
+    ['handleConfirmarImport()', 'function handleRecomecarDoZero(', ciclo, null, false, 'restaurado', undefined],
+    ['handleRecomecarDoZero()', 'const renderTela', ciclo, null, false, { configurado: false, valorMensal: 0, diasDoMes: 30, dataInicio: null, transacoes: [], planejadoCategorias: {}, gruposCategorias: {} }, 'config'],
+  ];
+  const rodarCaso = ([chamada, fim, estado, anterior, novoCiclo], grava) => {
+    const feito = { avisos: [], mudou: [], vibrou: [], removidas: [] };
+    const muda = nome => v => { feito.mudou.push(nome); feito[nome] = v; };
+    const ctx = vm.createContext({
+      TELAS: { config: 'config', painel: 'painel' }, chave: 'k', state: estado, saveState: () => grava, showSnackbar: m => feito.avisos.push(m), haptic: h => feito.vibrou.push(h),
+      bloqueadoSemInternet: () => false, contaNaoConferida: () => false, faltaTerminarDeTrazer: () => false, avisoImportarBackup: null, sinc: null, importPending: 'backup',
+      telaDoCiclo: 'painel', trocaAdiadaRef: { current: false }, isNovoCicloRef: { current: novoCiclo }, prevStateRef: { current: anterior }, localStorage: { removeItem: k => feito.removidas.push(k) },
+      estadoIniciado: () => 'iniciado', estadoNovoCiclo: () => 'encerrado', estadoRestaurado: () => 'restaurado', estadoAoCancelar: (s, a) => a ?? s,
+      ...Object.fromEntries(['setState', 'setTela', 'setShowNovoMes', 'setImportPending', 'setShowConfirmRecomecar', 'setOnboardingVisto'].map(n => [n, muda(n)])),
+    });
+    vm.runInContext(`${corpoDe('function falhaAoGravar(', 'function showSnackbar(')}\n${corpoDe(`function ${chamada.split('(')[0]}(`, fim)}\n${chamada};`, ctx);
+    return { ...feito, refs: [ctx.prevStateRef.current, ctx.isNovoCicloRef.current, ctx.trocaAdiadaRef.current] };
+  };
+  for (const caso of casos) {
+    const [chamada, , , anterior, novoCiclo, novo, tela] = caso;
+    const falhou = rodarCaso(caso, false);
+    assert.deepEqual([falhou.mudou, falhou.vibrou, falhou.removidas], [[], [], []], chamada); // a tela, a janela e o que foi digitado ficam
+    assert.deepEqual(falhou.refs, [anterior, novoCiclo, false], chamada); // tentar de novo e voltar continuam valendo
+    assert.equal(falhou.avisos.length, 1, chamada);
+    assert.match(falhou.avisos[0], /Não foi possível salvar/);
+    const deu = rodarCaso(caso, true);
+    assert.deepEqual([plano(deu.setState), deu.setTela], [plano(novo), tela], chamada);
+    assert.ok(!deu.avisos.some(a => /Não foi possível/.test(a)), chamada);
+  }
+  // voltar da edição não gravou nada: não há o que o aparelho recusar, e a pessoa não fica presa na tela
+  const daEdicao = rodarCaso(['handleCancelarNovoMes()', 'function handleEditarCiclo(', ciclo, ciclo, false], false);
+  assert.deepEqual([daEdicao.avisos, daEdicao.setTela], [[], 'painel']);
+  // gravou na segunda tentativa: o aviso da primeira não segue para a tela seguinte
+  assert.ok(SCRIPT.includes('if (snackbar?.message === falhaAoGravar()) fecharAviso(); }, [tela]);') && corpoDe('function persistir(', 'function showSnackbar(').includes('showSnackbar(falhaAoGravar(), '));
+  // na configuração o aviso fica no alto, abaixo da barra: embaixo cobriria "Salvar alterações"
+  assert.match(SCRIPT, /\{\.\.\.\(telaMostrada === TELAS\.config && \{ topo: 64 \}\)\}/);
+});
+
+test('boas-vindas ficam na coluna de 560 até caber em duas partes, em qualquer aba; o fechamento usa a janela como as abas', () => {
+  // "Como funciona?" abre por cima da aba em que a pessoa está, e a aba continua sendo a dela
+  const { larguraDoConteudo } = app();
+  const [, conta] = SCRIPT.match(/margin: '0 auto', maxWidth: (.+?) \}\}>\s*\{!onboardingVisto \?/);
+  const de = new Function('onboardingVisto', 'larguraDoConteudo', 'layout', 'fundo', 'telaMostrada', `return ${conta};`);
+  const largura = (visto, formato, px, tela) => de(visto, larguraDoConteudo, { formato, largura: px }, null, tela);
+  for (const [formato, px] of [['celular', 390], ['trilho', 768], ['trilho', 1023], ['trilho', 1024], ['largo', 1200], ['largo', 1920]]) {
+    for (const tela of ['painel', 'historico', 'analise']) {
+      assert.equal(largura(false, formato, px, tela), px < 1024 ? 560 : 'none', `boas-vindas ${px} ${tela}`);
+      assert.equal(largura(true, formato, px, tela), formato === 'celular' ? 560 : 'none', `${px} ${tela}`);
+    }
+    assert.equal(largura(true, formato, px, 'fechamento'), formato === 'celular' ? 560 : 'none', `fechamento ${px}`);
+    assert.equal(largura(true, formato, px, 'config'), px < 1024 ? 560 : 'none', `config ${px}`);
+  }
+});
+
+test('fechamento com entradas: a conta fecha com o resultado, e o uso é medido contra o planejado mais as entradas', () => {
+  const { calcStats, usoDoCiclo, contaDoFechamento } = app({ Date: dateFixa('2026-12-30T12:00:00-03:00') });
+  exige(contaDoFechamento, 'contaDoFechamento');
+  const s = (gasto, entrada, valorMensal = 1500) => ({ valorMensal, diasDoMes: 30, dataInicio: '2026-11-20T00:00:00-03:00', transacoes: [
+    { id: 'g', tipo: 'gasto', valor: gasto, categoria: 'pets', data: '2026-11-25T12:00:00-03:00' },
+    ...(entrada ? [{ id: 'e', tipo: 'extra', valor: entrada, categoria: 'outros', data: '2026-11-26T12:00:00-03:00' }] : []),
+    { id: 'antigo', tipo: 'extra', valor: 999, categoria: 'outros', data: '2026-10-01T12:00:00-03:00' }] }); // antes do início: não conta
+  const conta = estado => plano(contaDoFechamento(estado, calcStats(estado)));
+  assert.deepEqual(conta(s(1700, 300)), { planejado: 1500, entradas: 300, gasto: 1700, resultado: 100, pct: 94 });
+  assert.deepEqual(conta(s(1700)), { planejado: 1500, entradas: 0, gasto: 1700, resultado: -200, pct: usoDoCiclo(1700, 1500).pct }); // sem entradas nada muda
+  const cent = v => Math.round(v * 100);
+  for (const estado of [s(1700, 300), s(1700), s(0.1, 0.2, 0.3), s(2100, 300), s(10.005, 0, 20.014)]) {
+    const c = conta(estado), stats = calcStats(estado);
+    assert.equal(cent(c.planejado) + cent(c.entradas) - cent(c.gasto), cent(c.resultado));
+    assert.equal(cent(c.resultado), cent(stats.saldoTotalRestante));
+  }
+  const tela = componente('TelaFechamentoCiclo');
+  for (const t of ['`${fmt(conta.planejado)} planejado`', "conta.entradas > 0 ? [`+ ${fmt(conta.entradas)} de entradas`] : []", '`− ${fmt(conta.gasto)} de gastos`']) assert.ok(tela.includes(t), t);
+});
+
+test('fechamento com resultado zero não fala em economia nem sugere guardar R$ 0,00', () => {
+  const { textosDoFechamento } = app();
+  exige(textosDoFechamento, 'textosDoFechamento');
+  const zero = Object.values(textosDoFechamento(0)).join(' ');
+  assert.ok(!/economizad|saldo positivo|reserva|R\$/.test(zero), zero);
+  assert.match(zero, /Sem sobra e sem falta/);
+  assert.equal(textosDoFechamento(10).verbo, 'Sobraram');
+  assert.match(textosDoFechamento(10).destino, /soma R\$\s10,00 ao próximo ciclo ou começa do zero/); // o valor entra na cota, não fica guardado
+  assert.equal(textosDoFechamento(-10).titulo, 'Você saiu do plano');
+  assert.equal(textosDoFechamento(-10).verbo, 'Faltaram');
+  assert.match(textosDoFechamento(-10).destino, /10,00 do próximo ciclo ou começa do zero/);
+});
+
+test('fechamento: "Onde o dinheiro foi" usa os totais da Análise, e a barra é a parte do gasto todo', () => {
+  const tela = componente('CartaoDosGrupos');
+  assert.ok(tela.includes('const doCiclo = lancamentosDoCiclo(state);') && tela.includes('gastosPorCategoria(doCiclo)') && tela.includes('gastosPorGrupo(doCiclo, state)'));
+  assert.ok(tela.includes('parteDaBarra(c.total / totalCat)') && tela.includes('{porcentagem(c.total, totalCat)}'));
+  assert.match(tela, /totalCat = categorias\.reduce\(/); // de todas, não só das que aparecem
+  assert.ok(tela.includes('const maiores = categoriasDoFechamento(categorias);') && tela.includes('{maiores.map(c => ('));
+});
+
+test('aparelho que se recusa a gravar não prende a pessoa nas boas-vindas', () => {
+  const vm = require('node:vm');
+  const feito = [];
+  const ctx = vm.createContext({ haptic() {}, chave: 'k', loadState: () => null, TELAS: { config: 'config' }, localStorage: { setItem() { throw new Error('cheio'); } },
+    setOnboardingVisto: v => feito.push(v), setTela: v => feito.push(v) });
+  vm.runInContext(corpoDe('function handleOnboardingVisto(', 'function handleIniciar(') + '\nhandleOnboardingVisto();', ctx);
+  assert.deepEqual(feito, [true, 'config']);
+});
+
+// ── Visual novo, Task 13: conferência final ───────────────────────────────
+test('escala e paleta: nada solto em todo o app', () => {
+  const semTokens = SCRIPT.replace(corpoDe('const T = {', 'const COR_DE_TEXTO'), '');
+  for (const [nome, fonte] of [['main.jsx', semTokens], ...['TelaLogin.jsx', 'TelaModoUso.jsx', 'TelaTrazerDados.jsx'].map(n => [n, lerTela(n)])]) assert.deepEqual(foraDaEscala(fonte), [], nome);
+  assert.equal((SCRIPT.match(/(linear|radial)-gradient\(/g) || []).length, 4, 'gradiente só nos quatro tokens');
+  const usadoFora = (token, ...trechos) => trechos.reduce((resto, trecho) => resto.replace(trecho, ''), semTokens).includes(token);
+  assert.ok(!usadoFora('T.gradLancar', componente('Trilho')), 'pêssego só no botão de lançar');
+  assert.ok(!usadoFora('T.gradTopo', componente('FaixaDoTopo'), corpoDe('function App(', 'function TrazerDados(')), 'gradiente do topo só na faixa e nas telas cheias');
+  const { T } = app();
+  assert.deepEqual(Object.keys(T).filter(k => /^r\d+$/.test(k)), []);
+});
+
+test('transparência só por comAlfa, com qualquer nome de variável', () => {
+  // dois dígitos hexadecimais logo depois de uma cor: `${statusColor}38`, cor + '20', seg.color + '55'
+  const colado = /\$\{[^{}]*(?:\bT\.\w+|[Cc]or|[Cc]olor)\}[0-9A-Fa-f]{2}\b|(?:\bT\.\w+|\w*(?:[Cc]or|[Cc]olor))\s*\+\s*['"`][0-9A-Fa-f]{2}['"`]/;
+  for (const ruim of ['${T.red}22', '${c.cor}1F', '${statusColor}38', '${balloonColor}55', "cor + '20'", "seg.color + '55'", 'T.marca + "33"']) assert.match(ruim, colado, ruim);
+  for (const bom of ["comAlfa(cor, '20')", 'cor + alfaHex', "'2px solid ' + c.cor", '${T.rP}px']) assert.doesNotMatch(bom, colado, bom);
+  for (const fonte of FONTES()) assert.doesNotMatch(fonte, colado);
+});
+
+test('contar: um no singular', () => {
+  const { contar } = app();
+  exige(contar, 'contar');
+  assert.deepEqual([0, 1, 2].map(n => contar(n, 'ciclo anterior', 'ciclos anteriores')), ['0 ciclos anteriores', '1 ciclo anterior', '2 ciclos anteriores']);
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  for (const t of ["contar((importPending.transacoes || []).length, 'lançamento', 'lançamentos')", "contar((importPending.ciclosAnteriores || []).length, 'ciclo anterior', 'ciclos anteriores')"]) assert.ok(noApp.includes(t), t);
+});
+
+test('Janela aberta pelo teclado: o foco vai para um controle, nunca para o painel inteiro', () => {
+  const janela = componente('Janela');
+  assert.ok(janela.includes("(dialog.querySelector('[data-foco-inicial]:not(:disabled)') || fecharRef.current).focus();"));
+  assert.match(janela, /<button ref=\{fecharRef\} onClick=\{onFechar\} aria-label="Fechar"/);
+  assert.match(componente('DialogNotificacoes'), /<button\s+data-foco-inicial onClick=\{handleToggle\} role="switch"/); // bloqueado, fica com o X
+});
+
+test('aviso dentro da janela: não ocupa altura, então nenhum botão muda de lugar, e vem depois da pergunta', () => {
+  const janela = componente('Janela');
+  assert.match(janela, /<div style=\{\{ position: 'sticky', top: 8, zIndex: 1, order: 1, flexShrink: 0, height: 0, padding: `0 \$\{respiro\}px` \}\}>\s*<Snackbar/);
+  // o que rola e o rodapé vêm depois do aviso também na ordem do desenho; a faixa `abaixo` fica antes
+  assert.equal((janela.match(/order: 1\b/g) || []).length, 3);
+  // no menu há botões logo abaixo do título: o aviso que viria por conta própria espera ele fechar
+  assert.match(corpoDe('function App(', 'function TrazerDados('), /if \(!sinc \|\| snackbar \|\| showMenu\) return;[\s\S]*?\}, \[ignorados, snackbar, showMenu\]\);/);
+});
+
+test('cabeçalho preso: sem fresta em cima quando a rolagem para entre dois pixels', () => {
+  assert.match(componente('ScreenHeader'), /position: 'sticky', top: -1, [^}]*paddingTop: 1\b/);
+  assert.match(componente('TelaConfig'), /position: 'sticky', top: -1, [^}]*padding: '1px 8px 0'/);
+});
+
+test('último dia e ciclo encerrado: o resumo do painel diz o mesmo que a Análise', () => {
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  assert.ok(painel.includes('const resultado = stats.diasRestantes === 0 ? fimDoCiclo(stats) : null;'));
+  assert.match(painel, /\{resultado\s*\? <>\{resultado\.frase\} Saldo do ciclo: /);
+  // o saldo escrito ali é o que sobrou de fato, com ou sem gasto
+  const { calcStats, fimDoCiclo } = app({ Date: dateFixa('2026-12-30T12:00:00-03:00') });
+  for (const [inicio, gasto] of [['2026-12-01', 0], ['2026-12-01', 200], ['2026-12-01', 1700], ['2026-11-10', 0], ['2026-11-10', 1700]]) {
+    const stats = calcStats({ valorMensal: 1500, diasDoMes: 30, dataInicio: `${inicio}T00:00:00-03:00`, transacoes: gasto ? [{ id: 'a', tipo: 'gasto', valor: gasto, data: `${inicio}T10:00:00-03:00` }] : [] });
+    assert.equal(stats.diasRestantes, 0);
+    assert.equal(Math.round(stats.projecaoDiff * 100), Math.round(stats.saldoTotalRestante * 100));
+    assert.ok(fimDoCiclo(stats).frase);
+  }
+});
+
+test('pontosDoAcumulado: os lançamentos do ciclo são escolhidos num lugar só', () => {
+  const corpo = corpoDe('function pontosDoAcumulado(', '// Linhas e rótulos do gráfico');
+  for (const t of ['janelaDoCiclo(state)', 'of lancamentosDoCiclo(state)']) assert.ok(corpo.includes(t), t);
+  assert.doesNotMatch(corpo, /isNaN|hojeDate/);
+});
+
+test('painel: ao apagar, o foco vai para a linha vizinha; sem linhas, para o aviso de lista vazia', () => {
+  const vm = require('node:vm');
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  assert.ok(painel.includes('<div key={t.id} data-lancamento={t.id} tabIndex={-1}') && painel.includes('ref={vazioRef} tabIndex={-1}'));
+  const codigo = painel.slice(painel.indexOf('function apagarDaLista('), painel.indexOf('// Os blocos da tela.'));
+  const rodar = ({ apagado, sobram, resposta, focado = null }) => {
+    const body = {}, feito = {};
+    const alvo = nome => ({ dataset: { lancamento: nome }, focus: () => { feito.foco = nome; } });
+    const ctx = vm.createContext({ recentes: ['1', '2', '3'].map(id => ({ id })), haptic() {}, onExcluir: () => resposta, focarRef: { current: null }, vazioRef: { current: alvo('vazio') },
+      telaRef: { current: { querySelectorAll: () => sobram.map(alvo) } }, document: { body, activeElement: focado || body }, React: { useEffect: fn => { feito.efeito = fn; } } });
+    vm.runInContext(`${codigo}\napagarDaLista(recentes.find(t => t.id === '${apagado}'));`, ctx);
+    feito.efeito();
+    return feito.foco;
+  };
+  assert.equal(rodar({ apagado: '2', sobram: ['1', '3'] }), '3');
+  assert.equal(rodar({ apagado: '3', sobram: ['1', '2'] }), '2');
+  assert.equal(rodar({ apagado: '2', sobram: [] }), 'vazio');
+  assert.equal(rodar({ apagado: '2', sobram: ['1', '2', '3'] }), '2'); // recusado
+  assert.equal(rodar({ apagado: '2', sobram: ['1', '3'], focado: {} }), undefined);
+  assert.equal(rodar({ apagado: '2', sobram: ['1', '2', '3'], resposta: false }), undefined); // clique repetido
+});
+
+test('"Desfazer": o botão some com o aviso, e o foco vai para o lançamento que voltou', () => {
+  const vm = require('node:vm');
+  assert.match(corpoDe('function handleExcluir(', 'function handleNovoMes('), /update\(desfazer\);\s*fecharAviso\(\);\s*return id;/);
+  const aviso = componente('Snackbar');
+  assert.ok(aviso.includes('onClick={() => { tocouRef.current = { id: onAction() }; }}'));
+  const [codigo] = aviso.match(/React\.useEffect\([\s\S]*?\n  \}\);/) || [];
+  assert.ok(codigo);
+  const rodar = ({ tocou, linhas = [], focado }) => {
+    const body = {}, feito = {};
+    const alvo = nome => ({ dataset: { lancamento: nome }, focus: () => { feito.foco = nome; } });
+    vm.runInNewContext(codigo, { tocouRef: { current: tocou }, React: { useEffect: fn => fn() },
+      document: { body, activeElement: focado || body, querySelectorAll: () => linhas.map(alvo), querySelector: s => s === '[aria-current="page"]' ? alvo('aba') : null } });
+    return feito.foco;
+  };
+  assert.equal(rodar({ tocou: { id: 'b' }, linhas: ['a', 'b'] }), 'b');
+  assert.equal(rodar({ tocou: { id: 'z' }, linhas: ['a', 'b'] }), 'aba'); // fora da lista (filtro, outra tela)
+  assert.equal(rodar({ tocou: { id: undefined }, linhas: ['a'] }), 'aba'); // recusado
+  assert.equal(rodar({ tocou: null, linhas: ['a'] }), undefined); // o aviso saiu sozinho
+  assert.equal(rodar({ tocou: { id: 'a' }, linhas: ['a'], focado: {} }), undefined);
+});
+
+test('janela de lançamento: Enter e números valem com o foco em qualquer lugar dela, sem salvar duas vezes', () => {
+  const vm = require('node:vm');
+  const { teclaDoValor, focoDoElemento } = app();
+  const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
+  assert.ok(tela.includes('onTecla={teclaNaJanela}'));
+  assert.ok(componente('Janela').includes('onTecla?.(e)'));
+  const codigo = tela.slice(tela.indexOf('function teclaNaJanela('), tela.indexOf('// fim de teclaNaJanela'));
+  const el = x => ({ tagName: 'DIV', tabIndex: -1, dataset: {}, getAttribute: () => null, ...x });
+  const painel = el({}), botao = el({ tagName: 'BUTTON', tabIndex: 0 }), campo = el({ tagName: 'INPUT', type: 'text', tabIndex: 0 });
+  const escolha = marcada => el({ tagName: 'BUTTON', tabIndex: 0, dataset: { escolha: '' }, getAttribute: () => String(marcada) });
+  const rodar = (key, target, x = {}) => {
+    const feito = { salvou: 0, foco: 0, segurou: 0, cursor: null };
+    const valor = { value: '12,34', focus: () => { feito.foco++; }, setSelectionRange: (a, b) => { feito.cursor = [a, b]; } };
+    vm.runInNewContext(`${codigo}\nteclaNaJanela(e);`, { teclaDoValor, focoDoElemento, salvar: () => { feito.salvou++; }, formRef: { current: { querySelector: () => valor } },
+      e: { key, target, preventDefault: () => { feito.segurou++; }, ...x } });
+    return [feito.salvou, feito.foco, feito.segurou, plano(feito.cursor)];
+  };
+  const nada = [0, 0, 0, null], confirma = [1, 0, 1, null], digita = [0, 1, 0, [5, 5]]; // o caractere entra pelo próprio campo
+  assert.deepEqual(rodar('Enter', painel), confirma);
+  assert.deepEqual(rodar('Enter', escolha(true)), confirma);
+  assert.deepEqual(rodar('Enter', escolha(false)), nada); // marca a categoria
+  assert.deepEqual(rodar('Enter', botao), nada); // "Cancelar" cancela
+  assert.deepEqual(rodar('Enter', campo), nada); // o campo já confirma por conta própria
+  assert.deepEqual(rodar('Enter', painel, { repeat: true }), nada);
+  assert.deepEqual(rodar('Enter', painel, { defaultPrevented: true }), nada);
+  for (const onde of [painel, escolha(true), escolha(false), botao]) for (const k of ['7', 'Backspace']) assert.deepEqual(rodar(k, onde), digita, k);
+  for (const k of ['a', ' ', 'Tab']) assert.deepEqual(rodar(k, escolha(true)), nada, k);
+  assert.deepEqual(rodar('7', campo), nada);
+  assert.deepEqual(rodar('7', painel, { ctrlKey: true }), nada);
+});
+
+test('áreas seguras: o alto, o trilho e o lado direito respeitam o recorte da tela', () => {
+  assert.doesNotMatch(ler('src', 'estilos.css'), /body \{[^}]*safe-area/); // somava à altura cheia da casca e deixava uma faixa clara
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  // sem faixa nem gradiente até a borda, o alto veste a cor da barra do sistema
+  assert.ok(noApp.includes("borderTop: comFaixa || telaCheia ? 'none' : `env(safe-area-inset-top) solid ${T.tinta}`"));
+  assert.ok(noApp.includes("...(telaCheia && { padding: 'env(safe-area-inset-top) 0 env(safe-area-inset-bottom)' })"));
+  assert.ok(noApp.includes("paddingRight: comTrilho ? 'env(safe-area-inset-right)' : 0"));
+  assert.match(componente('Trilho'), /borderTop: `env\(safe-area-inset-top\) solid \$\{T\.tinta\}`/);
+  assert.match(componente('Trilho'), /calc\(\$\{baixo \? 8 : 12\}px \+ env\(safe-area-inset-bottom\)\)/);
+  assert.match(componente('FaixaDoTopo'), /calc\(\$\{computador \? 0 : 8\}px \+ env\(safe-area-inset-top\)\)/);
+  assert.match(componente('FaixaDoTopo'), /marginRight: 'calc\(-1 \* env\(safe-area-inset-right\)\)'/);
+  assert.match(componente('Janela'), /bottom: 'calc\(16px \+ env\(safe-area-inset-bottom\)\)'/);
+});
+
+test('lançar: aparelho que recusa a leitura das últimas categorias não derruba o formulário', () => {
+  const vm = require('node:vm');
+  const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
+  for (const t of ['lerPreferencia(SK_LAST_CAT)', 'lerPreferencia(SK_LAST_INCOME_CAT)']) assert.ok(tela.includes(t), t);
+  assert.ok(!tela.includes('localStorage.getItem'));
+  const codigo = SCRIPT.match(/\nfunction lerPreferencia\([\s\S]*?\n\}/)?.[0];
+  assert.ok(codigo);
+  assert.equal(vm.runInNewContext(`${codigo}\nlerPreferencia('x')`, { localStorage: { getItem() { throw new Error('bloqueado'); } } }), null);
+  assert.equal(vm.runInNewContext(`${codigo}\nlerPreferencia('x')`, { localStorage: { getItem: k => k + '1' } }), 'x1');
+});
+
+test('acabamento: uma linha de foco no campo de valor, e "Conta e ajustes" deixa o trilho claro', () => {
+  for (const nome of ['CampoDeValor', 'TelaConfig']) assert.match(componente(nome), /border: `2px solid \$\{T\.marca\}`[^\n]*outlineOffset: -2/, nome); // o contorno cobre a borda
+  assert.match(componente('BotaoDaConta'), /sobreFaixa && pessoa && \{ outlineOffset: 5 \}/);
+  assert.match(ler('src', 'estilos.css'), /dialog\.janela-leve::backdrop \{ clip-path: inset\(0 0 0 calc\(80px \+ env\(safe-area-inset-left\)\)\); \}/);
+  assert.ok(componente('Janela').includes('{lado && !baixo && '));
+});
+
+test('troca de tela: se o foco sumiu com a anterior, vai para a aba atual; ao abrir o app, não', () => {
+  const vm = require('node:vm');
+  const [, codigo] = corpoDe('function App(', 'function TrazerDados(').match(/(const jaAbriuRef = [\s\S]*?\n  \}, \[telaMostrada, onboardingVisto\]\);)/) || [];
+  assert.ok(codigo);
+  const rodar = ({ jaAbriu, focado }) => {
+    const body = {}, feito = {};
+    vm.runInNewContext(codigo, { telaMostrada: 'painel', onboardingVisto: true, React: { useRef: () => ({ current: jaAbriu }), useEffect: fn => fn() },
+      document: { body, activeElement: focado || body, querySelector: s => s === '[aria-current="page"]' ? { focus: () => { feito.foco = 'aba'; } } : null } });
+    return feito.foco;
+  };
+  assert.equal(rodar({ jaAbriu: true }), 'aba');
+  assert.equal(rodar({ jaAbriu: false }), undefined);
+  assert.equal(rodar({ jaAbriu: true, focado: {} }), undefined);
+});
+
+test('"Desfazer" com uma janela aberta: o foco fica nela, e no formulário do celular vai para a seta de voltar', () => {
+  const vm = require('node:vm');
+  const [codigo] = componente('Snackbar').match(/React\.useEffect\([\s\S]*?\n  \}\);/) || [];
+  const rodar = achados => {
+    const body = {}, feito = {};
+    const alvo = nome => ({ focus: () => { feito.foco = nome; }, querySelector: s => achados[s] ? alvo(achados[s]) : null });
+    vm.runInNewContext(codigo, { tocouRef: { current: { id: 'a' } }, React: { useEffect: fn => fn() },
+      document: { body, activeElement: body, querySelector: s => achados[s] ? alvo(achados[s]) : null,
+        querySelectorAll: () => [{ dataset: { lancamento: 'a' }, focus: () => { feito.foco = 'linha'; } }] } });
+    return feito.foco;
+  };
+  const campo = '[data-foco-inicial]:not(:disabled)', x = '[aria-label="Fechar"]';
+  assert.equal(rodar({ 'dialog[open]': 'janela', [campo]: 'campo', [x]: 'x' }), 'campo'); // a linha está atrás da janela
+  assert.equal(rodar({ 'dialog[open]': 'janela', [x]: 'x' }), 'x');
+  assert.equal(rodar({}), 'linha');
+  assert.ok(codigo.includes(`document.querySelector('[aria-current="page"]') || document.querySelector('header button')`));
+});
+
+test('Análise: a largura do valor da previsão sai da mesma conta da grade, e no computador o texto diz "Clique"', () => {
+  const tela = componente('TelaAnalise');
+  assert.ok(tela.includes('(larguraDaGrade(largura) - 24) * 0.4'));
+  assert.ok(!/largura - 152/.test(tela));
+  assert.ok(tela.includes("{computador ? 'Clique' : 'Toque'} em uma categoria para ver os lançamentos"));
+});
+
+// ── Auditoria, Task 14: ciclo e números que dizem a verdade ─────────────────
+test('contas de dias: fim de mês, fevereiro e ano bissexto', () => {
+  const { somarDias, diasEntre } = app();
+  exige(somarDias, 'somarDias');
+  exige(diasEntre, 'diasEntre');
+  for (const [dia, n, chega] of [['2026-12-31', 1, '2027-01-01'], ['2026-12-31', 29, '2027-01-29'], ['2027-01-31', 29, '2027-03-01'], ['2028-01-31', 29, '2028-02-29'], ['2027-03-01', -1, '2027-02-28'], ['2026-12-10', 0, '2026-12-10']]) {
+    assert.equal(somarDias(dia, n), chega, `${dia} + ${n}`);
+    assert.equal(diasEntre(dia, chega), n);
+  }
+  assert.equal(somarDias('2018-11-03', 1), '2018-11-04'); // começo do horário de verão: a meia-noite não existe
+  assert.equal(diasEntre('2018-11-03', '2018-11-05'), 2);
+});
+
+test('último dia de um ciclo: o planejado ou, encerrado antes, o do encerramento', () => {
+  const { ultimoDiaDoCiclo } = app();
+  exige(ultimoDiaDoCiclo, 'ultimoDiaDoCiclo');
+  const c = (diasDoMes, dataFim, dataInicio = '2026-12-01T03:00:00.000Z') => ultimoDiaDoCiclo({ dataInicio, diasDoMes, dataFim });
+  assert.equal(c(30, '2027-01-04T15:00:00.000Z'), '2026-12-30'); // encerrado dias depois do fim
+  assert.equal(c(30, '2026-12-12T15:00:00.000Z'), '2026-12-12'); // encerrado antes do fim
+  assert.equal(c(30, '2026-12-13T01:30:00.000Z'), '2026-12-12'); // 22:30 do dia 12 em Brasília
+  assert.equal(c(30, undefined), '2026-12-30');
+  assert.equal(c(undefined, 'não é data'), '2026-12-01');
+  assert.equal(c(30, '2026-12-12T15:00:00.000Z', null), null);
+});
+
+test('período sugerido: 30 dias no primeiro ciclo; depois, a duração do anterior e os dias que ficaram no meio', () => {
+  const { periodoSugerido, somarDias } = app();
+  exige(periodoSugerido, 'periodoSugerido');
+  for (const hoje of ['2026-12-31', '2027-01-31', '2027-02-28', '2026-12-10']) assert.deepEqual(plano(periodoSugerido(undefined, hoje)), { inicio: hoje, dias: 30, incluir: 0 });
+  const hoje = '2026-12-31';
+  // o ciclo anterior terminou há `ha` dias
+  const terminou = (ha, diasDoMes = 30) => ({ diasDoMes, dataInicio: somarDias(somarDias(hoje, -ha), 1 - diasDoMes) + 'T03:00:00.000Z', dataFim: '2026-12-31T20:00:00.000Z' });
+  for (const [ha, dias, inicio, incluir] of [
+    [0, 30, hoje, 0], [1, 30, hoje, 0], [2, 30, '2026-12-30', 2], [5, 30, '2026-12-27', 5], [15, 30, '2026-12-17', 15], [16, 30, hoje, 0], [60, 30, hoje, 0],
+    [7, 7, '2026-12-25', 7], [8, 7, hoje, 0], // o ciclo de 7 dias já nasceria encerrado
+  ]) assert.deepEqual(plano(periodoSugerido(terminou(ha, dias), hoje)), { inicio, dias, incluir }, `há ${ha} dias, ciclo de ${dias}`);
+  assert.deepEqual(plano(periodoSugerido({ diasDoMes: 30, dataInicio: '2026-12-10T03:00:00.000Z', dataFim: '2026-12-28T15:00:00.000Z' }, hoje)), { inicio: '2026-12-29', dias: 30, incluir: 3 }); // encerrado antes do fim
+  assert.deepEqual(plano(periodoSugerido({ diasDoMes: 15 }, hoje)), { inicio: hoje, dias: 15, incluir: 0 }); // sem data
+  assert.deepEqual(plano(periodoSugerido({}, hoje)), { inicio: hoje, dias: 30, incluir: 0 });
+});
+
+test('atalhos do período: na edição o início fica, e só o fim muda', () => {
+  const { periodoDoAtalho } = app();
+  exige(periodoDoAtalho, 'periodoDoAtalho');
+  const novo = (id, hoje) => Object.values(plano(periodoDoAtalho(id, hoje)));
+  assert.deepEqual(novo('mes', '2026-12-10'), ['2026-12-10', '2026-12-31']);
+  assert.deepEqual(novo('mes', '2027-02-10'), ['2027-02-10', '2027-02-28']);
+  assert.deepEqual(novo('proximoMes', '2026-12-31'), ['2027-01-01', '2027-01-31']);
+  assert.deepEqual(novo('proximoMes', '2027-01-31'), ['2027-02-01', '2027-02-28']);
+  assert.deepEqual(novo('d30', '2026-12-31'), ['2026-12-31', '2027-01-29']);
+  for (const [id, fim] of [['mes', '2026-12-31'], ['proximoMes', '2027-01-31'], ['d30', '2027-01-18'], ['d15', '2027-01-03'], ['d7', '2026-12-26']])
+    assert.deepEqual(plano(periodoDoAtalho(id, '2026-12-31', '2026-12-20')), { inicio: '2026-12-20', fim }, id);
+  // um ciclo que ainda não começou: o fim do mês é o do início dele
+  assert.deepEqual(plano(periodoDoAtalho('mes', '2026-12-31', '2027-02-05')), { inicio: '2027-02-05', fim: '2027-02-28' });
+});
+
+test('quantos lançamentos ficam fora: a mesma condição dos totais, até depois das 21h', () => {
+  const { quantosFicamFora } = app({ Date: dateFixa('2026-12-31T22:30:00-03:00') });
+  exige(quantosFicamFora, 'quantosFicamFora');
+  const transacoes = [
+    { id: 'a', data: '2026-12-20T12:00:00-03:00' }, { id: 'b', data: '2026-12-24T23:50:00-03:00' }, { id: 'c', data: '2026-12-25T00:05:00-03:00' },
+    { id: 'd', data: '2026-12-31T22:10:00-03:00' }, { id: 'futuro', data: '2027-01-02T12:00:00-03:00' }];
+  const state = { transacoes, dataInicio: '2026-12-20T03:00:00.000Z' };
+  assert.deepEqual(['2026-12-20', '2026-12-21', '2026-12-25', '2026-12-31', '2027-01-01'].map(d => quantosFicamFora(state, d)), [1, 2, 3, 4, 5]);
+  assert.equal(quantosFicamFora({}, '2026-12-20'), 0);
+  assert.equal(state.transacoes.length, 5);
+});
+
+test('fechamento: duração em dias, e encerrado antes do fim não ganha elogio de ciclo completo', () => {
+  const { calcStats, duracaoDoCiclo, textosDoFechamento } = app({ Date: dateFixa('2026-12-31T22:30:00-03:00') });
+  exige(duracaoDoCiclo, 'duracaoDoCiclo');
+  const de = (dataInicio, diasDoMes) => plano(duracaoDoCiclo(calcStats({ dataInicio, diasDoMes, valorMensal: 100, transacoes: [] })));
+  assert.deepEqual(de('2026-12-20T00:00:00-03:00', 30), { antesDoFim: true, texto: '12 de 30 dias' });
+  assert.deepEqual(de('2026-12-02T00:00:00-03:00', 30), { antesDoFim: false, texto: '30 dias' }); // no último dia
+  assert.deepEqual(de('2026-11-20T00:00:00-03:00', 30), { antesDoFim: false, texto: '30 dias' });
+  assert.deepEqual(de('2026-12-31T00:00:00-03:00', 1), { antesDoFim: false, texto: '1 dia' });
+  for (const v of [100, 0, -100]) {
+    const t = textosDoFechamento(v, true);
+    assert.equal(t.titulo, 'Se você encerrar hoje'); // o ciclo ainda está aberto: nada é dado como terminado
+    assert.doesNotMatch(Object.values(t).join(' '), /ficou dentro do plano|terminou o ciclo|Sobraram|Faltaram|encerrado/);
+    assert.equal(t.destino, textosDoFechamento(v).destino);
+  }
+  assert.doesNotMatch(SCRIPT, /economizados/);
+  assert.doesNotMatch(SCRIPT, /\b30d\b|diasDoMes\}d/);
+});
+
+test('fechamento: quatro categorias e o resto numa linha somam o gasto total', () => {
+  const { categoriasDoFechamento } = app();
+  exige(categoriasDoFechamento, 'categoriasDoFechamento');
+  const lista = [50, 40, 30, 20, 10, 5.5].map((total, i) => ({ id: `c${i}`, label: `C${i}`, total }));
+  assert.deepEqual(plano(categoriasDoFechamento(lista)).map(c => [c.label, c.total]), [['C0', 50], ['C1', 40], ['C2', 30], ['C3', 20], ['Outras categorias', 15.5]]);
+  assert.equal(categoriasDoFechamento(lista.slice(0, 4)).length, 4);
+  assert.equal(categoriasDoFechamento([]).length, 0);
+});
+
+test('sem gasto nenhum: só depois da metade do ciclo o texto deixa de pedir mais dias', () => {
+  const { semGastoNoCiclo } = app();
+  exige(semGastoNoCiclo, 'semGastoNoCiclo');
+  const s = (diaAtual, dias, totalGastos = 0) => semGastoNoCiclo({ totalGastos, diaAtual, diasRestantes: dias - diaAtual });
+  assert.deepEqual([s(1, 30), s(15, 30), s(16, 30), s(16, 30, 1), s(4, 7), s(3, 7)], [false, false, true, false, true, false]);
+  assert.ok(componente('TelaAnalise').includes("{semGastoNoCiclo(stats) ? 'Nenhum gasto registrado neste ciclo.' : "));
+});
+
+test('configuração do ciclo: a cota uma vez, o botão responde sem valor e fica preso ao pé', () => {
+  const tela = componente('TelaConfig');
+  assert.equal((tela.match(/\{porDia\}/g) || []).length, 1);
+  assert.doesNotMatch(tela, /Resumo do seu plano|>\s*Configuração\s*</);
+  assert.doesNotMatch(tela, /aria-disabled/); // o toque leva ao campo: não está desligado
+  assert.match(tela, /aria-describedby=\{semValor \? 'falta-o-valor' :/);
+  assert.match(tela, /id="falta-o-valor"[^>]*>\s*Digite o valor do ciclo/);
+  assert.ok(tela.includes("...(!baixo && { position: 'sticky', bottom: 0,"));
+  assert.ok(tela.includes('{!anterior && !temSaldoAnterior && !initialConfig && ('));
+  assert.ok(tela.indexOf("contar(ficamFora, 'lançamento fica', 'lançamentos ficam')") < tela.indexOf("'Salvar alterações'"));
+  assert.ok(corpoDe('function App(', 'function TrazerDados(').includes('anterior={state.ciclosAnteriores?.at(-1)}'));
+});
+
+test('ciclo encerrado no painel: saldo do ciclo, nada sobre hoje e um botão só', () => {
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  assert.ok(painel.includes("{encerrado ? 'Saldo do ciclo' : isNeg ? 'Saiu do plano' : 'Disponível hoje'}"));
+  assert.equal((painel.match(/onClick=\{onFechamento\}/g) || []).length, 1);
+  assert.match(painel, /onClick=\{onFechamento\}[^\n]*>Ver resumo do ciclo<\/button>/);
+  assert.ok(painel.includes('{!encerrado && (computador ? <div') && painel.includes('{!encerrado && (computador ? (\n'));
+});
+
+test('Histórico: os totais são os do ciclo, e o que ficou fora aparece marcado', () => {
+  const tela = componente('TelaHistorico');
+  for (const t of ["['Gasto total', stats.totalGastos,", "['Entradas', stats.totalEntradas,", 'new Set(lancamentosDoCiclo(state))', 'fora: !doCiclo.has(t)', '>Fora do ciclo<']) assert.ok(tela.includes(t), t);
+  assert.equal((tela.match(/\{?l\.fora && /g) || []).length >= 2, true, 'celular e computador');
+  assert.match(tela, /\[emOrdem, doCiclo, /); // a lista pronta acompanha a marca
+});
+
+test('margem toda usada diz "usada", e o planejado com entradas tem outro nome', () => {
+  const barra = componente('UsoDoDiaBar');
+  assert.ok(barra.includes("[accBufferStart, 'margem usada', T.redText]") && barra.includes("margemAcabou ? [accBufferStart, 'margem usada', T.yellowText]"));
+  assert.ok(componente('GraficoDoCiclo').includes("stats.totalEntradas > 0 ? 'Planejado + entradas' : 'Planejado'"));
+  assert.ok(corpoDe('function TelaPainel(', 'function TelaEntrada(').includes("{stats.totalEntradas > 0 && ' (planejado + entradas)'}"));
+});
+
+// ── Auditoria, Task 14, revisão 1 ───────────────────────────────────────────
+test('valor sugerido: só vem no campo quando não há saldo levado dentro dele', () => {
+  const { valorSugerido } = app();
+  exige(valorSugerido, 'valorSugerido');
+  const c = (valorMensal, saldoFinal) => ({ valorMensal, saldoFinal });
+  for (const [nome, lista, valor, oferta] of [
+    ['nunca teve ciclo', undefined, 0, 0], ['nunca teve ciclo', [], 0, 0],
+    ['um só', [c(1500, 950)], 1500, 0], ['um só, com dívida', [c(1500, -300)], 1500, 0],
+    ['o de antes fechou em zero', [c(1500, 0), c(1500, 200)], 1500, 0], ['zero com resto de conta', [c(1500, 1e-12), c(1500, 200)], 1500, 0],
+    ['saldo levado', [c(1500, 950), c(2450, 100)], 0, 2450], ['dívida levada', [c(1500, -300), c(1200, 100)], 0, 1200],
+    ['total menor que o saldo, que uma edição explicaria', [c(1500, 950), c(900, 100)], 0, 900],
+    ['saldo desconhecido', [c(1500, undefined), c(1500, 0)], 0, 1500], ['saldo nulo', [c(1500, null), c(1500, 0)], 0, 1500],
+  ]) assert.deepEqual(plano(valorSugerido(lista)), { valor, oferta }, nome);
+});
+
+test('valor sugerido: cinco ciclos seguidos, levando o saldo, a dívida ou nada, não crescem sozinhos', () => {
+  const { valorSugerido, estadoNovoCiclo, estadoIniciado } = app({ Date: dateFixa('2026-12-31T12:00:00-03:00') });
+  exige(valorSugerido, 'valorSugerido');
+  for (const [gasto, carregarSaldo] of [[550, true], [550, false], [1800, true], [1800, false]]) {
+    const iniciar = (state, valor) => estadoIniciado(state, null, { valorMensal: valor + (state.saldoAnterior || 0), diasDoMes: 30, dataInicio: '2026-12-31' });
+    let state = iniciar({}, 1500);
+    for (let i = 1; i <= 5; i++) {
+      state.transacoes = [{ id: 'g' + i, tipo: 'gasto', valor: gasto, data: '2026-12-31T10:00:00-03:00' }];
+      state = estadoNovoCiclo(state, { carregarSaldo });
+      const { valor, oferta } = valorSugerido(state.ciclosAnteriores);
+      if (i === 1) assert.deepEqual([valor, oferta], [1500, 0]);
+      else assert.deepEqual([valor, oferta], [0, state.ciclosAnteriores.at(-1).valorMensal]);
+      state = iniciar(state, valor || 1500); // campo vazio: a pessoa digita o de sempre
+    }
+    if (!carregarSaldo) assert.deepEqual(plano(state.ciclosAnteriores.map(c => c.valorMensal)), [1500, 1500, 1500, 1500, 1500]);
+  }
+});
+
+test('configuração: a oferta só preenche o campo, e os avisos do período', () => {
+  const tela = componente('TelaConfig');
+  assert.ok(tela.includes('do ciclo anterior (pode incluir saldo levado)'));
+  assert.match(tela, /function usarOferta\(\) \{\s*haptic\('light'\);\s*setValor\(sugerido\.oferta\);\s*setInputText\([^;]*\);[^\n]*\n\s*\}/);
+  assert.ok(tela.indexOf('usarOferta} style') < tela.indexOf('Toque no campo para digitar'));
+  assert.ok(tela.indexOf('Este período já terminou. O ciclo vai aparecer como encerrado.') < tela.indexOf("'Salvar alterações'"));
+  assert.ok(tela.includes('Boolean(initialConfig) && !fimAntesDoInicio && dataFim < hoje'));
+  assert.ok(tela.includes("texto: 'O fim do ciclo está antes do início'"));
+  assert.ok(corpoDe('function App(', 'function TrazerDados(').includes('sugerido={valorSugerido(state.ciclosAnteriores)}'));
+});
+
+test('"Começar hoje": hoje está dentro, e um ciclo anterior de 1 ou 2 dias não vira sugestão', () => {
+  const { textoDosDiasFora, periodoSugerido } = app();
+  exige(textoDosDiasFora, 'textoDosDiasFora');
+  assert.deepEqual([2, 3, 5, 15].map(textoDosDiasFora), ['Ontem fica fora do ciclo', 'Os 2 dias antes de hoje ficam fora do ciclo', 'Os 4 dias antes de hoje ficam fora do ciclo', 'Os 14 dias antes de hoje ficam fora do ciclo']);
+  for (const [diasDoMes, dias] of [[1, 30], [2, 30], [3, 3], [7, 7]]) assert.equal(periodoSugerido({ diasDoMes }, '2026-12-31').dias, dias);
+  assert.deepEqual(plano(periodoSugerido({ diasDoMes: 1, dataInicio: '2026-12-26T03:00:00.000Z' }, '2026-12-31')), { inicio: '2026-12-27', dias: 30, incluir: 5 });
+});
+
+test('ciclo arquivado: conta só os gastos das datas dele', () => {
+  const { gastosDoArquivado } = app();
+  exige(gastosDoArquivado, 'gastosDoArquivado');
+  const g = (data, tipo = 'gasto') => ({ tipo, data });
+  const transacoes = [g('2026-12-09T23:50:00-03:00'), g('2026-12-10T00:05:00-03:00'), g('2026-12-20T12:00:00-03:00', 'extra'), g('2026-12-28T22:30:00-03:00'), g('2026-12-29T12:00:00-03:00')];
+  const dataInicio = '2026-12-10T03:00:00.000Z';
+  assert.equal(gastosDoArquivado({ transacoes, dataInicio, dataFim: '2026-12-29T01:40:00.000Z' }), 2); // 22:40 do dia 28 em Brasília
+  assert.equal(gastosDoArquivado({ transacoes, dataInicio }), 4);
+  assert.equal(gastosDoArquivado({ transacoes, dataInicio, dataFim: dataInicio }), 4);
+  assert.equal(gastosDoArquivado({}), 0);
+});
+
+test('ciclo encerrado e sem gasto: nenhum texto promete o que não acontece', () => {
+  const { getStatusDiario, fimDoCiclo } = app();
+  const enc = { cicloEncerrado: true, diasRestantes: 0, diaAtual: 30, valorDiarioBase: 50 };
+  assert.doesNotMatch(getStatusDiario({ ...enc, disponivelHoje: -300 }).frase, /do zero/);
+  for (const projecaoDiff of [0, 10]) assert.equal(fimDoCiclo({ ...enc, projecaoDiff }).frase, 'Você terminou o ciclo dentro do plano.');
+  assert.ok(corpoDe('function TelaPainel(', 'function TelaEntrada(').includes("semGastoNoCiclo(stats) ? 'Nenhum gasto registrado neste ciclo.'"));
+  assert.ok(componente('TelaAnalise').includes("semGastoNoCiclo(stats) ? 'Ainda não há ritmo para prever sua margem.'"));
+  assert.doesNotMatch(componente('UsoDoDiaBar'), /'folga acumulada'/);
+});
+
+// ── Visual novo, Task 15: lançar e editar ───────────────────────────────────
+test('valor digitado nunca guarda fração de centavo', () => {
+  const { parseValorBR } = app();
+  for (const [texto, valor] of [['2769,001500', 2769], ['12,345', 12.35], ['0,004', 0], ['1500.999', 1501], ['10,1', 10.1], ['1.234,56', 1234.56]]) assert.equal(parseValorBR(texto), valor, texto);
+});
+
+test('valor do ciclo: entrar no campo seleciona o que já está lá', () => {
+  const tela = componente('TelaConfig');
+  assert.ok(tela.includes('React.useEffect(() => { if (isFocused) inputRef.current.select(); }, [isFocused]);'));
+  assert.ok(tela.includes('onMouseDown={() => { entrouRef.current = !isFocused; }}')); // só o clique que entra; o seguinte põe o cursor
+});
+
+test('lançar no celular: o que foi e o dia ficam ao lado um do outro, sem pílula repetida', () => {
+  const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
+  assert.ok(!tela.includes('Categoria escolhida'));
+  for (const t of ["lerPreferencia(SK_LAST_INCOME_CAT) || 'outros_e'", 'curto={!emJanela}', 'height: emJanela ? 68 : 60', '}, 350);', 'clearTimeout(voltaRef.current)']) assert.ok(tela.includes(t), t);
+  assert.doesNotMatch(tela, /Retroativo|'salario'/);
+  const teclado = corpoDe('function MoneyInput(', 'function NativeDatePicker(');
+  assert.ok(Number(teclado.match(/height: (\d+), borderRadius: T\.rP/)[1]) >= 44);
+});
+
+test('avisoDeSucesso: abrir um lançamento só dispensa o aviso de que deu certo', () => {
+  const { avisoDeSucesso } = app();
+  exige(avisoDeSucesso, 'avisoDeSucesso');
+  for (const [aviso, sai] of [[null, false], [{ message: '✅ Lançamento atualizado', sucesso: true }, true], [{ message: 'Cópia recuperada', sucesso: true }, true], [{ message: '✅ Lançamento atualizado' }, false], [{ message: '⚠️ Não foi possível salvar.' }, false],
+    [{ message: 'Lançamento excluído', action: 'Desfazer' }, false], [{ message: '✅ Feito', action: 'Desfazer', sucesso: true }, false], [{ message: 'Sem internet.' }, false]]) assert.equal(avisoDeSucesso(aviso), sai, JSON.stringify(aviso));
+  assert.ok(corpoDe('function App(', 'function TrazerDados(').includes('if (noFormulario && avisoDeSucesso(snackbar)) fecharAviso();'));
+});
+
+test('linhaDaVolta: a linha editada ou, se foi excluída, a vizinha', () => {
+  const { linhaDaVolta } = app();
+  exige(linhaDaVolta, 'linhaDaVolta');
+  const volta = (id, naTela, existe) => linhaDaVolta({ id, ids: ['1', '2', '3'] }, x => naTela.includes(x), existe);
+  assert.equal(volta('2', ['1', '2', '3'], true), '2');
+  assert.equal(volta('2', ['1', '3'], false), '3');
+  assert.equal(volta('3', ['1', '2'], false), '2');
+  assert.equal(volta('2', ['1', '3'], true), null); // mudou de dia e saiu da lista: nada de pular para outro lançamento
+  assert.equal(volta('2', [], false), null);
+  assert.equal(volta('9', ['1'], false), '1'); // aberto de fora da lista
+});
+
+test('excluir dentro da edição: pergunta antes, grava uma vez, e recusado fica no formulário', () => {
+  const vm = require('node:vm');
+  const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
+  for (const t of ['isEdit && onExcluir && !confirmExclusao', 'Excluir este lançamento?', 'autoFocus onClick={desistirDeExcluir}']) assert.ok(tela.includes(t), t);
+  assert.equal(tela.split('onClick={onExcluir}').length - 1, 1, 'só o botão da pergunta exclui');
+  const rodar = resposta => {
+    const feito = { excluiu: [], tela: 'editar', item: { id: 'a' } };
+    vm.runInNewContext(`${corpoDe('function handleExcluirNaEdicao(', 'function handleSalvarEdicao(')}\nhandleExcluirNaEdicao();`, {
+      editandoItem: feito.item, editReturnTela: 'historico', handleExcluir: id => { feito.excluiu.push(id); return resposta; }, setEditandoItem: v => { feito.item = v; }, setTela: v => { feito.tela = v; } });
+    return [feito.excluiu, feito.tela, feito.item];
+  };
+  assert.deepEqual(rodar(true), [['a'], 'historico', null]);
+  for (const recusa of [undefined, false]) assert.deepEqual(rodar(recusa), [['a'], 'editar', { id: 'a' }]);
+});
+
+// ── Visual novo, Task 15: Histórico ─────────────────────────────────────────
+test('busca do Histórico: sem acento, por categoria e pelo valor', () => {
+  const { combinaComBusca } = app();
+  exige(combinaComBusca, 'combinaComBusca');
+  const farmacia = { descricao: 'Farmácia', categoria: 'Saúde', valor: 62 }, mercado = { descricao: 'Mercado', categoria: 'Alimentação', valor: 1234.5 }, lanche = { descricao: '', categoria: 'Alimentação', valor: 12.7 };
+  for (const [item, busca, acha] of [
+    [farmacia, 'farmacia', true], [farmacia, 'FARMÁ', true], [farmacia, 'saude', true], [farmacia, '  farmácia ', true], [farmacia, 'mercado', false], [farmacia, '', true],
+    [mercado, 'alimentacao', true], [lanche, 'alimentaçao', true],
+    [farmacia, '62', true], [farmacia, '62,00', true], [farmacia, 'R$ 62', true], [farmacia, '-62,0', true], [farmacia, '2', false], [farmacia, '62,5', false],
+    [mercado, '1.234,50', true], [mercado, '1234,5', true], [mercado, '1.234', true], [mercado, '234', false],
+    [lanche, '12.7', true], [lanche, '12,70', true], [lanche, '12.8', false], [farmacia, 'R$', false], [farmacia, ',', false],
+  ]) assert.equal(combinaComBusca(item, busca), acha, `${item.descricao || 'lanche'} / "${busca}"`);
+  assert.equal(combinaComBusca({ descricao: undefined, categoria: undefined, valor: 5 }, 'x'), false);
+});
+
+test('soma do que aparece: gastos e entradas separados, sem erro de centavo', () => {
+  const { somaDaLista, textoDaSoma } = app();
+  exige(somaDaLista, 'somaDaLista');
+  const g = (valor, tipo = 'gasto') => ({ tipo, valor });
+  const texto = lista => textoDaSoma(somaDaLista(lista)).replace(/\s/g, ' ');
+  assert.deepEqual(plano(somaDaLista([g(0.1), g(0.2), g(60, 'extra')])), { quantos: 3, gastos: 0.3, entradas: 60 });
+  assert.equal(texto([g(36), g(62), g(14.5)]), '3 lançamentos · R$ 112,50');
+  assert.equal(texto([g(60, 'extra')]), '1 lançamento · R$ 60,00');
+  assert.equal(texto([g(40), g(60, 'extra')]), '2 lançamentos · R$ 40,00 em gastos · R$ 60,00 em entradas');
+  assert.equal(texto([]), '0 lançamentos · R$ 0,00');
+});
+
+test('Histórico: a soma segue a busca, cada dia tem o total dele, e o período do ciclo está à vista', () => {
+  const tela = corpoDe('function TelaHistorico(', 'function TelaAnalise(');
+  for (const t of ['textoDaSoma(somaDaLista(emOrdem))', 'somaDaLista(items)', 'stats.totalGastos', 'combinaComBusca(', 'emLinha />', 'React.useDeferredValue(busca)', 'React.useMemo(() => computador ? tabela() : listaPorDia()', 'memoria.current = { busca, filtroTipo }']) assert.ok(tela.includes(t), t);
+  assert.equal((tela.match(/\{soma\}\{emOrdem\.length/g) || []).length, 2, 'celular e computador');
+  assert.ok(corpoDe('function TelaAnalise(', 'function DialogReiniciar(').includes('emLinha />'));
+});
+
+// ── Visual novo, Task 15: painel e gráficos ─────────────────────────────────
+test('Esta semana: dia fora do ciclo fica vazio, e cada dia sabe se passou, é hoje ou falta', () => {
+  const g = (dia, valor, tipo = 'gasto') => ({ tipo, valor, data: `2026-12-${dia}T18:00:00-03:00` });
+  const casos = [ // [hoje, início, dias, lançamentos, situações de segunda a domingo, gastos]
+    ['2026-12-31', '2026-12-20', 30, [g(27, 9), g(28, 0.1), g(28, 0.2), g(31, 40), g(30, 60, 'extra')], 'passou passou passou hoje falta falta falta', [0.3, 0, 0, 40, 0, 0, 0]],
+    ['2026-12-31', '2026-12-30', 30, [g(28, 80), g(30, 25)], 'fora fora passou hoje falta falta falta', [0, 0, 25, 0, 0, 0, 0]], // o de antes do início não conta
+    ['2026-12-31', '2026-12-31', 2, [], 'fora fora fora hoje falta fora fora', [0, 0, 0, 0, 0, 0, 0]],
+    ['2026-12-31', '2026-12-01', 29, [g(28, 12), g(29, 30), g(30, 50)], 'passou passou fora fora fora fora fora', [12, 30, 0, 0, 0, 0, 0]], // encerrado no meio da semana
+    ['2026-12-27', '2026-12-20', 30, [g(21, 5), g(27, 7)], 'passou passou passou passou passou passou hoje', [5, 0, 0, 0, 0, 0, 7]], // domingo
+  ];
+  for (const [hoje, inicio, diasDoMes, transacoes, situacoes, gastos] of casos) {
+    const { semanaDoCiclo } = app({ Date: dateFixa(`${hoje}T21:30:00-03:00`) });
+    exige(semanaDoCiclo, 'semanaDoCiclo');
+    const semana = plano(semanaDoCiclo({ dataInicio: `${inicio}T00:00:00-03:00`, diasDoMes, transacoes }));
+    assert.equal(semana.map(d => d.situacao).join(' '), situacoes, `${hoje}, início ${inicio}`);
+    assert.deepEqual(semana.map(d => d.gasto), gastos, `${hoje}, início ${inicio}`);
+  }
+});
+
+test('valor escrito sobre a barra só acima de 3x a cota, e sem "R$" quando não cabe', () => {
+  const { valoresAcimaDaBarra } = app();
+  exige(valoresAcimaDaBarra, 'valoresAcimaDaBarra');
+  const v = (...a) => plano(valoresAcimaDaBarra(...a)).map(x => x.replace(/\s/g, ' '));
+  assert.deepEqual(v([0, 150, 150.01, 320.4], 50, 60), ['', '', 'R$ 150', 'R$ 320']);
+  assert.deepEqual(v([320, 1250], 50, 45), ['320', '1.250']);
+  assert.deepEqual(v([320], 0, 60), ['']);
+});
+
+test('gráficos: sem barra para dia sem gasto ou que falta, legenda só com o que há, e a semana pelo teclado', () => {
+  const semana = componente('WeeklyMiniChart'), porDia = componente('GraficoPorDia');
+  for (const g of [semana, porDia]) {
+    assert.ok(g.includes('gastos[i] > 0 ? Math.max(alturas[i], 4) : 0'));
+    assert.doesNotMatch(g, /fantasma/);
+    assert.ok(g.includes('<LegendaDoGrafico itens={legenda}'));
+    assert.ok(g.includes('2px dotted ${T.textTer}'));
+  }
+  assert.ok(semana.includes("gastos.some(passa) ? [['Acima da cota'"));
+  assert.ok(porDia.includes("acima ? [['Acima da cota'"));
+  assert.ok(semana.includes('De segunda a domingo'));
+  for (const t of ['role="img"', 'type="range"', 'aria-label="Ver o gasto de cada dia da semana"', 'aria-valuetext={porExtenso(falado)}']) assert.ok(semana.includes(t), t);
+  const { T } = app();
+  assert.ok(contraste(T.textTer, T.card) >= 3, 'linhas do gráfico');
+});
+
+test('resultado da conta com a cor do número grande', () => {
+  const { T, fundoDoEstado, textoCor } = app();
+  exige(fundoDoEstado, 'fundoDoEstado');
+  assert.deepEqual([T.green, T.yellow, T.red, T.noPlano, T.text].map(fundoDoEstado), [T.greenLight, T.yellowLight, T.redLight, T.marcaClara, T.marcaClara]);
+  for (const cor of [T.green, T.yellow, T.red, T.noPlano, T.text]) assert.ok(contraste(textoCor(cor), fundoDoEstado(cor)) >= 4.5, cor);
+  assert.equal((corpoDe('function TelaPainel(', 'function TelaEntrada(').match(/cor=\{corDoNumero\}/g) || []).length, 2, 'cartão e folha');
+});
+
+test('painel: linha que abre para editar, data como no Histórico, ícone de calendário e "Conta" ativa', () => {
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  assert.ok(painel.includes('const linhaInteira = !computador || estreito;'));
+  assert.equal((painel.match(/nome="lixo"/g) || []).length, 1, 'só ao lado do lápis, no computador');
+  assert.ok(painel.indexOf('nome="lixo"') > painel.indexOf('nome="lapis"'));
+  assert.ok(painel.includes("fmtDateLabel(t.data) + (temHoraReal(t.data) ? `, ${fmtTime(t.data)}` : '')"));
+  assert.match(SCRIPT, /id: 'painel', rotulo: 'Hoje', icone: 'agenda'/);
+  assert.ok(SCRIPT.includes('contaAberta={showMenu}'));
+  assert.doesNotMatch(componente('Janela'), /width: 36, height: 4/); // a alça sugeria um arrastar que não existe
+});
+
+// ── Visual novo, Task 15: palavras ──────────────────────────────────────────
+test('palavras da tela: margem, lançamento e cópia', () => {
+  const visivel = SCRIPT.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, ''); // sem comentários
+  for (const termo of [/transaç(ão|ões)/i, /\bmoviment(o|os|ação|ações)\b(?! (=|que))/, /retroativo/i, /déficit/i, /(?<![\w-])backup\?/i, /em JSON|arquivo JSON/, /folga (acumulada|dos)|(boa|pouca|como) folga/i, /['>"](Exportar|Importar|Restaurar)/]) {
+    const achado = visivel.split('\n').filter(l => termo.test(l.replace(/const movimentos? =|\b(sem|tem)?[mM]ovimentos?\}/g, '')));
+    assert.deepEqual(achado, [], String(termo));
+  }
+  assert.ok(SCRIPT.includes("'Com folga'"), 'o estado continua');
+  assert.ok(SCRIPT.includes('Uso do dia'));
+  const menu = corpoDe("{ label: 'Editar ciclo'", '].map((item, i)');
+  assert.ok(menu.indexOf("label: 'Recomeçar do zero'") > menu.indexOf("label: 'Sair'"), 'por último, longe dos outros');
+});
+
+// ── Visual novo, Task 16: sobras da auditoria ───────────────────────────────
+test('aviso de sucesso: a marca é dada por quem avisa, e vale também para as cópias', () => {
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  assert.match(noApp, /function showSnackbar\(message, action, onAction, duration = [^,]+, sucesso = false\)/);
+  assert.ok(noApp.includes('setSnackbar({ message, action, onAction, sucesso });'));
+  for (const texto of ['Cópia guardada nos seus downloads', 'Cópia recuperada']) assert.ok(noApp.includes(`showSnackbar('${texto}', null, null, 4000, true);`), texto);
+});
+
+test('editar: voltar com a pergunta de excluir aberta fecha só ela, e as duas perguntas não aparecem juntas', () => {
+  const { saidaDoFormulario: s } = app();
+  const inicial = { valor: 10, descricao: '', categoria: 'pets', data: '2026-12-30' }, atual = { ...inicial, valor: 12 };
+  for (const agora of [inicial, atual]) assert.equal(s({ editando: true, inicial, atual: agora, excluindo: true }), 'desistirDeExcluir');
+  assert.equal(s({ editando: true, inicial, atual, excluindo: true, salvo: true }), 'esperar');
+  const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
+  assert.ok(tela.includes("else if (destino === 'desistirDeExcluir') desistirDeExcluir();"));
+  assert.match(tela, /function perguntarSeExclui\(\w+\) \{[^}]*setConfirmSaida\(false\);[^}]*setConfirmExclusao\(true\);/);
+});
+
+test('editar: um toque duplo em "Excluir lançamento" não chega ao "Excluir" da pergunta', () => {
+  const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
+  const [, codigo] = tela.match(/onClickCapture=\{(e => \{[^\n]*\})\}/) || [];
+  assert.ok(codigo);
+  const passa = instante => { let parou = false; new Function('perguntouEm', 'e', `(${codigo})(e)`)({ current: 1000 }, { timeStamp: instante, stopPropagation() { parou = true; } }); return !parou; };
+  assert.deepEqual([1000, 1200, 1499, 1500, 3000].map(passa), [false, false, false, true, true]);
+  assert.match(tela, /width: 'fit-content', margin: '0 auto'/); // da largura do texto: a faixa inteira era alvo
+});
+
+test('nomes acessíveis: o da data começa pelo que está escrito, e o da linha do painel diz a categoria', () => {
+  const data = componente('NativeDatePicker');
+  assert.ok(data.includes('aria-label={`${escrito}. ${label}${curto ? `: ${fullDate}` : \'\'}`}'));
+  assert.ok(data.includes('const escrito = curto ? emUmaPalavra : emLinha ? emUmaLinha : `${weekday}, ${fullDate}`;'));
+  assert.match(corpoDe('function TelaPainel(', 'function TelaEntrada('), /aria-label=\{`Editar \$\{nome\}\$\{nome === categoria \? '' : `, \$\{categoria\}`\}, \$\{isGasto \? 'gasto' : 'entrada'\} de/);
+});
+
+test('trilho vazio das barras: visível sobre o cartão, e um tom só', () => {
+  const { T } = app();
+  assert.ok(contraste(T.trilhoDaBarra, T.card) > contraste(T.bgAlt, T.card) + 0.1);
+  for (const nome of ['UsoDoDiaBar', 'TelaPainel', 'TelaAnalise']) {
+    assert.ok(componente(nome).includes('background: T.trilhoDaBarra'), nome);
+    assert.ok(!componente(nome).includes('background: T.bgAlt'), nome);
+  }
+});
+
+test('Histórico no computador largo: a coluna da descrição segue o texto, e o resto vai para a categoria', () => {
+  const { larguraDaDescricao } = app();
+  exige(larguraDaDescricao, 'larguraDaDescricao');
+  assert.deepEqual([['Pão'], ['x'.repeat(25)], ['x'.repeat(40)], []].map(larguraDaDescricao), [220, 268, 380, 220]);
+});
+
+// ── Visual novo, Task 16: movimento ─────────────────────────────────────────
+const quadros = nome => { const m = ler('src', 'estilos.css').match(new RegExp(`@keyframes ${nome}\\s*\\{((?:[^{}]*\\{[^{}]*\\})*)`)); assert.ok(m, `@keyframes ${nome}`); return m[1]; };
+
+test('movimento: só transform e opacidade, nas animações e nas transições das barras, da régua e da chave', () => {
+  const css = ler('src', 'estilos.css');
+  for (const [, nome] of css.matchAll(/@keyframes (\w+)/g)) for (const [, corpo] of quadros(nome).matchAll(/\{([^{}]*)\}/g)) {
+    for (const regra of corpo.split(';').filter(r => r.trim())) assert.match(regra.trim(), /^(transform|opacity)\s*:/, `${nome}: ${regra}`);
+  }
+  for (const m of SCRIPT.matchAll(/transition: ['`]([^'`]*)['`]/g)) assert.doesNotMatch(m[1], /width|height|left|top|all/, m[0]);
+  for (const sobra of ['shimmer', 'slideDown', 'screen-back', 'numPop', 'num-pop']) assert.ok(!css.includes(sobra) && !SCRIPT.includes(sobra), sobra);
+});
+
+test('barra de progresso: a parte cheia desliza dentro do trilho, sem mudar de tamanho', () => {
+  const { parteDaBarra } = app();
+  exige(parteDaBarra, 'parteDaBarra');
+  assert.deepEqual([0, 0.25, 1].map(p => parteDaBarra(p).transform), ['translateX(-100%)', 'translateX(-75%)', 'translateX(0%)']);
+  assert.ok(!('width' in parteDaBarra(0.5)));
+  for (const nome of ['TelaPainel', 'TelaAnalise', 'CartaoDosGrupos', 'CartaoDoPlanejado']) assert.ok(componente(nome).includes('parteDaBarra('), nome);
+  for (const nome of ['WeeklyMiniChart', 'GraficoPorDia']) assert.ok(componente(nome).includes('<BarraDoDia '), nome);
+});
+
+test('o número do dia e o do lançamento não se mexem: no limite treme só a moldura', () => {
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  assert.doesNotMatch(painel, /flashId|className=\{flash/);
+  for (const nome of ['CampoDeValor', 'MoneyInput']) {
+    assert.ok(componente(nome).includes('{noLimite && <TremorDaMoldura'), nome);
+    assert.doesNotMatch(componente(nome), /shake/, nome);
+  }
+  assert.match(componente('TremorDaMoldura'), /<span aria-hidden="true" className="shake"[^>]*pointerEvents: 'none'/);
+});
+
+test('M1, brilho: camada própria e decorativa, que nunca mostra a borda, e para quando não é olhada', () => {
+  const css = ler('src', 'estilos.css'), brilho = lerTela('TelaLogin.jsx').match(/export function Brilho\([\s\S]*?\n\}/)?.[0];
+  assert.ok(brilho);
+  for (const t of ['aria-hidden="true"', "pointerEvents: 'none'", "overflow: 'hidden'", 'zIndex: -1', 'T.brilhoTopo', 'visibilitychange']) assert.ok(brilho.includes(t), t);
+  assert.match(css, /\.brilho \{ animation: brilho 16s ease-in-out infinite alternate; \}/);
+  assert.equal(quadros('brilho').replace(/\s+/g, ' ').trim(), 'from { transform: translateX(-6%); opacity: 0.75; } to { transform: translateX(6%); opacity: 1; }');
+  // a luz passa `sobra` de cada lado; o passo é 6% da largura dela
+  const sobra = Number(brilho.match(/inset: '0 -(\d+)%'/)[1]);
+  assert.ok(sobra >= (100 + 2 * sobra) * 0.06, `sobra ${sobra}%`);
+  assert.match(css, /:root:has\(dialog\[open\]\) \.brilho \{ animation-play-state: paused; \}/);
+  // ninguém mais pinta o brilho no fundo, parado
+  for (const fonte of FONTES()) assert.doesNotMatch(fonte, /\$\{T\.brilhoTopo\}/);
+  for (const nome of ['Moldura', 'TelaEspera']) assert.ok(lerTela('TelaLogin.jsx').split(`export function ${nome}(`)[1].split('\nexport function')[0].includes('<Brilho T={T} />'), nome);
+});
+
+test('M2 a M4: param sozinhos em até 5 s, com o repouso igual ao desenho sem movimento', () => {
+  const css = ler('src', 'estilos.css');
+  const esperado = { 'anel-do-botao': ['anelDoBotao', 1.6, 3], 'anel-do-ponto': ['anelDoPonto', 1.6, 3], flutua: ['flutuar', 1.2, 4] };
+  for (const [classe, [nome, s, n]] of Object.entries(esperado)) {
+    const m = css.match(new RegExp(`\\.${classe} \\{ animation: ${nome} ([\\d.]+)s [a-z-]+ (\\d+)( alternate)?; \\}`));
+    assert.ok(m, classe);
+    assert.deepEqual([Number(m[1]), Number(m[2])], [s, n], classe);
+    assert.ok(m[1] * m[2] <= 5, classe);
+  }
+  assert.match(quadros('anelDoBotao'), /from \{ transform: scale\(1\); opacity: 0\.35; \}\s*to \{ transform: scale\(1\.06\); opacity: 0; \}/);
+  assert.match(quadros('anelDoPonto'), /from \{ transform: scale\(1\); opacity: 0\.35; \}\s*to \{ transform: scale\(2\.2\); opacity: 0; \}/);
+  assert.match(quadros('flutuar'), /to \{ transform: translateY\(-4px\); \}/);
+  assert.match(css, /\.anel \{ opacity: 0; \}/); // parado, o anel não existe; `flutua` termina onde começou (número par de trechos)
+});
+
+test('animação que termina toca uma vez por abertura do app, e não de novo a cada desenho ou volta à aba', () => {
+  const vm = require('node:vm');
+  const codigo = corpoDe('const JA_TOCARAM', '// fim de useUmaVez');
+  const ctx = vm.createContext({ React: { useState: f => [f()], useEffect: f => f() } });
+  vm.runInContext(codigo + '\nglobalThis.uma = useUmaVez;', ctx);
+  assert.deepEqual([ctx.uma('a'), ctx.uma('a'), ctx.uma('b'), ctx.uma('b')], [true, false, true, false]);
+  for (const nome of ['AnelDoBotao', 'GraficoDoCiclo', 'Flutua']) assert.ok(componente(nome).includes('useUmaVez('), nome);
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  assert.ok(painel.includes('{state.transacoes.length === 0 && <AnelDoBotao '));
+  assert.match(componente('AnelDoBotao'), /addEventListener\('pointerdown', parar/);
+  assert.ok(componente('GraficoDoCiclo').includes('{!encerrado && <circle className={`anel'));
+  // comemora só o ciclo completo e positivo; o texto fica parado
+  assert.match(componente('TelaFechamentoCiclo'), /trofeu \? <Flutua [^>]*>🏆<\/Flutua> : /);
+  assert.ok(componente('TelaFechamentoCiclo').includes('const trofeu = positivo && !antesDoFim;'));
+  assert.ok(!componente('Trilho').includes('Anel') && !componente('Trilho').includes('Flutua'));
+});
+
+test('chave "Movimento": ligada de início, guardada no aparelho, e aparelho que recusa não quebra nada', () => {
+  const vm = require('node:vm');
+  const codigo = corpoDe('const SK_MOVIMENTO', '// fim da chave "Movimento"') ;
+  const rodar = localStorage => { const raiz = { dataset: {} }; const ctx = vm.createContext({ localStorage, document: { documentElement: raiz }, lerPreferencia: k => { try { return localStorage.getItem(k); } catch { return null; } } });
+    vm.runInContext(codigo + '\nglobalThis.f = { movimentoLigado, mudarMovimento, aplicarMovimento };', ctx); return { ...ctx.f, raiz }; };
+  const guardado = {}; const bom = rodar({ getItem: k => guardado[k] ?? null, setItem: (k, v) => { guardado[k] = v; } });
+  assert.equal(bom.movimentoLigado(), true);
+  bom.mudarMovimento(false);
+  assert.deepEqual([bom.movimentoLigado(), bom.raiz.dataset.movimento, guardado], [false, 'nao', { hd_movimento: 'nao' }]);
+  bom.mudarMovimento(true);
+  assert.deepEqual([bom.movimentoLigado(), bom.raiz.dataset.movimento], [true, 'sim']);
+  const ruim = rodar({ getItem() { throw new Error('bloqueado'); }, setItem() { throw new Error('bloqueado'); } });
+  assert.equal(ruim.movimentoLigado(), true);
+  ruim.mudarMovimento(false);
+  assert.equal(ruim.raiz.dataset.movimento, 'nao'); // vale até fechar o app
+  // vale também no login, antes do App
+  assert.ok(SCRIPT.indexOf('aplicarMovimento(movimentoLigado());') < SCRIPT.indexOf('ReactDOM.createRoot(') && SCRIPT.includes('\naplicarMovimento(movimentoLigado());'));
+  const css = ler('src', 'estilos.css');
+  assert.match(css, /:root\[data-movimento="nao"\] :is\(\.brilho, \.anel, \.flutua, \.assenta\) \{ animation: none; \}/);
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  for (const t of ["label: 'Movimento'", "role: 'switch', 'aria-checked': item.ligada"]) assert.ok(noApp.includes(t), t);
+  assert.ok(componente('DialogNotificacoes').includes('<DesenhoDaChave ligada={!!cfg.ativo} />') && noApp.includes('<DesenhoDaChave ligada={item.ligada} />'));
+  assert.match(componente('DesenhoDaChave'), /transform: ligada \? 'translateX\(24px\)' : 'none'/);
+});
+
+test('boas-vindas: uma mensagem e um exemplo com números, no mesmo cartão do painel', () => {
+  const tela = corpoDe('function OnboardingScreen(', 'const SK_NOTIF');
+  for (const sobra of ['Clareza. Controle. Liberdade.', 'Acesso beta fechado', '>BETA<', 'Sem planilha']) assert.ok(!SCRIPT.includes(sobra), sobra);
+  assert.equal(tela.match(/>Beta</g)?.length, 1);
+  assert.equal(tela.match(/<h1/g).length, 1);
+  assert.doesNotMatch(tela, /<h2|steps/);
+  for (const t of ['>Exemplo<', 'Disponível hoje', 'const valor = 1500, dias = 30;', '{fmt(valor / dias)}', '<UsoDoDiaBar base={valor / dias} accBufferStart={0} gastosHoje={0} />']) assert.ok(tela.includes(t), t);
+  assert.ok(tela.includes('R$ 1.500 em 30 dias dão R$ 50 por dia.'));
+  assert.equal(1500 / 30, 50);
+});
+
+test('editar ciclo no computador: janela sobre a tela de onde a pessoa saiu, com as saídas do lançamento', () => {
+  const { aposVoltar, niveisAbertos } = app();
+  for (const origem of ['painel', 'historico', 'analise']) assert.equal(aposVoltar({ tela: 'config', cicloEmTroca: true, telaDoCiclo: origem }).tela, origem);
+  assert.deepEqual([niveisAbertos({ tela: 'config', cicloEmTroca: true, telaDoCiclo: 'historico' }), niveisAbertos({ tela: 'config', cicloEmTroca: true, telaDoCiclo: 'painel' })], [2, 1]);
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  // primeiro ciclo e "Novo ciclo" (nada configurado) continuam na tela cheia
+  for (const t of ['const editandoCiclo = telaMostrada === TELAS.config && state.configurado && Boolean(prevStateRef.current);',
+    "const cicloEmJanela = editandoCiclo && fundo !== null;", 'const telaDoCiclo = state.configurado ? origemDoCiclo : TELAS.painel;',
+    '{...(cicloEmJanela && { atrasDeJanela: true })}', '(voltarDoCicloRef.current || handleCancelarNovoMes)();', '{(noFormulario || editandoCiclo) && <React.Fragment key="lancamento">']) assert.ok(noApp.includes(t), t);
+  assert.equal(noApp.match(/telaDoCiclo[,}]? ?/g).length > 2, true);
+  for (const [de, ate] of [['function handleIniciar(', 'function handleEntrada('], ['function handleCancelarNovoMes(', 'function handleEditarCiclo(']]) assert.ok(corpoDe(de, ate).includes('setTela(telaDoCiclo);'), de);
+  const tela = corpoDe('function TelaConfig(', 'function SpendingGauge(');
+  for (const t of ['<Janela titulo="Editar ciclo" onFechar={handleBack} largura={800} abaixo={pergunta}', 'useSegurarSaida(', 'voltarRef.current = initialConfig ? handleBack : null;']) assert.ok(tela.includes(t), t);
+  // no celular, um formulário já preenchido não sobe o teclado por cima do período
+  assert.ok(tela.includes("if (formato === 'celular' && initValor > 0) { tituloRef.current.focus(); return; }"));
+});
+
+test('Análise: a previsão e os próximos dias num cartão só, no alto, e as colunas equilibradas pelas categorias', () => {
+  const tela = componente('TelaAnalise');
+  const cartao = tela.slice(tela.indexOf('const comoTermina = ('), tela.indexOf('const ritmo ='));
+  assert.ok(tela.indexOf('const proximosDias =') < tela.indexOf('const comoTermina = ('));
+  assert.ok(cartao.includes('{proximosDias}'));
+  assert.equal(tela.match(/\{proximosDias\}/g).length, 1);
+  assert.ok(tela.includes('{comoTermina}{ritmo}{porDia}{porCategoria}')); // celular
+  assert.ok(tela.includes('const poucas = categorias.length < 5;'));
+  assert.ok(tela.includes('{poucas && ritmo}{porCategoria}') && tela.includes('{!poucas && ritmo}{porDia}'));
+});
+
+test('Hoje no computador largo: com poucos lançamentos a terceira coluna usa o espaço com uma dica', () => {
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  assert.ok(painel.includes("const comDica = juntas && !encerrado && recentes.length < linhas - 2;"));
+  assert.equal(painel.match(/\.\.\.\(juntas && \{ flex: 1/g).length, 3); // o cartão do dia, o vazio e a lista
+  assert.ok(painel.includes('{comDica && (') && painel.includes('fica como margem para os próximos'));
+});
+
+// ── Visual novo, Task 18: sobras ────────────────────────────────────────────
+test('texto colado ou ditado: lê o que só tem um sentido e não adivinha o resto', () => {
+  const { valorDeTexto, valorColado } = app();
+  exige(valorDeTexto, 'valorDeTexto');
+  for (const [texto, valor] of [
+    ['45', 45], ['1500', 1500], ['1 500', 1500], ['45,90', 45.9], ['1.500', 1500], ['1.234,56', 1234.56], ['R$ 45', 45], // como antes
+    ['1,500.00', 1500], ['1,234.56', 1234.56], ['1,234,567', 1234567], ['1.234.567,89', 1234567.89], ['45.90', 45.9], ['1\u00a0500,50', 1500.5], ['0,07', 0.07], [',50', 0.5],
+    ['R$ 45,90.', 45.9], ['+R$ 60,00', 60], ['45,90 reais', 45.9], ['45 reais', 45], ['45 reais e 90 centavos', 45.9], ['45 reais e 90', 45.9], ['1.500 reais e 5 centavos', 1500.05], ['90 centavos', 0.9],
+    ['45 e 90', 0], ['45 90', 0], ['1,500', 0], ['45,90 e 12', 0], ['3x 45,90', 0], ['1.50.0', 0], ['1500,000.00', 0], ['31/12/2026', 0], ['31.12.2026', 0], ['2 mil', 0], ['1,5 mil', 0], ['2k', 0], ['10%', 0], ['120 centavos', 0], ['abc', 0], ['', 0], ['-', 0], ['0', 0],
+    // ditado com números por extenso: o algarismo que sobra não é o valor
+    ['mil e 500', 0], ['dois mil e 500', 0], ['dois mil 500', 0], ['quarenta e cinco reais e 90 centavos', 0], ['Total: R$ 45,90', 0], ['mercado 45,90', 0],
+    ['-45', 0], ['- R$ 45,00', 0], ['0,045', 0], ['0.500', 0], ['1500,045', 0], ['1.234,567', 0],
+  ]) assert.equal(valorDeTexto(texto), valor, JSON.stringify(texto));
+  assert.deepEqual(plano(valorColado('1,500.00', '7')), { raw: '150000', limite: false });
+  for (const texto of ['45 e 90', '1,500']) assert.deepEqual(plano(valorColado(texto, '7')), { raw: '7', limite: false }, texto);
+  // o valor do ciclo segue a mesma regra, e sem um valor certo o campo fica como estava
+  const tela = componente('TelaConfig');
+  assert.ok(tela.includes('if (entrouDeUmaVez(e.nativeEvent)) return porDeUmaVez(e.target.value);'));
+  assert.match(tela, /function porDeUmaVez\(texto\) \{[^\n]*\n\s*const lido = valorDeTexto\(texto\);\s*if \(!lido\) return;/);
+});
+
+test('"Editar ciclo" no celular, aberto do Histórico: a busca, o filtro e a rolagem continuam na volta', () => {
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  assert.ok(noApp.includes('[telaMostrada, noFormulario && editReturnTela, editandoCiclo && telaDoCiclo].includes(TELAS.historico)'));
+  assert.ok(noApp.includes('if (prevStateRef.current === state) voltaDoCicloRef.current = { tela: abaAtual, rolagem: scrollRef.current.scrollTop };')); // só se a edição abriu mesmo
+  assert.ok(noApp.includes('const volta = voltaDaEdicaoRef.current ?? voltaDoCicloRef.current;'));
+  assert.ok(noApp.includes('if (!editandoCiclo) voltaDoCicloRef.current = null;')); // não vale para a próxima troca de aba
+});
+
+test('Análise encerrada: o ritmo, ou o gráfico, ao lado de como terminou, e nenhuma frase repetida', () => {
+  const tela = componente('TelaAnalise');
+  assert.ok(tela.includes('{encerrado ? <>{comoTermina}{ritmo}{porCategoria}<div ref={graficoRef} style={colunaDoGrafico}>{porDia}</div></> : ('));
+  assert.equal(tela.split('registrado neste ciclo').length - 1, 1);
+});
+
+// ── Visual novo, Task 18: telas em duas partes ──────────────────────────────
+test('configuração do ciclo em duas partes: de um lado o que se preenche, do outro o resultado, com tudo o que a tela já dizia', () => {
+  const tela = componente('TelaConfig');
+  const [, esquerda, direita] = tela.match(/if \(duas\) return \(([\s\S]*?)\{\/\* O gradiente é o da casca([\s\S]*?)\n  \);\n/) || [];
+  assert.ok(direita);
+  // a ordem do código é a de leitura e a do Tab
+  const emOrdem = (trecho, partes) => { let de = -1; for (const p of partes) { const i = trecho.indexOf(p, de + 1); assert.ok(i > de, p); de = i; } };
+  emOrdem(esquerda, ['aria-label="Voltar"', '<h1', '{cartaoDoValor}', '{cartaoDoPeriodo}']);
+  emOrdem(direita, ['{avisoDoSaldo}', '{avisoDaDivida}', '{!fimAntesDoInicio && previa}', 'O fim do ciclo está antes do início', '{porExtenso(dataInicio)}', '{avisoDeCurto}', 'onClick={confirmar}']);
+  // editar é na janela, com a pergunta antes de descartar e os lançamentos que ficam de fora
+  assert.ok(tela.includes('const duas = !emJanela && !initialConfig && emDuasPartes(largura);'));
+  const { emDuasPartes, larguraDoConteudo } = app();
+  assert.deepEqual([390, 768, 1023, 1024, 1366, 1920].map(l => emDuasPartes(l)), [false, false, false, true, true, true]);
+  assert.deepEqual([larguraDoConteudo('largo', 'config', 1366), larguraDoConteudo('trilho', 'config', 1000), larguraDoConteudo('largo', 'gasto', 1920)], [null, 560, 560]);
+});
+
+test('Hoje no computador largo: a tela inteira, com mais linhas e gráficos mais altos onde há altura', () => {
+  const { linhasDoPainel, larguraDaGrade, calcStats, pontosDoAcumulado, desenhoDoCiclo } = app({ Date: dateFixa('2026-12-30T12:00:00-03:00') });
+  exige(linhasDoPainel, 'linhasDoPainel');
+  assert.deepEqual([600, 768, 864, 900, 1080, 1440].map(a => linhasDoPainel(a)), [10, 10, 10, 11, 14, 20]);
+  assert.deepEqual([1366, 1440, 1920, 2560].map(l => larguraDaGrade(l)), [1197, 1271, 1751, 1768]); // 36 de cada lado, até o teto
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  assert.ok(painel.includes('minHeight: `min(100dvh - ${TOPO_DO_PAINEL + PE_DO_PAINEL}px, ${tetoDoPainel}px)`')); // mínimo, nunca altura fixa: o que não cabe rola
+  assert.equal(painel.match(/cresce=\{juntas\}/g).length, 2);
+  // com altura própria, o gráfico do ciclo guarda as margens em px e não deixa nada fora do desenho
+  const state = { valorMensal: 1500, diasDoMes: 30, dataInicio: '2026-12-19T12:00:00-03:00', transacoes: [{ id: 'a', tipo: 'gasto', valor: 720, data: '2026-12-29T10:00:00-03:00' }] };
+  const stats = calcStats(state), pontos = pontosDoAcumulado(state, stats);
+  for (const [largura, altura] of [[380, 168], [456, 300], [800, 168], [800, 360]]) {
+    const d = plano(desenhoDoCiclo(pontos, stats, largura, altura));
+    const px = v => Math.round(v / d.u);
+    assert.deepEqual([px(d.alto), px(d.topo), px(d.alto - d.chao)], [altura, 18, 26], `${largura}x${altura}`);
+    for (const [, y] of [...d.real, ...d.planejada, ...d.projetada]) assert.ok(y >= d.topo - 0.01 && y <= d.chao + 0.01, `${largura}x${altura} ${y}`);
+    for (const r of [...d.rotulos, ...d.eixo]) assert.ok(r.y <= d.alto && r.x >= 6 && r.x + r.w <= 450.01, `${largura}x${altura} ${r.id}`);
+  }
+});
+
+test('Histórico e Análise no computador largo: a tabela ganha a altura, as colunas se dividem e o gráfico não estica', () => {
+  const { descricaoNaTabelaLarga, larguraDaDescricao } = app();
+  exige(descricaoNaTabelaLarga, 'descricaoNaTabelaLarga');
+  assert.equal(descricaoNaTabelaLarga(['Pão'], 1356), 434);
+  assert.ok(descricaoNaTabelaLarga(['Pão'], 1356) > larguraDaDescricao(['Pão']));
+  for (const livre of [948, 1100, 1356]) for (const nome of ['Pão', 'x'.repeat(60)]) assert.ok(livre - 472 - descricaoNaTabelaLarga([nome], livre) >= 150, `${livre}: a categoria tem lugar`);
+  const historico = corpoDe('function TelaHistorico(', 'function TelaAnalise(');
+  assert.ok(historico.includes("aoLado ? { display: 'grid', gridTemplateColumns: '340px minmax(0, 1fr)'"));
+  assert.ok(historico.includes('hojeKey, larguraDaColuna]'), 'a tabela acompanha a largura da janela');
+  const analise = corpoDe('function TelaAnalise(', 'function DialogReiniciar(');
+  assert.ok(analise.includes('minHeight: `calc(100dvh - ${TOPO_DO_PAINEL + PE_DO_PAINEL}px)`'), 'mínima: o que não cabe rola');
+  assert.equal((analise.match(/ref=\{graficoRef\}/g) || []).length, 2, 'com o ciclo aberto e encerrado');
+});
+
+test('revisão da Task 18: resultado sem valor, aviso anunciado, altura do gráfico e uma rolagem só', () => {
+  const config = componente('TelaConfig');
+  assert.ok(config.includes('{valor === 0 && <span') && config.includes('A sua cota diária aparece aqui'), 'sem valor, nenhum "R$ 0,00" em destaque');
+  assert.match(config, /<div role="status">\s*\{fimAntesDoInicio && \(/, 'a região existe antes do aviso');
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  assert.ok(noApp.includes('!editandoCiclo && emDuasPartes(layout.largura) && { topo: 16, naDireita: true }'));
+  const analise = componente('TelaAnalise');
+  assert.ok(analise.includes('}, [catExpandida, largura, altura]);'), 'a altura acompanha a janela');
+  const historico = corpoDe('function TelaHistorico(', 'function TelaAnalise(');
+  assert.ok(!historico.includes('overflowY'), 'os ciclos anteriores rolam com a página');
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  assert.ok(!painel.includes('space-between\' }), ...(encerrado'), 'o cartão do dia não espalha os blocos');
+});
+
+// ── Visual novo, Task 17: grupos e planejado por categoria ──────────────────
+const PLANO_DE_TESTE = { planejadoCategorias: { comer_fora: 150, lazer: 80.5 }, gruposCategorias: { pets: 'desejos' } };
+
+test('sanitizeState limpa o planejado e os grupos, mantém categoria desconhecida e não inventa o campo que falta', () => {
+  const { sanitizeState } = app();
+  const s = plano(sanitizeState({ ...estadoCom(100), planejadoCategorias: { lazer: 19.999, saude: '30', antiga: 5, a: 0, b: -1, c: 'x', d: null, e: 1e12 }, gruposCategorias: { pets: 'desejos', antiga: 'essencial', lazer: 'futuro' } }));
+  assert.deepEqual([s.planejadoCategorias, s.gruposCategorias], [{ lazer: 20, saude: 30, antiga: 5 }, { pets: 'desejos', antiga: 'essencial' }]);
+  for (const ruim of [null, [], 'x', 3]) assert.ok(!('planejadoCategorias' in sanitizeState({ ...estadoCom(100), planejadoCategorias: ruim })));
+  assert.ok(!('planejadoCategorias' in sanitizeState(estadoCom(100))) && !('gruposCategorias' in sanitizeState(estadoCom(100))));
+});
+
+test('o planejado e os grupos seguem no novo ciclo, na edição, no cancelamento e na cópia recuperada', () => {
+  const { estadoNovoCiclo, estadoIniciado, estadoAoCancelar, estadoRestaurado } = app();
+  const so = e => ({ planejadoCategorias: e.planejadoCategorias, gruposCategorias: e.gruposCategorias });
+  const atual = { ...cicloAtual(), ...PLANO_DE_TESTE };
+  const encerrado = estadoNovoCiclo(atual, { carregarSaldo: true });
+  assert.deepEqual(plano(so(encerrado)), PLANO_DE_TESTE);
+  assert.ok(!('planejadoCategorias' in encerrado.ciclosAnteriores[1]));
+  assert.deepEqual(plano(so(estadoIniciado(encerrado, null, CONFIG))), PLANO_DE_TESTE);
+  assert.deepEqual(plano(so(estadoIniciado(atual, atual, CONFIG))), PLANO_DE_TESTE);
+  assert.deepEqual(plano(so(estadoAoCancelar(encerrado, atual))), PLANO_DE_TESTE);
+  // a cópia manda no que ela tem, mesmo vazio; de antes do planejado, fica o atual
+  assert.deepEqual(plano(so(estadoRestaurado(cicloAtual(), null, atual))), PLANO_DE_TESTE);
+  assert.deepEqual(plano(so(estadoRestaurado({ ...cicloAtual(), planejadoCategorias: {}, gruposCategorias: {} }, null, atual))), { planejadoCategorias: {}, gruposCategorias: {} });
+  // "Recomeçar do zero" apaga também na conta, e por isso diz que está vazio
+  assert.match(corpoDe('function handleRecomecarDoZero(', 'const renderTela'), /planejadoCategorias: \{\}, gruposCategorias: \{\}/);
+});
+
+test('planejado e grupos não mudam nenhum número do ciclo, em estados sorteados', () => {
+  const { calcStats, projecaoMargem, getStatusDiario, pontosDoAcumulado, estadoNovoCiclo, contaDoDia, textosDoFechamento } = app({ Date: dateFixa('2026-12-20T12:00:00-03:00') });
+  let semente = 7;
+  const sortear = n => (semente = (semente * 48271) % 2147483647) % n;
+  const cats = ['alimentacao', 'comer_fora', 'lazer', 'assinaturas', 'outros', 'antiga', undefined];
+  for (let vez = 0; vez < 200; vez++) {
+    const state = {
+      configurado: true, valorMensal: sortear(500000) / 100, diasDoMes: 1 + sortear(45), dataInicio: `2026-12-${String(1 + sortear(25)).padStart(2, '0')}T03:00:00.000Z`,
+      transacoes: Array.from({ length: sortear(30) }, (_, i) => ({ id: 't' + i, tipo: sortear(5) ? 'gasto' : 'extra', valor: (1 + sortear(30000)) / 100, categoria: cats[sortear(cats.length)], descricao: '', data: `2026-12-${String(1 + sortear(28)).padStart(2, '0')}T15:00:00.000Z` })),
+      ciclosAnteriores: [],
+    };
+    const com = { ...state, planejadoCategorias: Object.fromEntries(cats.filter(Boolean).filter(() => sortear(2)).map(c => [c, (1 + sortear(90000)) / 100])), gruposCategorias: { pets: 'desejos', alimentacao: 'desejos' } };
+    const numeros = s => {
+      const stats = calcStats(s);
+      return plano([stats, contaDoDia(stats), projecaoMargem(stats, 7), pontosDoAcumulado(s, stats), getStatusDiario(stats, { gastosHoje: stats.gastosHoje, ratioMargem: 1 }), textosDoFechamento(stats.saldoTotalRestante), estadoNovoCiclo(s, { carregarSaldo: true }).saldoAnterior]);
+    };
+    assert.deepEqual(numeros(com), numeros(state));
+  }
+});
+
+test('categorias: as duas novas, "Outros" por último e pelo id, e o grupo de início de cada uma', () => {
+  const { CATS, getCat, grupoDaCategoria } = app();
+  assert.deepEqual(plano(CATS.map(c => [c.id, c.grupo])), [
+    ['alimentacao', 'essencial'], ['comer_fora', 'desejos'], ['transporte', 'essencial'], ['moradia', 'essencial'], ['saude', 'essencial'], ['lazer', 'desejos'],
+    ['educacao', 'essencial'], ['vestuario', 'desejos'], ['pets', 'essencial'], ['assinaturas', 'desejos'], ['outros', null],
+  ]);
+  assert.deepEqual([getCat('antiga').id, getCat(undefined).id, getCat('comer_fora').emoji], ['outros', 'outros', '🍽️']);
+  assert.deepEqual(['pets', 'lazer', 'outros', 'antiga'].map(id => grupoDaCategoria(id, { pets: 'desejos', outros: 'desejos', antiga: 'essencial' })), ['desejos', 'desejos', null, null]);
+});
+
+test('planejar: só o que a pessoa mudou entra no estado, e o que ela não vê continua', () => {
+  const { planoDoEstado, totalDoPlano, mudancasDoPlano, aplicarPlano } = app();
+  const state = { ...estadoCom(1500), planejadoCategorias: { comer_fora: 150, saude: 0.1 + 0.2, antiga: 40 }, gruposCategorias: { pets: 'desejos' } };
+  const inicial = planoDoEstado(state);
+  assert.equal(totalDoPlano(inicial), 150.3); // sem a categoria que o app não conhece
+  assert.deepEqual(plano(mudancasDoPlano(inicial, { ...inicial, saude: { ...inicial.saude, valor: 0.3 } })), []);
+  const novo = { ...inicial, comer_fora: { valor: 0, grupo: 'essencial' }, lazer: { valor: 80, grupo: 'desejos' }, pets: { valor: 0, grupo: 'essencial' } };
+  assert.deepEqual(plano(mudancasDoPlano(inicial, novo)), ['comer_fora', 'lazer', 'pets']);
+  // com a janela aberta, outro aparelho planejou a saúde e tirou um grupo
+  const chegou = { ...state, planejadoCategorias: { comer_fora: 150, saude: 99, antiga: 40 }, gruposCategorias: {} };
+  const r = plano(aplicarPlano(chegou, inicial, novo));
+  assert.deepEqual([r.planejadoCategorias, r.gruposCategorias], [{ saude: 99, antiga: 40, lazer: 80 }, { comer_fora: 'essencial' }]);
+  assert.deepEqual(plano(aplicarPlano(estadoCom(1), inicial, inicial)).planejadoCategorias, {});
+  assert.deepEqual(state.planejadoCategorias.comer_fora, 150);
+});
+
+test('janela "Planejar": pergunta antes de perder o que mudou, grava antes de fechar e abre só com a conta conferida', () => {
+  const { destinoDoVoltar } = app();
+  assert.deepEqual(plano(destinoDoVoltar({ tela: 'analise', aberto: { planejar: true } })), { acao: 'fechar', alvo: 'planejar' });
+  const janela = componente('JanelaPlanejar');
+  for (const t of ['useSegurarSaida(mudou)', 'if (!mudou) onFechar();', '<PerguntaDeSaida', 'voltarRef.current = fechar', 'onFechar={fechar}', 'do ciclo</span>', 'Dá para salvar assim.']) assert.ok(janela.includes(t), t);
+  assert.deepEqual(foraDaEscala(janela + componente('CampoDoPlanejado')), []);
+  assert.doesNotMatch(janela, /T\.(green|red|yellow)/);
+  const salvar = corpoDe('function handleSalvarPlano(', 'const aberto = {');
+  assert.ok(salvar.indexOf('if (!persistir(') < salvar.indexOf('update(') && salvar.indexOf('update(') < salvar.indexOf('fecharPlanejar()'));
+  assert.match(corpoDe('function abrirPlanejar(', 'function fecharPlanejar('), /if \(bloqueadoSemInternet\(\) \|\| contaNaoConferida\(\)\) return;/);
+  assert.ok(SCRIPT.includes("{ label: 'Planejar', sub: 'Quanto gastar em cada categoria'"));
+});
+
+test('planejado por categoria: a conta em centavos e o texto, sem julgar', () => {
+  const { contaDoPlanejado, textoDoPlanejado } = app();
+  const texto = (g, p, fim) => textoDoPlanejado(contaDoPlanejado(g, p), fim).replace(/\u00a0/g, ' ');
+  assert.equal(contaDoPlanejado(50, 0), null);
+  assert.equal(contaDoPlanejado(50, undefined), null);
+  assert.deepEqual([texto(112, 150), texto(162, 150), texto(0.1 + 0.2, 0.3), texto(112, 150, true), texto(162, 150, true), texto(0, 80)],
+    ['ainda dá R$ 38,00', 'R$ 12,00 acima', 'planejado todo usado', 'sobraram R$ 38,00', 'R$ 12,00 acima', 'ainda dá R$ 80,00']);
+});
+
+test('gastos por grupo: somam o total, com o planejado sem gasto no fim e "Outros" à parte', () => {
+  const { gastosPorGrupo } = app();
+  const g = (categoria, valor, tipo = 'gasto') => ({ id: categoria + valor, tipo, valor, categoria, data: '2026-12-10T15:00:00.000Z' });
+  const lista = [g('alimentacao', 20.1), g('comer_fora', 30.2), g('pets', 5), g('lazer', 50), g('antiga', 7), g('reembolso', 99, 'extra')];
+  const r = plano(gastosPorGrupo(lista, { planejadoCategorias: { comer_fora: 150, moradia: 80, antiga: 10 }, gruposCategorias: { pets: 'desejos' } }));
+  assert.deepEqual(r.map(x => [x.id, x.total, x.categorias.map(c => [c.id, c.total, c.planejado])]), [
+    ['essencial', 20.1, [['alimentacao', 20.1, 0], ['moradia', 0, 80]]],
+    ['desejos', 85.2, [['lazer', 50, 0], ['comer_fora', 30.2, 150], ['pets', 5, 0]]],
+    [null, 7, [['outros', 7, 0]]],
+  ]);
+  assert.deepEqual(plano(gastosPorGrupo([], {})), []);
+  assert.deepEqual(plano(gastosPorGrupo([g('lazer', 1)])).map(x => x.id), ['desejos']);
+});
+
+test('porcentagens dos grupos: somam sempre 100, pelo maior resto, e a parte mínima aparece', () => {
+  const { porcentagensDosGrupos } = app();
+  for (const [totais, esperado] of [
+    [[40.5, 30.5, 29], ['41%', '30%', '29%']],
+    [[33.33, 33.33, 33.34], ['33%', '33%', '34%']],
+    [[1, 1, 1], ['34%', '33%', '33%']],
+    [[12.5, 87.5], ['13%', '87%']],
+    [[20.1, 85.2, 7], ['18%', '76%', '6%']],
+    [[100], ['100%']],
+    [[0, 50, 50], ['0%', '50%', '50%']],
+    [[0.01, 9999, 1], ['<1%', '98%', '<1%']],
+    [[0.3, 99.7], ['<1%', '99%']],
+  ]) {
+    const r = plano(porcentagensDosGrupos(totais));
+    assert.deepEqual(r, esperado, totais.join('/'));
+    assert.equal(r.reduce((s, t) => s + parseInt(t.replace('<', ''), 10), 0), 100, totais.join('/'));
+  }
+  const tela = componente('TelaAnalise');
+  assert.ok(tela.includes('porcentagensDosGrupos('));
+  assert.ok(!tela.includes('porcentagem(g.total'));
+});
+
+test('Análise: "Outros" não se confunde com Desejos, e a barra do planejado tem a marca do limite', () => {
+  const tela = componente('TelaAnalise');
+  assert.match(tela, /const semGrupo = \{ background: T\.card, border: `2px solid \$\{T\.marca\}` \}/);
+  assert.equal(tela.split('...(doGrupo[g.id] ?? semGrupo)').length - 1, 2, 'a barra e a bolinha');
+  assert.ok(tela.includes('data-limite'), 'a marca do planejado');
+  assert.ok(tela.includes('...(conta && { background: T.trilhoDaBarra })'), 'a parte do gasto não tem trilho');
+});
+
+test('campo do planejado: acima de R$ 999.999,99 fica o que estava, na tela e na conta', () => {
+  const { planejadoDigitado } = app();
+  const r = t => plano(planejadoDigitado(t));
+  assert.deepEqual([r('150'), r('999999,99'), r('R$ 1.234,5'), r('')], [{ texto: '150', valor: 150 }, { texto: '999999,99', valor: 999999.99 }, { texto: '1.234,5', valor: 1234.5 }, { texto: '', valor: 0 }]);
+  for (const t of ['1000000', '9999999', '999999,999', '1.000.000,00']) assert.equal(planejadoDigitado(t), null, t);
+  const campo = componente('CampoDoPlanejado');
+  assert.ok(!campo.includes('Math.min('));
+  assert.ok(campo.includes('lido > LIMITE_DO_PLANEJADO'), 'colar também');
+});
+
+test('lançar gasto: o planejado descreve o formulário, e o aviso falado não muda a cada algarismo', () => {
+  const tela = componente('TelaEntrada');
+  assert.equal(tela.split('aria-describedby={descricaoDoPlanejado}').length - 1, 4, 'categorias e botão, nos dois formatos');
+  assert.ok(tela.includes('id="planejado-da-categoria"'));
+  const aviso = tela.match(/<span role="status" style=\{SO_PARA_LEITOR\}>\{(.*?)\}<\/span>/);
+  assert.ok(aviso, 'aviso para o leitor de tela');
+  assert.equal(aviso[1], "planejado?.acima ? `${escolhida.label}: acima do planejado` : ''"); // sem o valor
+});
+
+test('"Planejar": abre na hora, confere a conta em seguida e mostra o que chegar', () => {
+  const abrir = corpoDe('function abrirPlanejar(', 'function fecharPlanejar(');
+  assert.ok(abrir.indexOf('setShowPlanejar(true)') > 0 && abrir.indexOf('setShowPlanejar(true)') < abrir.indexOf('if (sinc) sincronizar();'));
+  assert.doesNotMatch(abrir, /await/);
+  const janela = componente('JanelaPlanejar');
+  assert.ok(janela.includes('const inicial = planoDoEstado(state);'), 'o que a pessoa não mexeu acompanha a conta');
+});
+
+test('cedo para comparar: até o quinto dia ou com menos de cinco gastos, só com o ciclo aberto', () => {
+  const { cedoParaComparar } = app();
+  const n = (q, tipo = 'gasto') => Array.from({ length: q }, () => ({ tipo }));
+  const c = (lista, diaAtual, cicloEncerrado = false) => cedoParaComparar(lista, { diaAtual, cicloEncerrado });
+  assert.deepEqual([c(n(9), 5), c(n(5), 6), c(n(4), 20), c([...n(4), ...n(3, 'extra')], 20), c(n(1), 30, true)], [true, false, true, true, false]);
+});
+
+test('Análise, "Para onde foi": grupos com nome escrito, planejado na família da marca e o botão "Planejar"', () => {
+  const tela = componente('TelaAnalise');
+  for (const t of ['gastosPorGrupo(lancamentosDoCiclo(state), state)', '<button onClick={onPlanejar} style={LINK_DE_CARTAO}>Planejar</button>', 'Porcentagens do que você gastou, não do salário.', 'Ainda é cedo para comparar.', 'background: T.acento', '{g.label}']) assert.ok(tela.includes(t), t);
+  assert.doesNotMatch(tela, /T\.(green|red|yellow)\b/);
+  assert.ok(SCRIPT.includes('onPlanejar={abrirPlanejar}'));
+});
+
+test('lançar gasto: a linha do planejado já conta o valor, não conta duas vezes na edição e some fora do ciclo', () => {
+  const { avisoDoPlanejado } = app({ Date: dateFixa('2026-12-20T15:00:00.000Z') });
+  const g = (id, valor, dia, categoria = 'comer_fora', tipo = 'gasto') => ({ id, tipo, valor, categoria, data: `2026-12-${dia}T15:00:00.000Z` });
+  const state = { ...estadoCom(1500), planejadoCategorias: { comer_fora: 150, outros: 20 }, transacoes: [g('a', 100, 10), g('b', 12, 11), g('c', 40, 12, 'lazer'), g('d', 5, 13, 'antiga'), g('e', 70, 14, 'comer_fora', 'extra')] };
+  const aviso = novo => { const r = avisoDoPlanejado(state, { categoria: 'comer_fora', valor: 0, data: '2026-12-20T15:00:00.000Z', ...novo }); return r && [r.texto.replace(/\u00a0/g, ' '), r.acima]; };
+  assert.deepEqual(aviso({}), ['Comer fora: ainda dá R$ 38,00', false]);
+  assert.deepEqual(aviso({ valor: 50 }), ['Comer fora: R$ 12,00 acima do planejado', true]);
+  assert.deepEqual(aviso({ valor: 38 }), ['Comer fora: planejado todo usado', false]);
+  assert.deepEqual(aviso({ id: 'a', valor: 100 }), ['Comer fora: ainda dá R$ 38,00', false]); // editando sem mudar
+  assert.deepEqual(aviso({ id: 'c', valor: 40 }), ['Comer fora: R$ 2,00 acima do planejado', true]); // trocou de categoria
+  assert.deepEqual(aviso({ categoria: 'antiga', valor: 1 }), ['Outros: ainda dá R$ 14,00', false]);
+  assert.equal(aviso({ categoria: 'lazer' }), null);
+  for (const data of ['2026-11-28T15:00:00.000Z', '2026-12-25T15:00:00.000Z']) assert.equal(aviso({ data }), null, data);
+  const tela = componente('TelaEntrada');
+  assert.equal(tela.split('{cabecaDaCategoria}').length - 1, 2);
+  assert.doesNotMatch(tela, /Essencial|Desejos/);
+});
+
+test('Resumo do ciclo: só a categoria mais apertada, a partir de 80% do planejado, e leva à Análise', () => {
+  const { categoriaMaisApertada } = app({ Date: dateFixa('2026-12-20T15:00:00.000Z') });
+  const com = (gastos, planejadoCategorias, extra) => categoriaMaisApertada({ ...estadoCom(1500), ...extra, planejadoCategorias, transacoes: Object.entries(gastos).map(([categoria, valor]) => ({ id: categoria, tipo: 'gasto', valor, categoria, data: '2026-12-10T15:00:00.000Z' })) })?.id ?? null;
+  assert.equal(com({ comer_fora: 79.99 }, { comer_fora: 100 }), null);
+  assert.equal(com({ comer_fora: 80 }, { comer_fora: 100 }), 'comer_fora');
+  assert.equal(com({ comer_fora: 90, lazer: 60, pets: 500 }, { comer_fora: 100, lazer: 50 }), 'lazer');
+  assert.equal(com({ comer_fora: 90 }, undefined), null);
+  assert.equal(com({ comer_fora: 90 }, { comer_fora: 100 }, { diasDoMes: 15 }), null); // encerrado
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  assert.match(painel, /\{apertada && \(\s*<button onClick=\{onAnalise\}/);
+});
+
+// ── Visual novo, Task 20: fechamento com uma mensagem só ───────────────────
+test('fechamento: o verbo e o título dizem o resultado, sem elogio que os dados não sustentam', () => {
+  const { verboDoResultado, textosDoFechamento } = app();
+  exige(verboDoResultado, 'verboDoResultado');
+  for (const [v, fechado, aberto] of [[120, 'Sobraram', 'Sobram'], [2, 'Sobraram', 'Sobram'], [1.99, 'Sobrou', 'Sobra'], [0.01, 'Sobrou', 'Sobra'], [0.004, '', ''], [0, '', ''], [-0.004, '', ''], [-1.5, 'Faltou', 'Falta'], [-85, 'Faltaram', 'Faltam']])
+    assert.deepEqual([verboDoResultado(v), verboDoResultado(v, true)], [fechado, aberto], String(v));
+  assert.deepEqual([120, 0, -85].map(v => textosDoFechamento(v).titulo), ['Você ficou dentro do plano', 'Você ficou dentro do plano', 'Você saiu do plano']);
+  assert.equal(textosDoFechamento(1500, false, true).titulo, 'Nenhum gasto registrado');
+  assert.equal(textosDoFechamento(1500, true, true).titulo, 'Se você encerrar hoje');
+  const tela = componente('TelaFechamentoCiclo');
+  assert.ok(tela.includes('const positivo = economizado > 0 && !semGasto;')); // sem gasto registrado não há troféu
+  assert.ok(tela.includes('{!semGasto && ('), 'sem gasto, nenhum cartão vazio');
+});
+
+test('fechamento: a maior parte só quando um grupo passa da metade', () => {
+  const { conclusaoDosGrupos } = app();
+  exige(conclusaoDosGrupos, 'conclusaoDosGrupos');
+  const de = (essencial, desejos, outros = 0) => conclusaoDosGrupos([{ id: 'essencial', label: 'Essencial', total: essencial }, { id: 'desejos', label: 'Desejos', total: desejos }, { id: null, label: 'Outros', total: outros }]);
+  assert.deepEqual([de(60, 40), de(40, 60), de(100, 0), de(50, 50), de(40, 35, 25), de(10, 10, 80), de(50.01, 50), de(0, 0)],
+    ['A maior parte foi para Essencial', 'A maior parte foi para Desejos', 'Todo o gasto foi para Essencial', null, null, null, 'A maior parte foi para Essencial', null]);
+});
+
+test('fechamento: dias dentro da cota só com registro bastante e quando foi a maioria', () => {
+  const { conclusaoDosDias } = app();
+  exige(conclusaoDosDias, 'conclusaoDosDias');
+  assert.equal(conclusaoDosDias([10, 50, 50.01, 0], 50, 5), 'Você ficou dentro da cota em 3 de 4 dias'); // igual à cota está dentro
+  assert.equal(conclusaoDosDias([10, 0, 20], 50, 5), 'Você ficou dentro da cota nos 3 dias');
+  assert.equal(conclusaoDosDias([60, 0], 50, 5), 'Você ficou dentro da cota em 1 de 2 dias');
+  for (const [gastos, cota, n] of [[[10, 0, 20], 50, 4], [[60, 70, 10], 50, 9], [[10], 50, 9], [[0, 0], 0, 9]]) assert.equal(conclusaoDosDias(gastos, cota, n), null);
+});
+
+test('fechamento: a conclusão do planejado diz quem passou e quanto', () => {
+  const { planejadoDoFechamento, conclusaoDoPlanejado } = app({ Date: dateFixa('2026-12-31T12:00:00-03:00') });
+  exige(conclusaoDoPlanejado, 'conclusaoDoPlanejado');
+  const de = (gastos, planejadoCategorias) => planejadoDoFechamento({ valorMensal: 1500, diasDoMes: 30, dataInicio: '2026-12-01T00:00:00-03:00', planejadoCategorias,
+    transacoes: Object.entries(gastos).map(([categoria, valor], i) => ({ id: 'g' + i, tipo: 'gasto', valor, categoria, data: '2026-12-10T12:00:00-03:00' })) });
+  const texto = (...a) => { const [encerrado = true] = a.slice(2); return conclusaoDoPlanejado(de(a[0], a[1]), encerrado).replace(/\u00a0/g, ' '); };
+  assert.equal(texto({ comer_fora: 112, lazer: 10 }, { comer_fora: 100, lazer: 50 }), 'Comer fora passou R$ 12,00 do planejado');
+  assert.equal(texto({ comer_fora: 112, lazer: 60 }, { comer_fora: 100, lazer: 50 }), '2 categorias passaram do planejado');
+  assert.equal(texto({ comer_fora: 100, lazer: 10 }, { comer_fora: 100, lazer: 50 }), 'As 2 categorias ficaram dentro do planejado'); // igual ao planejado está dentro
+  assert.equal(texto({ comer_fora: 10 }, { comer_fora: 100 }), 'Comer fora ficou dentro do planejado');
+  assert.equal(texto({ comer_fora: 10 }, { comer_fora: 100 }, false), 'Comer fora está dentro do planejado');
+  assert.deepEqual(plano(de({ comer_fora: 50, lazer: 60, pets: 5 }, { comer_fora: 100, lazer: 50 })).map(c => c.id), ['lazer', 'comer_fora']); // a mais usada primeiro
+  assert.equal(de({ pets: 5 }, undefined).length, 0); // sem planejado, sem cartão
+  assert.ok(componente('TelaFechamentoCiclo').includes('{planejadas.length > 0 && <CartaoDoPlanejado '));
+});
+
+test('fechamento: dia mais caro e maior compra só quando há um maior', () => {
+  const { destaquesDoFechamento } = app({ Date: dateFixa('2026-12-31T12:00:00-03:00') });
+  exige(destaquesDoFechamento, 'destaquesDoFechamento');
+  const de = (valores, dias) => { const r = destaquesDoFechamento({ diasDoMes: 30, dataInicio: '2026-12-01T00:00:00-03:00', transacoes: [...valores.map((valor, i) => ({ id: i, tipo: 'gasto', valor, data: '2026-12-10T12:00:00-03:00' })), { id: 'e', tipo: 'extra', valor: 900, data: '2026-12-10T12:00:00-03:00' }] }, dias); return [r.dia && [r.dia.dia, r.dia.gasto], r.compra && r.compra.valor]; };
+  assert.deepEqual(plano(de([10, 30, 20], [10, 0, 50])), [[3, 50], 30]); // a entrada não é compra
+  assert.deepEqual(plano(de([30, 30], [30, 30])), [null, null]);
+  assert.deepEqual(plano(de([30], [30, 0])), [null, null]);
+  assert.deepEqual(plano(de([], [])), [null, null]);
+});
+
+test('fechamento: o ciclo anterior só aparece com datas e totais que se possam comparar', () => {
+  const { cicloAnteriorResumido } = app();
+  exige(cicloAnteriorResumido, 'cicloAnteriorResumido');
+  const c = { dataInicio: '2026-11-01T00:00:00-03:00', dataFim: '2026-11-10T00:00:00-03:00', diasDoMes: 30, totalGastos: 400, saldoFinal: 100 };
+  const r = cicloAnteriorResumido([{ ...c, totalGastos: 1 }, c]); // o último
+  assert.equal(r.saldo, 100);
+  assert.equal(r.media, 40); // de 1 a 10 de novembro: o último dia conta
+  for (const lista of [undefined, [], [{ ...c, dataFim: undefined }], [{ ...c, dataFim: c.dataInicio }], [{ ...c, totalGastos: 0 }], [{ ...c, saldoFinal: undefined }]]) assert.equal(cicloAnteriorResumido(lista), null);
+});
+
+test('encerrar antes do fim: o menu mostra o resumo, que não grava nada, e a confirmação é uma só', () => {
+  const casca = corpoDe('function App(', 'function TrazerDados(');
+  assert.match(casca, /action: \(\) => \{ setShowMenu\(false\); verFechamento\(\); \}/);
+  const [, corpo] = casca.match(/function verFechamento\(\) \{([\s\S]*?)\n  \}/) || [];
+  assert.ok(corpo);
+  assert.match(corpo, /^\s*if \(faltaTerminarDeTrazer\(\)\) return;/);
+  assert.doesNotMatch(corpo, /persistir|setState|estadoNovoCiclo|setShowNovoMes/);
+  assert.match(casca, /<TelaFechamentoCiclo[^>]*onNovoMes=\{pedirNovoCiclo\}/); // a janela "Novo ciclo", que é quem encerra
+  assert.ok(componente('PeDoFechamento').includes("{!encerrado && ' O ciclo continua aberto até você confirmar.'}"));
+  assert.doesNotMatch(componente('TelaFechamentoCiclo'), /persistir|estadoNovoCiclo/);
+});
+
+test('fechamento: um número grande só, a ação sempre à vista, e o gráfico de dias no painel encerrado', () => {
+  const tela = componente('TelaFechamentoCiclo');
+  assert.equal(tela.split('tamanhoDoNumero(').length - 1, 1);
+  for (const nome of ['CartaoDosGrupos', 'CartaoDoPlanejado', 'DetalheDoFechamento', 'PeDoFechamento']) assert.doesNotMatch(componente(nome), /T\.f(Numero|Tela)\b|tamanhoDoNumero/, nome);
+  assert.match(componente('PeDoFechamento'), /position: 'sticky', bottom: 0/);
+  // branco sobre o topo: passa em qualquer ponto do gradiente
+  const { T } = app();
+  for (const cor of paradas(T.gradTopo)) assert.ok(contraste('#FFFFFF', cor) >= 4.5, cor);
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  assert.match(painel, /const semana = encerrado && computador \? stats\.totalGastos > 0 && <GraficoPorDia /);
+});
+
+test('fechamento: nada fala em guardar ou em reserva, e o zero diz "Sem sobra e sem falta" junto do resultado', () => {
+  const { textosDoFechamento } = app();
+  for (const v of [100, 0, -100]) for (const aberto of [false, true]) assert.doesNotMatch(Object.values(textosDoFechamento(v, aberto)).join(' '), /reserva|guard/, String(v));
+  assert.equal(textosDoFechamento(0).nota, 'Sem sobra e sem falta');
+  assert.equal(textosDoFechamento(0).destino, 'O próximo ciclo começa do zero.');
+  assert.ok(!textosDoFechamento(100).nota && !textosDoFechamento(-100).nota);
+  assert.ok(componente('TelaFechamentoCiclo').includes('{nota && '));
+});
+
+test('fechamento antes do fim: diz que parte da sobra é dos dias que faltam, com o disponível do painel', () => {
+  const { notaDosDiasQueFaltam, calcStats } = app({ Date: dateFixa('2026-12-19T12:00:00-03:00') });
+  exige(notaDosDiasQueFaltam, 'notaDosDiasQueFaltam');
+  const de = (gasto, diasDoMes = 30, valorMensal = 1500) => (notaDosDiasQueFaltam(calcStats({ valorMensal, diasDoMes, dataInicio: '2026-12-01T00:00:00-03:00', transacoes: [{ id: 'g', tipo: 'gasto', valor: gasto, data: '2026-12-10T12:00:00-03:00' }] })) || '').replace(/\u00a0/g, ' ');
+  assert.equal(de(663.6), 'Disponível hoje: R$ 286,40. O resto é dos 11 dias que faltam.');
+  assert.equal(de(950), 'Esse valor é dos 11 dias que faltam.'); // disponível hoje zerado
+  assert.equal(de(1200), 'Esse valor é dos 11 dias que faltam.');
+  assert.equal(de(100, 20, 1000), 'Disponível hoje: R$ 850,00. O resto é do dia que falta.');
+  for (const sem of [de(1500), de(1600), de(100, 19), de(100, 10)]) assert.equal(sem, ''); // sem sobra, no último dia e encerrado
+});
+
+test('fechamento no último dia: o ciclo ainda está aberto, sem troféu nem resultado dado como certo', () => {
+  const { calcStats } = app({ Date: dateFixa('2026-12-30T12:00:00-03:00') });
+  const stats = calcStats({ valorMensal: 1500, diasDoMes: 30, dataInicio: '2026-12-01T00:00:00-03:00', transacoes: [] });
+  assert.deepEqual([stats.cicloEncerrado, stats.diasRestantes], [false, 0]);
+  const tela = componente('TelaFechamentoCiclo');
+  assert.ok(tela.includes('const antesDoFim = !encerrado;') && tela.includes('const encerrado = stats.cicloEncerrado;'));
+});
+
+test('fechamento: gasto fora dos dias do gráfico tira a conclusão dos dias', () => {
+  const { temGastoForaDosDias, conclusaoDosDias } = app({ Date: dateFixa('2026-12-31T12:00:00-03:00') });
+  exige(temGastoForaDosDias, 'temGastoForaDosDias');
+  const de = (data, tipo = 'gasto', valor = 50) => temGastoForaDosDias({ valorMensal: 1500, diasDoMes: 28, dataInicio: '2026-12-01T00:00:00-03:00', transacoes: [{ id: 'a', tipo, valor, data }] }, 28);
+  assert.deepEqual([de('2026-12-28T23:30:00-03:00'), de('2026-12-29T00:30:00-03:00'), de('2026-12-30T12:00:00-03:00', 'extra'), de('2026-11-30T12:00:00-03:00')], [false, true, false, false]);
+  assert.equal(conclusaoDosDias([10, 0, 20], 50, 5, true), null);
+  assert.ok(componente('TelaFechamentoCiclo').includes('conclusaoDosDias(gastosDosDias, stats.valorDiarioBase, quantosGastos, fora)'));
+});
+
+test('fechamento: o voltar leva à aba de onde a pessoa veio', () => {
+  const { destinoDoVoltar, aposVoltar, niveisAbertos } = app();
+  for (const origem of ['painel', 'historico', 'analise']) {
+    const ctx = { tela: 'fechamento', telaDoFechamento: origem };
+    assert.deepEqual(plano(destinoDoVoltar(ctx)), { acao: 'tela', tela: origem });
+    assert.equal(aposVoltar(ctx).tela, origem);
+    assert.equal(niveisAbertos(ctx), origem === 'painel' ? 1 : 2);
+  }
+  const casca = corpoDe('function App(', 'function TrazerDados(');
+  assert.match(casca, /const contexto = \{[^\n]*telaDoFechamento \}/);
+  assert.match(casca, /function verFechamento\(\) \{[\s\S]*?setTelaDoFechamento\(abaAtual\);/);
+  assert.match(casca, /<TelaFechamentoCiclo[^\n]*onVoltar=\{\(\) => setTela\(telaDoFechamento\)\}/);
+});
+
+test('fechamento: a mensagem é um título, o foco não fica atrás do pé, e só o computador largo limita a altura', () => {
+  const tela = componente('TelaFechamentoCiclo');
+  assert.match(tela, /role="heading" aria-level=\{2\}/);
+  assert.match(ler('src', 'estilos.css'), /\.tela-do-fechamento > :not\(\.pe\) :is\(button, input\) \{ scroll-margin: 72px 0 168px; \}/);
+  assert.ok(tela.includes('tela-do-fechamento') && componente('PeDoFechamento').includes('className="pe"'));
+  assert.match(tela, /\.\.\.\(largo && \{ maxHeight: 720 \}\)/); // em duas colunas o planejado vai para a segunda linha
+  assert.doesNotMatch(SCRIPT, /contorno = false|<BotaoSobreGradiente contorno/);
+});
+
+// ── Visual novo, Task 19: valor colado do próprio app e campo do planejado ──
+test('colar um gasto como o app mostra lê o valor; outro sinal de menos continua recusado, e marca invisível não conta', () => {
+  const { valorDeTexto, valorColado, fmt } = app();
+  for (const [texto, valor] of [
+    ['-R$ 14,00', 14], ['\u2212R$ 14,00', 14], [`\u2212${fmt(1234.5)}`, 1234.5], ['\u200E-R$\u00a014,00\u200E', 14], ['-\u200ER$ 14,00', 14],
+    ['\u200B45,90', 45.9], ['1\u200B500', 1500], ['R$\u200B 45', 45], ['\uFEFF45', 45],
+    ['-45', 0], ['-45,00', 0], ['\u221245', 0], ['-R$ 45', 0], ['- R$ 45,00', 0], ['--R$ 14,00', 0], ['+-R$ 14,00', 0], ['\u200B-45', 0], ['-14,00 reais', 0], ['\u200B', 0],
+  ]) assert.equal(valorDeTexto(texto), valor, JSON.stringify(texto));
+  assert.deepEqual(plano(valorColado('\u2212R$ 14,00', '7')), { raw: '1400', limite: false });
+});
+
+test('campo do planejado: com o foco e nada digitado, mostra o valor que chegar; depois, o que a pessoa digitou', () => {
+  // Um React de mentira: basta para o estado do campo e o texto que ele mostra
+  const vm = require('node:vm');
+  const { transformSync } = require('esbuild');
+  const { code } = transformSync(componente('CampoDoPlanejado'), { loader: 'jsx', jsx: 'transform', jsxFactory: 'h' });
+  const { planejadoDigitado, valorDeTexto, entrouDeUmaVez, T, LIMITE_DO_PLANEJADO } = app();
+  const guardado = [];
+  let vez = 0;
+  const h = (tipo, props, ...filhos) => ({ tipo, props: props || {}, filhos });
+  const React = { useRef: v => { const i = vez++; return (guardado[i] ??= { current: v }); }, useEffect() {}, useState: v => { const i = vez++; if (!(i in guardado)) guardado[i] = v; return [guardado[i], n => { guardado[i] = n; }]; } };
+  const ctx = vm.createContext({ React, h, T, planejadoDigitado, valorDeTexto, entrouDeUmaVez, LIMITE_DO_PLANEJADO });
+  vm.runInContext(code + '\nglobalThis.Campo = CampoDoPlanejado;', ctx);
+  const mudou = [];
+  const campo = valor => { vez = 0; return ctx.Campo({ nome: 'Lazer', valor, onMudar: v => mudou.push(v) }).filhos.find(f => f.tipo === 'input').props; };
+  assert.equal(campo(1500).value, '1.500,00');
+  campo(1500).onFocus();
+  assert.equal(campo(1500).value, '1500,00');
+  assert.equal(campo(80).value, '80,00', 'chegou outro valor da conta');
+  assert.equal(campo(0).value, '');
+  campo(80).onChange({ target: { value: '9' }, nativeEvent: { inputType: 'insertText', data: '9' } });
+  assert.equal(campo(9).value, '9');
+  assert.equal(campo(120).value, '9', 'o que a pessoa digita não é trocado');
+  campo(120).onBlur();
+  assert.equal(campo(120).value, '120,00');
+  assert.deepEqual(mudou, [9]);
+});
+
+// ── Visual novo, Task 19: detalhes do dia nos gráficos ──────────────────────
+const estadoDoDia = (transacoes, extra = {}) => ({ valorMensal: 1500, diasDoMes: 30, dataInicio: '2026-12-20T00:00:00-03:00', transacoes: transacoes.map(([data, valor, descricao = '', tipo = 'gasto', categoria = 'alimentacao'], i) => ({ id: 'g' + i, tipo, valor, categoria, descricao, data: `2026-12-${data}-03:00` })), ...extra });
+const semNbsp = o => JSON.parse(JSON.stringify(o).replace(/\u00a0/g, ' '));
+const doDia = (transacoes, dia, cota = 50) => {
+  const f = app({ Date: dateFixa('2026-12-31T14:30:00-03:00') });
+  exige(f.resumoDoDia, 'resumoDoDia');
+  const state = estadoDoDia(transacoes);
+  const stats = f.calcStats(state), { gastos } = f.gastosPorDia(state, stats);
+  const r = f.resumoDoDia(state, { data: new Date(`2026-12-${dia}T00:00:00-03:00`), gasto: gastos[dia - 20] }, cota);
+  return { ...semNbsp(r), falado: f.textoDoResumo(r).replace(/\u00a0/g, ' ') };
+};
+
+test('resumo do dia: total, distância da cota e as três maiores compras', () => {
+  const r = doDia([['29T08:10:07', 12, 'Ônibus'], ['29T09:00:07', 5.5, 'Café'], ['29T12:30:07', 27.9, 'Marmita'], ['29T18:00:07', 3.1], ['29T19:00:07', 24.5, 'Farmácia'], ['29T20:00:07', 60, 'Reembolso', 'extra'], ['30T10:00:07', 9]], 29);
+  assert.deepEqual([r.titulo, r.valor, r.comparacao, r.resto, r.ultimo], ['Terça, 29 de dez', 'R$ 73,00', 'R$ 23,00 acima da cota', 2, 'g4']);
+  assert.deepEqual(r.itens.map(t => [t.nome, t.valor, t.passou]), [['Marmita', 27.9, false], ['Farmácia', 24.5, true], ['Ônibus', 12, false]]);
+  assert.ok(r.itens.every(t => t.emoji));
+  assert.equal(r.falado, 'R$ 73,00, R$ 23,00 acima da cota. Marmita, R$ 27,90. Farmácia, R$ 24,50, passou da cota aqui. Ônibus, R$ 12,00. e mais 2');
+  // sem descrição, o nome da categoria; no máximo três e nada de "e mais 0"
+  const um = doDia([['28T08:00:07', 38]], 28);
+  assert.deepEqual([um.valor, um.comparacao, um.itens.length, um.resto, um.itens[0].nome], ['R$ 38,00', 'R$ 12,00 abaixo da cota', 1, 0, app().getCat('alimentacao').label]);
+  assert.equal(doDia([['28T08:00:07', 50]], 28).comparacao, 'Igual à cota');
+  assert.equal(doDia([['28T08:00:07', 50]], 28, 0).comparacao, '');
+});
+
+test('resumo do dia: "Passou da cota aqui" só quando a ordem é conhecida', () => {
+  const onde = (tx, dia = 29) => doDia(tx, dia).itens.filter(t => t.passou).map(t => t.nome);
+  assert.deepEqual(onde([['29T20:00:07', 30, 'C'], ['29T08:00:07', 30, 'A'], ['29T12:00:07', 1, 'B']]), ['C'], 'pelo horário, não pela ordem da lista');
+  assert.deepEqual(onde([['29T08:00:07', 30, 'A'], ['29T12:00:00', 30, 'B']]), [], 'um sem hora real');
+  assert.deepEqual(onde([['29T08:00:07', 25, 'A'], ['29T09:00:07', 25, 'B']]), [], 'igual à cota não passou');
+  assert.deepEqual(onde([['29T09:00:07', 30, 'A'], ['29T09:00:07', 30, 'B']]), [], 'dois no mesmo instante');
+  // a que passou da cota aparece mesmo fora das três maiores, e não conta em "e mais"
+  const r = doDia([['29T08:00:07', 16, 'A'], ['29T09:00:07', 17, 'B'], ['29T10:00:07', 16.5, 'C'], ['29T11:00:07', 2, 'D'], ['29T12:00:07', 1, 'E']], 29);
+  assert.deepEqual([r.itens.map(t => t.nome), r.itens[3].passou, r.resto], [['B', 'C', 'A', 'D'], true, 1]);
+});
+
+test('resumo do dia: hoje não tem resultado, e um dia vazio diz só isso', () => {
+  assert.deepEqual((({ titulo, comparacao }) => [titulo, comparacao])(doDia([['31T08:00:07', 20]], 31)), ['Hoje, 31 de dez', 'Ainda dentro da cota']);
+  assert.equal(doDia([['31T08:00:07', 50]], 31).comparacao, 'Ainda dentro da cota');
+  assert.equal(doDia([['31T08:00:07', 73]], 31).comparacao, 'R$ 23,00 acima da cota até agora');
+  assert.equal(doDia([], 31).comparacao, 'Nenhum gasto até agora');
+  const vazio = doDia([['29T20:00:07', 60, 'Reembolso', 'extra']], 29);
+  assert.deepEqual([vazio.valor, vazio.comparacao, vazio.itens, vazio.ultimo, vazio.falado], ['', 'Nenhum gasto', [], null, 'Nenhum gasto']);
+});
+
+test('resumo do dia: o total é o da barra nos dois gráficos, em centavos', () => {
+  const f = app({ Date: dateFixa('2026-12-31T14:30:00-03:00') });
+  const state = estadoDoDia([['28T08:00:07', 0.1], ['28T09:00:07', 0.2], ['28T23:59:07', 19.99], ['29T00:00:07', 48.39], ['31T10:00:07', 7.77], ['10T10:00:07', 99]]);
+  const { gastos } = f.gastosPorDia(state, f.calcStats(state));
+  for (const d of f.semanaDoCiclo(state).filter(x => x.situacao === 'passou' || x.situacao === 'hoje')) {
+    const n = Math.round((d.data - new Date('2026-12-20T00:00:00-03:00')) / 864e5);
+    assert.equal(d.gasto, gastos[n], String(n));
+    const r = f.resumoDoDia(state, d, 50);
+    assert.equal(r.valor, d.gasto ? f.fmt(d.gasto) : '');
+    assert.equal(Math.round(r.itens.reduce((s, t) => s + t.valor, 0) * 100), Math.round(d.gasto * 100));
+  }
+  // cota de R$ 48,387: o que se escreve igual a ela não passou, nem no balão nem na barra
+  assert.deepEqual([f.passouDaCota(48.39, 1500 / 31), f.passouDaCota(48.4, 1500 / 31)], [false, true]);
+  for (const nome of ['WeeklyMiniChart', 'GraficoPorDia']) assert.ok(componente(nome).includes('passouDaCota(v, '), nome);
+});
+
+test('escolher o dia: o mouse mostra e abre, o toque abre e fecha sem atrapalhar a rolagem, e Esc fecha', () => {
+  const vm = require('node:vm');
+  const codigo = corpoDe('function useDiaEscolhido(', '// fim de useDiaEscolhido');
+  let estado, ouvintes = {}, h;
+  const refs = []; let vez = 0;
+  const React = { useRef: v => { const i = vez++; return (refs[i] ??= { current: v }); }, useState: v => { estado ??= v; return [estado, n => { estado = typeof n === 'function' ? n(estado) : n; }]; }, useEffect: fn => { ouvintes = {}; fn(); } };
+  const alvo = { addEventListener: (t, fn) => { ouvintes[t] = fn; }, removeEventListener() {} };
+  const ctx = vm.createContext({ React, document: alvo, window: alvo });
+  vm.runInContext(codigo + '\nglobalThis.usar = useDiaEscolhido;', ctx);
+  const area = { current: { contains: x => x === 'dentro' } };
+  const desenhar = () => { vez = 0; h = ctx.usar(area, e => e.clientX >= 100 ? null : Math.floor(e.clientX / 10)); return h.dia; };
+  const ev = (pointerType, x, y = 0) => ({ pointerType, clientX: x, clientY: y, target: 'dentro' });
+  desenhar();
+  h.mover(ev('mouse', 35)); assert.equal(desenhar(), 3);
+  h.descer(ev('mouse', 35)); desenhar(); assert.equal(h.clicar(ev('mouse', 35)), 3, 'o clique abre o dia');
+  h.mover(ev('mouse', 150)); assert.equal(desenhar(), null, 'dia que falta');
+  h.mover(ev('mouse', 5)); assert.equal(desenhar(), 0); h.sair(ev('mouse', 5)); assert.equal(desenhar(), null);
+  const tocar = x => { h.descer(ev('touch', x)); desenhar(); const abriu = h.clicar(ev('touch', x)); desenhar(); return abriu; };
+  assert.equal(tocar(35), null, 'o toque não troca de tela'); assert.equal(h.dia, 3);
+  tocar(35); assert.equal(h.dia, null, 'de novo, fecha');
+  tocar(35); h.descer(ev('touch', 60)); desenhar(); h.mover(ev('touch', 62, 20)); assert.equal(desenhar(), 3, 'rolagem: nada muda'); h.cancelar(); assert.equal(desenhar(), 3);
+  h.descer(ev('touch', 35)); desenhar(); h.mover(ev('touch', 60, 2)); assert.equal(desenhar(), 6, 'de lado, acompanha'); h.clicar(ev('touch', 60)); assert.equal(desenhar(), 6);
+  ouvintes.pointerdown({ target: 'fora' }); assert.equal(desenhar(), null);
+  h.escolher(4, 'teclado'); desenhar(); ouvintes.keydown({ key: 'Escape' }); assert.equal(desenhar(), null);
+});
+
+test('detalhes do dia: os dois gráficos usam o mesmo balão, e o clique abre o Histórico no dia', () => {
+  for (const nome of ['WeeklyMiniChart', 'GraficoPorDia']) {
+    const g = componente(nome);
+    // um ref novo a cada desenho ainda está vazio quando o balão se mede: ele iria para o canto da tela
+    assert.doesNotMatch(g, /ref=\{\w+ =>/, nome);
+    for (const t of ['<BalaoDoDia ', 'useDiaEscolhido(', 'resumoDoDia(state, ', 'textoDoResumo(', "e.key === 'Enter'", 'onVerDia', "touchAction: 'pan-y pinch-zoom'"]) assert.ok(g.includes(t), `${nome}: ${t}`);
+  }
+  const balao = componente('BalaoDoDia');
+  assert.deepEqual(foraDaEscala(balao), []);
+  assert.doesNotMatch(balao, /color: T\.acento/);
+  const { T } = app();
+  assert.ok(contraste(sobrepor('#FFFFFF', 0xD9 / 255, T.avisoFundo), T.avisoFundo) >= 4.5);
+  const noApp = corpoDe('function App(', 'function TrazerDados(');
+  assert.equal(noApp.split('onVerDia={abrirDia}').length - 1, 3, 'Hoje, Análise e fechamento');
+});
+
+// ── Visual novo, Task 19: organizar os cartões do painel ────────────────────
+const CARTOES = ['resumo', 'semana', 'lista'];
+const todasAsOrdens = CARTOES.flatMap(a => CARTOES.filter(b => b !== a).map(b => [a, b, CARTOES.find(c => c !== a && c !== b)]));
+const CASOS_DO_PAINEL = ['trilho', 'largo'].flatMap(formato => [[formato, false, CARTOES], [formato, true, CARTOES], [formato, true, ['resumo', 'lista']]]);
+
+test('organizar: a ordem padrão é o painel de sempre, em cada formato', () => {
+  const { colunasDoPainel, ORDEM_PADRAO } = app();
+  exige(colunasDoPainel, 'colunasDoPainel');
+  const colunas = (...a) => plano(colunasDoPainel(ORDEM_PADRAO, ...a));
+  assert.deepEqual(colunas('largo', false), [[], ['resumo', 'semana'], ['lista']]);
+  assert.deepEqual(colunas('largo', true), [['semana'], ['resumo'], ['lista']]);
+  assert.deepEqual(colunas('largo', true, ['resumo', 'lista']), [[], ['resumo'], ['lista']]);
+  assert.deepEqual(colunas('trilho', false), [['resumo'], ['semana', 'lista']]);
+  assert.deepEqual(colunas('trilho', true, ['resumo', 'lista']), [['resumo'], ['lista']]);
+});
+
+test('organizar: ordem guardada estragada, antiga ou desconhecida cai no padrão ou é completada', () => {
+  const { ordemDoPainel, ORDEM_PADRAO } = app();
+  exige(ordemDoPainel, 'ordemDoPainel');
+  for (const formato of ['trilho', 'largo']) {
+    for (const ruim of [undefined, null, 'x', 3, {}, [], [null], [{}], ['outro'], ['__proto__']]) assert.deepEqual(plano(ordemDoPainel(ruim, formato)), CARTOES, JSON.stringify(ruim));
+    for (const o of [...todasAsOrdens, ['semana', 'semana', 'x', 'resumo'], ['lista'], ['semana']]) {
+      const r = plano(ordemDoPainel(o, formato));
+      assert.deepEqual([...r].sort(), [...CARTOES].sort());
+      assert.notEqual(r.indexOf('lista'), formato === 'trilho' ? 0 : 1, `${formato} ${o}`);
+      assert.deepEqual(plano(ordemDoPainel(r, formato)), r);
+    }
+    assert.deepEqual(plano(ordemDoPainel(['semana', 'novo', 'resumo'], formato)), ['semana', 'lista', 'resumo'].filter(() => formato === 'trilho').concat(formato === 'largo' ? CARTOES : []));
+  }
+  assert.deepEqual(plano(ordemDoPainel(['lista', 'resumo'], 'largo')), ['lista', 'resumo', 'semana']);
+  assert.deepEqual(plano(ORDEM_PADRAO), CARTOES);
+});
+
+test('organizar: toda ordem alcançável é válida, cada cartão aparece uma vez e nenhuma coluna fica vazia', () => {
+  const { colunasDoPainel, moverCartao, ordemDoPainel, trocarCartoes } = app();
+  exige(moverCartao, 'moverCartao');
+  const andar = (inicio, vizinhas) => { const vistas = new Map([[inicio.join(), inicio]]); for (const o of vistas.values()) for (const n of vizinhas(o)) if (n) vistas.set(n.join(), n); return [...vistas.values()]; };
+  for (const [formato, encerrado, presentes] of CASOS_DO_PAINEL) {
+    const caso = `${formato} ${encerrado} ${presentes}`;
+    const porSetas = andar(CARTOES, o => presentes.flatMap(id => ['cima', 'baixo', 'esq', 'dir'].map(l => plano(moverCartao(o, formato, encerrado, presentes, id, l)))));
+    const arrastando = andar(CARTOES, o => presentes.flatMap(id => presentes.map(alvo => plano(trocarCartoes(o, formato, encerrado, presentes, id, alvo)))));
+    assert.deepEqual(porSetas.map(String).sort(), arrastando.map(String).sort(), `${caso}: arrastar e botões alcançam o mesmo`);
+    if (presentes.length === 3) assert.equal(porSetas.length, 4, caso);
+    for (const o of porSetas) {
+      assert.deepEqual(plano(ordemDoPainel(o, formato)), o, caso);
+      const colunas = plano(colunasDoPainel(o, formato, encerrado, presentes));
+      assert.deepEqual(colunas.flat().sort(), [...presentes].sort(), caso);
+      assert.ok(colunas.slice(1).every(c => c.length > 0), `${caso}: coluna vazia`); // na primeira está o cartão do dia
+      if (formato === 'largo') assert.equal(colunas.find(c => c.includes('lista')).length, 1, 'a lista fica sozinha');
+      else assert.ok(colunas[1].includes('lista'));
+      // a ordem de leitura é a das colunas; e o cartão movido vai mesmo para o lado pedido
+      for (const id of presentes) for (const [lado, dc] of [['esq', -1], ['dir', 1], ['cima', 0], ['baixo', 0]]) {
+        const n = plano(moverCartao(o, formato, encerrado, presentes, id, lado));
+        if (!n) continue;
+        const depois = plano(colunasDoPainel(n, formato, encerrado, presentes)), onde = cs => [cs.findIndex(c => c.includes(id)), cs.find(c => c.includes(id)).indexOf(id)];
+        const [a, b] = [onde(colunas), onde(depois)];
+        if (dc) assert.equal(Math.sign(b[0] - a[0]), dc, `${caso} ${o} ${id} ${lado}`);
+        else assert.deepEqual([b[0], b[1] - a[1]], [a[0], lado === 'baixo' ? 1 : -1], `${caso} ${o} ${id} ${lado}`);
+      }
+    }
+  }
+  assert.equal(trocarCartoes(CARTOES, 'largo', false, CARTOES, 'resumo', 'resumo'), null);
+});
+
+test('organizar: é um modo à parte, com alternativa sem arrastar, e a ordem não entra no estado nem na conta', () => {
+  const painel = componente('TelaPainel'), cartao = componente('CartaoMovel'), arrasto = corpoDe('function useArrasto(', 'function CartaoMovel(');
+  assert.deepEqual(foraDaEscala(cartao), []);
+  // fora do modo a caixa não existe para o desenho, e nada responde ao ponteiro
+  assert.ok(cartao.includes("{ display: 'contents' }}>") && cartao.includes('onPointerDown={organizando ?') && cartao.includes("inert={organizando ? '' : undefined}"));
+  for (const t of ["'para cima'", "'para baixo'", "'para a esquerda'", "'para a direita'"]) assert.ok(arrasto.includes(t), t);
+  for (const t of ["'Escape'", "'pointercancel'", 'setPointerCapture']) assert.ok(arrasto.includes(t), t);
+  assert.ok(cartao.includes("touchAction: 'none'"));
+  assert.ok(arrasto.includes('ev.target === window'), 'o foco que sai de um botão, ao apertar o mouse, não cancela o arrasto');
+  for (const t of ["'Organizar'", "'Pronto'", 'Voltar ao padrão', 'aria-live="polite" style={SO_PARA_LEITOR}', 'podeOrganizar = computador &&']) assert.ok(painel.includes(t), t);
+  assert.doesNotMatch(painel, /persistir|setState\(/);
+  // quem usa o app é quem dá a chave: duas pessoas no mesmo aparelho têm ordens separadas
+  assert.ok(SCRIPT.includes('<App chave={chave} uid={uid} ') && SCRIPT.includes('<TelaPainel state={state} uid={uid} ') && painel.includes('lerOrdens({ getItem: lerPreferencia }, uid)'));
+  for (const arquivo of ['sincronizar', 'fila', 'converter', 'api', 'sessaoSync', 'estadoLocal']) assert.doesNotMatch(require('node:fs').readFileSync(require('node:path').join(__dirname, `../src/dados/${arquivo}.js`), 'utf8'), /hd_ordem|chaveOrdem|guardarOrdem/, arquivo);
+});
+
+// ── Visual novo, Task 19: correções da revisão ──────────────────────────────
+test('balão do dia: sem altura em cima nem embaixo, vai para o lado da coluna e não cobre a barra, "Cota" nem "Média"', () => {
+  const { lugarDoValor } = app();
+  const bate = (r, w, h, b) => r.x < b.dir && r.x + w > b.esq && r.y < b.pe && r.y + h > b.topo;
+  const w = 256, tela = { esq: 80, dir: 1440, topo: 0, pe: 900 };
+  let ladoALado = 0;
+  // o gráfico que ocupa a coluna inteira, na primeira, na do meio e na última coluna do painel
+  for (const [esq, largura] of [[136, 360], [520, 400], [964, 420]]) for (let dia = 1; dia <= 30; dia++) for (const h of [120, 230, 270]) for (const yCota of [200, 420, 640]) for (const aDireita of [true, false]) {
+    const passo = largura / 30, centro = esq + (dia - 0.5) * passo, coluna = { esq: centro - passo / 2, dir: centro + passo / 2 };
+    const x = aDireita ? esq + largura - 70 : esq, rotulos = [{ esq: x, dir: x + 70, topo: yCota, pe: yCota + 15 }, { esq: x, dir: x + 70, topo: yCota + 40, pe: yCota + 55 }];
+    const r = lugarDoValor({ centro, w, h, topo: 150, pe: 830, tela, coluna, rotulos }), caso = `${esq} dia ${dia} balão ${h} cota ${yCota}`;
+    assert.equal(r.cabe, true, caso);
+    assert.ok(r.x >= 88 && r.x + w <= 1432 && r.y >= 8 && r.y + h <= 892, `${caso}: fora da tela`);
+    for (const b of [{ ...coluna, topo: 150, pe: 830 }, ...rotulos]) assert.ok(!bate(r, w, h, b), `${caso}: cobre`);
+    ladoALado++;
+  }
+  assert.ok(ladoALado > 0);
+  // com altura, continua em cima; numa tela estreita não vai para o lado, para não cobrir o gráfico inteiro
+  const coluna = { esq: 60, dir: 100 };
+  assert.deepEqual(plano(lugarDoValor({ centro: 80, w, h: 100, topo: 200, pe: 300, tela, coluna: { esq: 60, dir: 100 } })).y, 92);
+  assert.equal(lugarDoValor({ centro: 80, w, h: 200, topo: 150, pe: 350, tela: { esq: 0, dir: 390, topo: 0, pe: 500 }, coluna }).cabe, false);
+});
+
+test('balão do dia: sem altura para a lista fica a compra que passou da cota, ou a maior, e quantas mais', () => {
+  const { resumoCurto } = app();
+  exige(resumoCurto, 'resumoCurto');
+  const c = (id, passou = false) => ({ id, passou });
+  const curto = (itens, resto) => { const r = plano(resumoCurto({ itens, resto })); return [r.itens.map(t => t.id), r.resto]; };
+  assert.deepEqual(curto([c('a'), c('b', true), c('c')], 2), [['b'], 4]);
+  assert.deepEqual(curto([c('a'), c('b')], 0), [['a'], 1]);
+  assert.deepEqual(curto([c('a')], 0), [['a'], 0]);
+  assert.deepEqual(curto([], 0), [[], 0]);
+  // o que não coube volta quando a tela rola: nada guarda "não cabe" para o dia, e o último recurso ainda diz quantos gastos houve
+  const balao = componente('BalaoDoDia');
+  assert.doesNotMatch(balao, /semLugar/);
+  for (const t of ['niveis.find(', 'resumoCurto(resumo)', "'gasto', 'gastos')} neste dia", '[data-rotulo]']) assert.ok(balao.includes(t), t);
+  for (const nome of ['WeeklyMiniChart', 'GraficoPorDia']) assert.ok(componente(nome).includes('data-rotulo') && componente(nome).includes(' coluna={'), nome);
+});
+
+test('resumo do dia falado: total e comparação primeiro, e descrição comprida cortada', () => {
+  const longa = 'Presente de aniversário para a turma inteira do trabalho';
+  const r = doDia([['29T08:10:07', 73, longa], ['29T09:10:07', 2, 'Um nome com trinta caracteres!']], 29);
+  assert.equal(r.falado, 'R$ 75,00, R$ 25,00 acima da cota. Presente de aniversário para…, R$ 73,00, passou da cota aqui. Um nome com trinta caracteres!, R$ 2,00');
+  assert.equal(r.itens[0].nome, longa, 'no balão, a largura é que corta');
+});
+
+test('organizar: ordem recusada é dita no aviso do app, e "Pronto" não diz que guardou', () => {
+  const painel = componente('TelaPainel'), noApp = corpoDe('function App(', 'function TrazerDados(');
+  for (const t of ['const guardou = guardarOrdem(', "recusada() ? '' : 'Ordem dos cartões guardada.'", 'Ela vale só enquanto o app estiver aberto.', 'ordensRef.current?.ordens ?? lerOrdens(']) assert.ok(painel.includes(t), t);
+  assert.ok(noApp.includes('ordensRef={ordensRef} onAvisar={showSnackbar}'), 'a ordem fica no App: trocar de aba não a perde');
+});
+
+test('organizar: arrasto sem limite de borda, com o lugar de origem marcado e cancelado se os cartões mudarem', () => {
+  const painel = componente('TelaPainel'), cartao = componente('CartaoMovel'), arrasto = corpoDe('function useArrasto(', 'const LADOS');
+  assert.ok(!arrasto.includes('area.right - caixa.right'), 'o cartão fica debaixo do ponteiro');
+  assert.ok(painel.includes("organizando && { overflow: 'clip' }"), 'e a tela não ganha rolagem');
+  assert.ok(cartao.includes('data-de-onde-saiu') && cartao.includes('2px dashed ${T.marcaMedia}'));
+  assert.ok(arrasto.includes('some(nome => !cartao(nome))) return largar(false)'));
+  assert.ok(painel.includes('if (nova) porNoLugar(id, nova);') && painel.includes('[formato, organizando, encerrado, presentes.join(), ordem.join()]'));
+});
+
+test('de um dia do gráfico para o Histórico: a busca e o filtro de antes não escondem o dia', () => {
+  assert.ok(SCRIPT.split('function abrirDia(')[1].split('}')[0].includes('filtrosDoHistoricoRef.current = null'));
+});
+
+test('fechamento sem gasto no computador: sempre o cartão da ação, com planejado ou janela baixa', () => {
+  const tela = componente('TelaFechamentoCiclo');
+  assert.ok(tela.includes('const acaoNoCartao = computador && semGasto;'));
+  assert.ok(tela.includes('Math.max(0, Math.round((altura - 380) / 3))'), 'janela baixa: nunca negativo');
+});
+
+// ── Visual novo, revisão final ──────────────────────────────────────────────
+test('dias que restam: um dia no singular, e nada de "0 dias restantes"', () => {
+  const { textoDosDiasRestantes } = app();
+  exige(textoDosDiasRestantes, 'textoDosDiasRestantes');
+  const t = (diasRestantes, cicloEncerrado = false) => textoDosDiasRestantes({ diasRestantes, cicloEncerrado });
+  assert.deepEqual([t(18), t(1), t(0), t(0, true)], ['18 dias restantes', '1 dia restante', 'Último dia do ciclo', 'Ciclo encerrado']);
+  const painel = componente('TelaPainel');
+  assert.ok(painel.includes("stats.diasRestantes === 1 ? 'amanhã, o último dia do ciclo' : `por dia pelos próximos ${stats.diasRestantes} dias`"));
+  assert.ok(painel.includes('{textoDosDiasRestantes(stats)}'));
+});
+
+test('o app instalado diz que é em português, e a tela de erro usa "Guardar uma cópia"', () => {
+  const config = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'vite.config.js'), 'utf8');
+  assert.match(config, /manifest: \{\s*lang: 'pt-BR'/);
+  assert.ok(!SCRIPT.includes('Baixar meus dados'));
+  assert.equal(SCRIPT.split('toque antes em "Guardar uma cópia"').length - 1, 2);
+});
+
+test('organizar é um nível do voltar: fecha depois de qualquer janela e fica no painel', () => {
+  const { destinoDoVoltar, aposVoltar, niveisAbertos } = app();
+  const ctx = { tela: 'painel', aberto: { menu: true, organizar: true } };
+  assert.equal(niveisAbertos(ctx), 2);
+  assert.deepEqual(plano(destinoDoVoltar(ctx)), { acao: 'fechar', alvo: 'menu' });
+  const depois = aposVoltar(ctx);
+  assert.deepEqual(plano(destinoDoVoltar(depois)), { acao: 'fechar', alvo: 'organizar' });
+  assert.deepEqual([aposVoltar(depois).tela, niveisAbertos(aposVoltar(depois))], ['painel', 0]);
+  const noApp = corpoDe('function App(', 'function TrazerDados('), painel = componente('TelaPainel');
+  // outra tela, celular ou nada a organizar: o modo acaba, e o nível dele sai com ele
+  assert.ok(noApp.includes('organizar: modoOrganizar && tela === TELAS.painel') && noApp.includes('if (tela !== TELAS.painel) setModoOrganizar(false)'));
+  assert.ok(painel.includes('if (modoOrganizar && !podeOrganizar) setModoOrganizar(false)'));
+  assert.ok(noApp.includes('aberto: { ...aberto, ...modos }'), 'o modo não é uma janela: o aviso não some nem vai para trás');
 });

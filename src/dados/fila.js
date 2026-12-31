@@ -1,6 +1,6 @@
 // Diferença entre dois estados do app e a fila local das operações a enviar ao banco.
 // Lógica pura: sem rede e sem React.
-import { estadoParaLinhas } from './converter.js';
+import { estadoParaLinhas, mudancasDoMapa, preferenciasDoEstado } from './converter.js';
 
 const VAZIO = { ciclos: [], lancamentos: [], saldoPendenteCentavos: 0 };
 
@@ -16,6 +16,16 @@ function alteradas(antigas, novas) {
 function removidas(antigas, novas) {
   const ids = new Set(novas.map(l => l.id));
   return antigas.filter(l => !ids.has(l.id));
+}
+
+// Uma operação por coluna, separada do saldo: cada uma pode ser recusada, adiada ou descartada sozinha. Ela leva
+// só as categorias que mudaram (null remove), e o envio as junta ao que estiver na conta.
+function preferenciasAlteradas(antes, depois) {
+  const a = preferenciasDoEstado(antes);
+  return Object.entries(preferenciasDoEstado(depois))
+    .map(([coluna, mapa]) => [coluna, mudancasDoMapa(a[coluna] ?? {}, mapa)])
+    .filter(([, mudancas]) => Object.keys(mudancas).length)
+    .map(([coluna, mudancas]) => ({ [coluna]: mudancas }));
 }
 
 const salvar = (tabela, linha) => ({ tipo: 'salvar', tabela, linha });
@@ -36,6 +46,8 @@ export function calcularOperacoes(antes, depois) {
       : []),
     ...removidas(a.lancamentos, presentes).map(l => apagar('lancamentos', l)),
     ...removidas(a.ciclos, d.ciclos).map(l => apagar('ciclos', l)),
+    // Por último: um planejado que não passa nunca segura os lançamentos da mesma mudança.
+    ...preferenciasAlteradas(antes, depois).map(l => salvar('perfis', l)),
   ];
 }
 

@@ -1,5 +1,5 @@
 // Ajustes no estado do aparelho em relação ao do banco. Funções puras; os estados já têm ids.
-import { estadoParaLinhas, linhasParaEstado } from './converter.js';
+import { aplicarMudancas, CAMPO_DA_COLUNA, estadoParaLinhas, linhasParaEstado, preferenciasDoEstado, preferenciasDoPerfil } from './converter.js';
 
 // Ciclo que não existe mais no banco, só com os lançamentos que nunca foram para lá.
 function cicloSoLocal(ciclo, transacoes) {
@@ -43,6 +43,27 @@ export function manterIgnorados(local, baixado) {
   };
 }
 
+// Uma operação em `perfis` grava uma coluna só: o saldo do ciclo anterior, o planejado ou os grupos.
+export const colunaDoPerfil = op => op.tabela === 'perfis' ? Object.keys(op.linha)[0] : null;
+export const ehPreferencia = op => colunaDoPerfil(op) in CAMPO_DA_COLUNA;
+
+// Troca nas preferências de um estado as categorias de cada `{ coluna: { categoria: valor ou null } }`, na ordem.
+function comMudancas(estado, mudancas) {
+  const mapas = preferenciasDoEstado(estado);
+  for (const mudanca of mudancas) {
+    for (const [coluna, mapa] of Object.entries(mudanca)) mapas[coluna] = aplicarMudancas(mapas[coluna] ?? {}, mapa);
+  }
+  return preferenciasDoPerfil(mapas);
+}
+
+// O planejado e os grupos que valem depois de um download: os da conta, com o que ainda está na fila (`ops`) por
+// cima; o que a conta não informa (ela ainda não tem as colunas) fica como está no aparelho.
+export function manterPreferencias(local, baixado, ops) {
+  const campos = {};
+  for (const campo of Object.values(CAMPO_DA_COLUNA)) campos[campo] = baixado[campo] ?? local?.[campo];
+  return { ...baixado, ...comMudancas(campos, ops.filter(ehPreferencia).map(op => op.linha)) };
+}
+
 const idDe = op => op.id ?? op.linha?.id;
 
 // Nunca chegou à conta: `antes` é a linha que a operação substituiria (ver registrarMudanca).
@@ -64,7 +85,29 @@ export function ehMudancaInteira(ops) {
   return Boolean(op?.mudanca) && op.tipo === 'salvar' && ops.some(o => o.mudanca === op.mudanca && o.tipo === 'apagar');
 }
 
-const itemDe = op => op.tabela + ':' + idDe(op);
+const itemDe = op => op.tabela + ':' + (colunaDoPerfil(op) ?? idDe(op));
+const ehSaldo = op => colunaDoPerfil(op) === 'saldo_pendente_centavos';
+
+// O planejado e os grupos, categoria por categoria. Sai o que as operações descartadas (`alvos`) mudaram, e as
+// mudanças seguintes nas mesmas categorias; o que já esperava antes delas não é da mudança e fica, e as outras
+// categorias também. `voltam`: o que havia em cada categoria que sai. Devolve { ops, voltam }.
+function semPreferencias(ops, alvos) {
+  const chaves = new Set(), voltam = [], visto = new Set();
+  const mantidas = [];
+  for (const op of ops) {
+    if (!ehPreferencia(op)) { mantidas.push(op); continue; }
+    const coluna = colunaDoPerfil(op);
+    const chave = id => coluna + ':' + id;
+    if (alvos.includes(op)) for (const id of Object.keys(op.linha[coluna])) chaves.add(chave(id));
+    const separar = (mapa, sai) => Object.fromEntries(Object.entries(mapa ?? {}).filter(([id]) => chaves.has(chave(id)) === sai));
+    const doAntes = Object.entries(separar(op.antes?.[coluna], true)).filter(([id]) => !visto.has(chave(id)));
+    for (const [id] of doAntes) visto.add(chave(id)); // vale o `antes` da primeira que sai
+    if (doAntes.length) voltam.push({ [coluna]: Object.fromEntries(doAntes) });
+    const fica = separar(op.linha[coluna], false);
+    if (Object.keys(fica).length) mantidas.push({ ...op, linha: { [coluna]: fica }, antes: { [coluna]: separar(op.antes?.[coluna], false) } });
+  }
+  return { ops: mantidas, voltam };
+}
 
 // Desiste da primeira operação da fila (ou da mudança inteira dela, ver acima). O item novo sai do
 // estado; o que já estava na conta volta ao que era. Saem da fila também as operações seguintes dos
@@ -72,14 +115,14 @@ const itemDe = op => op.tabela + ':' + idDe(op);
 // que passaria de um para o outro. Devolve { estado, ops }.
 export function descartarPrimeira(estado, ops) {
   const alvos = ehMudancaInteira(ops) ? ops.filter(o => o.mudanca === ops[0].mudanca) : ops.slice(0, 1);
-  const itens = new Set(alvos.map(itemDe));
+  const itens = new Set(alvos.filter(o => !ehPreferencia(o)).map(itemDe)); // os do planejado e dos grupos: semPreferencias
   const ciclosNovos = new Set(alvos.filter(o => o.tabela === 'ciclos' && ehItemNovo(o)).map(idDe));
   const linhas = estadoParaLinhas(estado);
   const doCicloNovo = new Set([...linhas.lancamentos, ...ops.filter(o => o.tabela === 'lancamentos' && o.linha).map(o => o.linha)]
     .filter(l => ciclosNovos.has(l.ciclo_id)).map(l => l.id));
   const sai = o => itens.has(itemDe(o))
     || (o.tabela === 'lancamentos' && doCicloNovo.has(idDe(o)))
-    || (o.tabela === 'perfis' && alvos.some(a => a.tabela === 'ciclos'));
+    || (ehSaldo(o) && alvos.some(a => a.tabela === 'ciclos'));
 
   // De cada item vale o `antes` da primeira operação que sai: é o que está na conta.
   const salvas = new Map();
@@ -92,7 +135,7 @@ export function descartarPrimeira(estado, ops) {
       ...voltam.filter(op => !atuais.has(idDe(op))).map(op => op.antes),
     ];
   };
-  const saldo = [...salvas.values()].find(op => op.tabela === 'perfis');
+  const saldo = [...salvas.values()].find(ehSaldo);
   const salvo = linhasParaEstado({
     ciclos: devolver('ciclos'),
     // `seq`: sem ele, lançamentos do mesmo horário mudariam de ordem na tela.
@@ -106,5 +149,6 @@ export function descartarPrimeira(estado, ops) {
     configurado: estado.configurado && !ciclosNovos.has(estado.cicloId),
     ciclosAnteriores: (estado.ciclosAnteriores || []).filter(c => !ciclosNovos.has(c.id)),
   };
-  return { estado: manterIgnorados(local, salvo), ops: ops.filter(o => !sai(o)) };
+  const { ops: mantidas, voltam } = semPreferencias(ops.filter(o => !sai(o)), alvos);
+  return { estado: { ...manterIgnorados(local, salvo), ...comMudancas(estado, voltam) }, ops: mantidas };
 }

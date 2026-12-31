@@ -13,13 +13,13 @@ export default defineConfig({
       registerType: 'autoUpdate',
       injectRegister: 'script',
       manifest: {
+        lang: 'pt-BR',
         name: 'Hoje Dá',
         short_name: 'Hoje Dá',
         description: 'Seu dinheiro, seu dia, tudo sob controle.',
-        theme_color: '#163B75',
-        background_color: '#F6F8FB',
+        theme_color: '#29327B',
+        background_color: '#F5F5F8',
         display: 'standalone',
-        orientation: 'portrait',
         start_url: '/',
         scope: '/',
         icons: [

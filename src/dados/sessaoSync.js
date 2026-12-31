@@ -7,11 +7,11 @@
 //   encontra a diferença.
 // - Ordem de gravação: estado, fila, base. Parar no meio só repete operações, e repeti-las não muda
 //   nada. A ordem inversa faria a próxima abertura entender o que falta no estado como apagado.
-// - O estado do banco só é oferecido com a fila vazia e se nada mudou durante o download. Ele vira
+// - O estado do banco só é oferecido com a fila vazia (fora as adiadas) e se nada mudou durante o download. Ele vira
 //   `base` ao ser aplicado, então não gera operações.
 import { chaveBase, chaveEstado, chaveFila, chaveIgnorados } from './cache.js';
-import { estadoParaLinhas, garantirIds, novoUuid } from './converter.js';
-import { descartarPrimeira, ehItemNovo, ehMudancaInteira, lancamentosJunto, manterIgnorados } from './estadoLocal.js';
+import { estadoParaLinhas, garantirIds, novoUuid, preferenciasDoEstado } from './converter.js';
+import { colunaDoPerfil, descartarPrimeira, ehItemNovo, ehMudancaInteira, ehPreferencia, lancamentosJunto, manterIgnorados, manterPreferencias } from './estadoLocal.js';
 import { calcularOperacoes, contarIgnorados, criarFila } from './fila.js';
 import { baixarEstado, enviarFila, foiRecusada } from './sincronizar.js';
 
@@ -26,13 +26,18 @@ function comOrigem(ops, base) {
     ciclos: new Map(linhas.ciclos.map(l => [l.id, l])),
     lancamentos: new Map(linhas.lancamentos.map(l => [l.id, l])),
   };
+  const perfil = { saldo_pendente_centavos: linhas.saldoPendenteCentavos, ...preferenciasDoEstado(base) };
   const em = Date.now();
   const mudanca = novoUuid();
+  const noPerfil = op => {
+    const coluna = colunaDoPerfil(op);
+    if (!ehPreferencia(op)) return { [coluna]: perfil[coluna] };
+    // Como na operação: só as categorias que mudaram, com null nas que não tinham valor.
+    return { [coluna]: Object.fromEntries(Object.keys(op.linha[coluna]).map(id => [id, perfil[coluna]?.[id] ?? null])) };
+  };
   return ops.map(op => ({
     ...op, em, mudanca,
-    antes: op.tabela === 'perfis'
-      ? { saldo_pendente_centavos: linhas.saldoPendenteCentavos }
-      : porId[op.tabela].get(op.id ?? op.linha.id) ?? null,
+    antes: op.tabela === 'perfis' ? noPerfil(op) : porId[op.tabela].get(op.id ?? op.linha.id) ?? null,
   }));
 }
 
@@ -88,17 +93,19 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
     const ops = fila.ler();
     const lancamentos = new Set(ops.filter(op => op.tabela === 'lancamentos').map(op => op.id ?? op.linha.id));
     const estado = naoAnotado ?? base;
+    const adiadas = ops.filter(op => op.adiada).length;
     const bloqueada = (foiRecusada(erroDeEnvio) && ops[0]) || null;
     return {
       pendentes: ops.length + (naoAnotado ? 1 : 0),
       lancamentosPendentes: lancamentos.size,
-      desde: ops[0]?.em ?? 0, // quando entrou a operação mais antiga
+      adiadas, // esperam a conta ter onde guardar (ver esvaziar); não travam nada
+      desde: (ops.find(op => !op.adiada) ?? ops[0])?.em ?? 0, // quando entrou a operação mais antiga
       ultimoErro: erroDeEnvio,
       bloqueada, // operação que o banco recusou
       lancamentosDoBloqueio: bloqueada && estado ? lancamentosJunto(estado, bloqueada) : 0, // saem com ela
       mudancaInteira: Boolean(bloqueada) && ehMudancaInteira(ops), // sai tudo o que nasceu com ela
       ignorados: estado ? contarIgnorados(estado) : 0,
-      refazer: perdido && !ops.length && !naoAnotado && !emCurso, // quem chama deve sincronizar de novo
+      refazer: perdido && ops.length === adiadas && !naoAnotado && !emCurso, // quem chama deve sincronizar de novo
     };
   }
   function avisar() {
@@ -106,7 +113,7 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
     for (const fn of ouvintes) fn(retrato);
   }
 
-  // Devolve o erro, ou null se a fila esvaziou.
+  // Devolve o erro, ou null se a fila esvaziou (ou só tem operações adiadas).
   async function enviar({ silencioso } = {}) {
     try {
       envio = comTrava(() => enviarFila(api, fila));
@@ -140,18 +147,19 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
     const antes = base;
     let novo;
     try {
-      novo = manterIgnorados(antes, await baixarEstado(apiComPerfil));
+      const daConta = await baixarEstado(apiComPerfil);
+      novo = manterPreferencias(antes, manterIgnorados(antes, daConta), fila.ler());
     } catch (erro) {
       if (!silencioso && erro.code === SEM_PERMISSAO) aoRecusar();
       return { estado: null, erro };
     }
-    if (base !== antes || naoAnotado || fila.tamanho()) { perdido = true; return { estado: null }; }
+    if (base !== antes || naoAnotado || fila.ler().some(op => !op.adiada)) { perdido = true; return { estado: null }; }
     if (antes && !calcularOperacoes(antes, novo).length) { baixou = true; return { estado: null }; }
     baixado = novo;
     return { estado: novo };
   }
 
-  // Envia a fila e, só com ela vazia, baixa. Nunca lança. `estado`: o do banco, quando for
+  // Envia a fila e, só com ela vazia (fora as adiadas), baixa. Nunca lança. `estado`: o do banco, quando for
   // diferente do local; quem chama o aplica e o devolve por registrarMudanca.
   function sincronizarAgora(silencioso = false) {
     emCurso ??= rodar(silencioso).finally(() => { emCurso = null; if (perdido) avisar(); });
@@ -273,8 +281,9 @@ const UM_MINUTO = 60000;
 
 // Aviso do painel sobre a fila, ou null. `tipo`: 'erro' (o toque mostra o item recusado ou tenta de novo) ou
 // 'espera'. Sem rede não é erro: o envio volta sozinho com a conexão.
-export function avisoDeEnvio({ pendentes, lancamentosPendentes: n, desde, ultimoErro, bloqueada }, agora) {
+export function avisoDeEnvio({ pendentes, lancamentosPendentes: n, desde, ultimoErro, bloqueada, adiadas }, agora) {
   if (!pendentes) return null;
+  if (pendentes === adiadas && (!ultimoErro || ultimoErro.semRede)) return null; // nada que a pessoa possa fazer
   if (ultimoErro && !ultimoErro.semRede) {
     return { tipo: 'erro', texto: bloqueada ? 'Um item não pôde ser salvo. Toque para ver.' : 'Ainda não deu para salvar na sua conta. Toque para tentar de novo.' };
   }
@@ -291,10 +300,17 @@ export function avisoDeEnvio({ pendentes, lancamentosPendentes: n, desde, ultimo
 export function textoDoBloqueio(op, { dinheiro, dia }, { junto = 0, mudancaInteira = false } = {}) {
   const { tipo, tabela, linha, antes } = op;
   if (mudancaInteira) {
-    const nome = tabela === 'perfis' ? 'alteração' : 'restauração';
+    const nome = tabela === 'perfis' ? 'alteração' : 'recuperação';
     return {
-      item: tabela === 'perfis' ? 'O saldo do ciclo anterior' : 'O backup restaurado', botao: `Descartar esta ${nome}`,
+      item: tabela === 'perfis' ? 'O saldo do ciclo anterior' : 'A cópia recuperada', botao: `Descartar esta ${nome}`,
       consequencia: `Esta ${nome} não pôde ser salva. Ao descartar, este aparelho volta ao que está salvo na sua conta.`,
+    };
+  }
+  if (ehPreferencia(op)) {
+    const planejado = colunaDoPerfil(op) === 'planejado_categorias';
+    return {
+      item: planejado ? 'O planejado por categoria' : 'Os grupos das categorias', botao: 'Descartar esta alteração',
+      consequencia: planejado ? 'A alteração é desfeita e o planejado volta ao que estava salvo.' : 'A alteração é desfeita e os grupos voltam ao que estava salvo.',
     };
   }
   if (tabela === 'perfis') {

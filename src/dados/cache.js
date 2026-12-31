@@ -13,6 +13,27 @@ export const chaveModo = uid => 'hd_modo_' + uid;
 export const chaveImportacao = uid => 'hd_importacao_' + uid;
 export const chaveImportando = uid => 'hd_importando_' + uid;
 
+// Ordem dos cartões do painel no computador, uma por formato: { largo: [...], trilho: [...] }. É uma preferência deste aparelho:
+// não entra no estado, na fila nem na conta, e fica em apagarCopia. Sem login há uma só. Quem confere a ordem é `ordemDoPainel`.
+export const chaveOrdem = uid => uid ? 'hd_ordem_' + uid : 'hd_ordem';
+export function lerOrdens(armazenamento, uid) {
+  try {
+    const ordens = JSON.parse(armazenamento.getItem(chaveOrdem(uid)));
+    return ordens && typeof ordens === 'object' && !Array.isArray(ordens) ? ordens : {};
+  } catch {
+    return {};
+  }
+}
+// Troca a ordem de um formato e mantém a do outro. Falso quando o aparelho recusa.
+export function guardarOrdem(armazenamento, uid, formato, ordem) {
+  try {
+    armazenamento.setItem(chaveOrdem(uid), JSON.stringify({ ...lerOrdens(armazenamento, uid), [formato]: ordem }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Apaga deste aparelho os dados da pessoa, inclusive o que ainda não foi enviado.
 export function apagarCopia(armazenamento, uid) {
   for (const chave of [chaveFila(uid), chaveFila(uid) + '_corrompida', chaveBase(uid), chaveIgnorados(uid), chaveEstado(uid)]) {

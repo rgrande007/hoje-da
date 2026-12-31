@@ -8,6 +8,7 @@ export function apiFalsa() {
     tabelas,
     chamadas: [],
     falha: null, // (chamada) => erro a lançar, ou nada
+    semColunas: null, // código do erro enquanto a migração 0002 não foi aplicada, ou null
     async salvar(tabela, linhas) {
       registrar('salvar', tabela, linhas.map(l => l.id));
       if (new Set(linhas.map(l => l.id)).size !== linhas.length) throw new Error('mesma linha duas vezes no upsert');
@@ -37,9 +38,12 @@ export function apiFalsa() {
     },
     async lerPerfil() {
       registrar('lerPerfil', 'perfis', []);
-      return perfil && { ...perfil };
+      // Com a migração, as colunas existem vazias desde o começo; sem ela, nem aparecem.
+      return perfil && { ...(!api.semColunas && { planejado_categorias: {}, grupos_categorias: {} }), ...structuredClone(perfil) };
     },
     async salvarPerfil(campos) {
+      const nova = Object.keys(campos).find(c => ['planejado_categorias', 'grupos_categorias'].includes(c));
+      if (api.semColunas && nova) throw Object.assign(new Error(`Could not find the '${nova}' column of 'perfis' in the schema cache`), { code: api.semColunas });
       registrar('salvarPerfil', 'perfis', []);
       perfil = { ...perfil, ...campos };
     },

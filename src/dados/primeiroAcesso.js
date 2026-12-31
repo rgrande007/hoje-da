@@ -2,6 +2,7 @@
 // modo de uso. Sem React.
 import { dadosDaConta } from './api.js';
 import { chaveImportacao, chaveImportando, chaveModo } from './cache.js';
+import { preferenciasDoEstado, preferenciasDoPerfil } from './converter.js';
 import { foiRecusada, idDoCicloAtual, idsNaConta, importarLocal, prepararImportacao, resumoLocal, trocarIds } from './sincronizar.js';
 
 // ─── Dados do aparelho ───────────────────────────────────────────────────────
@@ -89,6 +90,14 @@ export function cicloAtualSeraEncerrado(estado, conta, uid) {
   return !ciclos.has(idDoCicloAtual(estado, ciclos, uid).toLowerCase());
 }
 
+// O planejado e os grupos do aparelho, cada um só se a conta não tem nenhum.
+function preferenciasQueFaltam(preparo, conta) {
+  const temNaConta = preferenciasDoEstado(conta);
+  const doAparelho = Object.entries(preferenciasDoEstado(preparo))
+    .filter(([coluna, mapa]) => Object.keys(mapa).length && !Object.keys(temNaConta[coluna] ?? {}).length);
+  return preferenciasDoPerfil(Object.fromEntries(doAparelho));
+}
+
 // Leva os dados para a conta e deixa o aparelho igual a ela. Repetir depois de uma falha, ou de o app
 // fechar no meio, não duplica nada: vale sempre o preparo guardado antes da primeira chamada.
 // Se outra conta já tem estes ids (ver trocarIds), eles são trocados: antes de começar, quando este
@@ -141,6 +150,9 @@ export function trazerDados({ api, sinc, armazenamento, uid, estado, lerEstado, 
     const { lancamentos, ciclos, ignorados, saldoPendente, estadoComIds } = importado;
     // As linhas já estão na conta: elas voltam como download, sem passar pela fila.
     await sinc.abrir(lerEstado());
+    // Já o planejado e os grupos passam pela fila, que sabe esperar por uma conta sem as colunas deles.
+    const faltam = preferenciasQueFaltam(preparo, lerEstado());
+    if (Object.keys(faltam).length) sinc.registrarMudanca({ ...lerEstado(), ...faltam });
     // Sem a resposta gravada o preparo fica: a tela volta quando o app reabrir, e repetir é seguro.
     if (responder(armazenamento, uid, 'feita')) armazenamento.removeItem(chaveImportando(uid));
     const segueAberto = preparo.configurado && mesmoId(lerEstado().cicloId, estadoComIds.cicloId);
@@ -176,7 +188,7 @@ export const avisoAntesDeTrocarCiclo = oferta =>
 // Restaurar um backup troca tudo o que está na conta, e o resto da importação entraria por cima dele.
 // `daParaDesistir`: a última tentativa terminou numa recusa que dá a opção de desistir (ver podeDesistir).
 export const avisoAntesDeImportarBackup = (oferta, daParaDesistir = false) =>
-  oferta?.interrompida ? `Termine de trazer seus dados${daParaDesistir ? ', ou desista de trazer,' : ''} antes de importar um backup.` : null;
+  oferta?.interrompida ? `Termine de trazer seus dados${daParaDesistir ? ', ou desista de trazer,' : ''} antes de recuperar uma cópia.` : null;
 
 const contar = (n, um, varios) => n === 1 ? `1 ${um}` : `${n} ${varios}`;
 

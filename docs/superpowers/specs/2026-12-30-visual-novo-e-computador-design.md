@@ -141,7 +141,7 @@ No ponto mais claro da faixa do topo o branco mede 4,82:1: é a menor folga da p
 
 ### Versão suave **[dono: "diminuir um pouquinho a saturação, mais pastel"]**
 
-Depois de escolher a direção, o dono pediu as cores um pouco menos saturadas (2026-12-30). A versão suave mantém a luminosidade de cada cor e reduz a saturação em cerca de um quinto (croma × 0,78 em OKLCH). Ele recebeu o antes e depois e ainda não respondeu: se aprovar, estes valores substituem os da tabela acima; os fundos claros, os cinzas e o texto não mudam.
+Depois de escolher a direção, o dono pediu as cores um pouco menos saturadas (2026-12-30). A versão suave mantém a luminosidade de cada cor e reduz a saturação em cerca de um quinto (croma × 0,78 em OKLCH). Ele recebeu o antes e depois e, em seguida, todas as telas da etapa 2A já nas cores suaves, e respondeu "Pode continuar" (2026-12-30) **[dono]**: estes valores substituem os da tabela acima e são a paleta que vai para o código; os fundos claros, os cinzas e o texto não mudam.
 
 | Papel | Valor suave |
 |---|---|
@@ -198,7 +198,7 @@ Os desenhos ficam fora do repositório, em `.superpowers/mockups/etapa-2-casa/` 
 | Editar ciclo, fechamento, login | desenhado | coluna central, sem desenho próprio |
 | "Recebi", editar um lançamento, aviso com "Desfazer" | seguem o desenho de Lançar e do Histórico; sem desenho próprio | idem |
 
-As páginas estão em `etapa-2a/` e as capturas em `png/etapa-2a/`. O dono recebeu todas em 2026-12-30, e depois as cinco que mudaram na conferência; ainda não respondeu.
+As páginas estão em `etapa-2a/` e as capturas em `png/etapa-2a/`. O dono recebeu todas em 2026-12-30, e depois as cinco que mudaram na conferência. Perguntado se aprovava as telas, as cores suaves e a maçã em "Alimentação", respondeu "Pode continuar" (2026-12-30): os desenhos valem como aprovados, com as escolhas abaixo. Qualquer reparo dele depois disso entra como ajuste.
 
 Escolhas feitas nos desenhos, que o dono vê ao aprovar **[escolha]**:
 

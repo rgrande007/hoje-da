@@ -103,8 +103,8 @@ test('importar um backup também espera a importação terminar', async () => {
   assert.equal(avisoAntesDeImportarBackup(null), null);
   ap.api.falha = falharEm('salvar', 'lancamentos');
   await assert.rejects(ap.trazer());
-  assert.equal(avisoAntesDeImportarBackup(ap.oferta()), 'Termine de trazer seus dados antes de importar um backup.');
-  assert.equal(avisoAntesDeImportarBackup(ap.oferta(), true), 'Termine de trazer seus dados, ou desista de trazer, antes de importar um backup.');
+  assert.equal(avisoAntesDeImportarBackup(ap.oferta()), 'Termine de trazer seus dados antes de recuperar uma cópia.');
+  assert.equal(avisoAntesDeImportarBackup(ap.oferta(), true), 'Termine de trazer seus dados, ou desista de trazer, antes de recuperar uma cópia.');
 });
 
 test('recusada pelo banco: troca os ids, guarda antes de repetir e tenta uma vez só', async () => {
@@ -451,7 +451,7 @@ test('modo de uso: vai para a conta com nome e foto, e só então fica lembrado'
   assert.equal(modoLembrado(arm, uid), 'desconhecido');
   api.falha = null;
   await salvarModo({ api, armazenamento: arm, usuario }, 'com_outra_pessoa');
-  assert.deepEqual(await api.lerPerfil(), { modo: 'com_outra_pessoa', nome: 'Pessoa', foto_url: 'https://exemplo.test/f.png' });
+  assert.deepEqual(await api.lerPerfil(), { modo: 'com_outra_pessoa', nome: 'Pessoa', foto_url: 'https://exemplo.test/f.png', planejado_categorias: {}, grupos_categorias: {} });
   assert.equal(modoLembrado(arm, uid), 'com_outra_pessoa');
   assert.equal(arm.getItem(chaveModo(uid)), 'com_outra_pessoa');
 });

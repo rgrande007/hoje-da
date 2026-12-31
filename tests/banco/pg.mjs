@@ -26,16 +26,20 @@ const AMBIENTE_SUPABASE = `
   alter default privileges in schema public grant all on tables to anon, authenticated;
 `;
 
-export async function criarBanco() {
+// `ate`: para na migração com este nome; as seguintes entram com `migrar()`.
+export async function criarBanco({ ate } = {}) {
   const db = new PGlite();
   await db.exec(AMBIENTE_SUPABASE);
 
   const migracoes = (await readdir(PASTA_MIGRACOES)).filter(n => n.endsWith('.sql')).sort();
-  for (const nome of migracoes) {
-    await db.exec(await readFile(new URL(nome, PASTA_MIGRACOES), 'utf8'));
-  }
+  const aplicar = async nomes => {
+    for (const nome of nomes) await db.exec(await readFile(new URL(nome, PASTA_MIGRACOES), 'utf8'));
+  };
+  await aplicar(migracoes.filter(nome => !ate || nome <= ate));
 
   return {
+    migrar: () => aplicar(migracoes.filter(nome => nome > ate)),
+
     // Roda como um usuário da API: logado (authenticated) ou, sem uid, anon.
     como(uid, email, sql, params = []) {
       return db.transaction(async tx => {

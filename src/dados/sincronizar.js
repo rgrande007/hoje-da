@@ -5,7 +5,8 @@
 //   listar(tabela)          todas as linhas da conta
 //   lerPerfil() / salvarPerfil(campos)
 // Falhas são lançadas; `erro.semRede === true` quando for falta de conexão.
-import { ehUuid, estadoParaLinhas, garantirIds, linhasParaEstado } from './converter.js';
+import { aplicarMudancas, ehUuid, estadoParaLinhas, garantirIds, linhasParaEstado, mapaDaConta, preferenciasDoPerfil } from './converter.js';
+import { colunaDoPerfil, ehPreferencia } from './estadoLocal.js';
 import { ehIdFixo, idFixo } from './idFixo.js';
 
 // Operações do começo da fila que cabem numa só chamada: vizinhas, da mesma tabela e tipo, sem
@@ -22,6 +23,21 @@ function proximoLote(ops) {
   return ops.slice(0, ids.size);
 }
 
+// A operação do planejado ou dos grupos traz só as categorias que mudaram: lê o mapa da conta e devolve o mapa
+// inteiro para gravar. As outras categorias ficam como estão, inclusive as que este app não conhece, e repetir dá no
+// mesmo. Sem uma leitura completa não há `linha`: `falta` diz que a conta não tem a coluna, e `erro`, que a leitura falhou.
+async function juntarAConta(api, op) {
+  const coluna = colunaDoPerfil(op);
+  try {
+    const perfil = await api.lerPerfil();
+    if (!perfil) return { erro: Object.assign(new Error('Conta sem perfil'), { code: '42501' }) }; // sem acesso
+    const mapa = mapaDaConta(perfil, coluna);
+    return mapa ? { linha: { [coluna]: aplicarMudancas(mapa, op.linha[coluna]) } } : { falta: true };
+  } catch (erro) {
+    return { erro };
+  }
+}
+
 function enviarLote(api, lote) {
   const [{ tipo, tabela, linha }] = lote;
   if (tabela === 'perfis') return api.salvarPerfil(linha);
@@ -34,17 +50,53 @@ function enviarLote(api, lote) {
 // de rede, servidor fora do ar e sessão encerrada não são recusa: a mesma operação pode passar depois.
 export const foiRecusada = erro => Boolean(erro) && !erro.semRede && /^(22|23|42)\w{3}$/.test(erro.code);
 
-// Para na primeira falha: seguir adiante poderia, por exemplo, apagar um ciclo (e em cascata os
+// A conta ainda não tem a coluna: PGRST204 é a API dizendo isso, 42703 é o Postgres.
+const faltaColuna = erro => ['PGRST204', '42703'].includes(erro.code);
+
+// Leva as operações destas colunas para o fim da fila, na ordem em que estavam. Elas não dependem de nada
+// que vem depois, e nada depende delas. `semColuna`: as que esperam a conta ter onde guardar.
+function adiar(fila, paradas, semColuna) {
+  const espera = op => paradas.has(colunaDoPerfil(op));
+  const ops = fila.ler();
+  fila.trocar([...ops.filter(op => !espera(op)), ...ops.filter(espera).map(op => semColuna.has(colunaDoPerfil(op)) ? { ...op, adiada: true } : op)]);
+}
+
+// O planejado e os grupos nunca seguram o resto. Enquanto a conta não tem as colunas deles, ou se o perfil não pôde
+// ser lido, esperam no fim da fila, e cada envio tenta de novo; a falha de leitura é devolvida depois de o resto passar.
+// No mais, para na primeira falha: seguir adiante poderia, por exemplo, apagar um ciclo (e em cascata os
 // lançamentos) sem que o salvar anterior tivesse chegado ao banco.
 async function esvaziar(api, fila) {
   let enviadas = 0;
   let maximo = Infinity;
+  let ops;
+  let erroDeLeitura = null;
+  const semColuna = new Set();
+  const paradas = new Set(); // as de `semColuna` e as que não puderam ser lidas
   try {
-    for (let ops = fila.ler(); ops.length; ops = fila.ler()) {
-      const lote = proximoLote(ops).slice(0, maximo);
+    for (ops = fila.ler(); !ops.every(op => paradas.has(colunaDoPerfil(op))); ops = fila.ler()) {
+      if (paradas.has(colunaDoPerfil(ops[0]))) { adiar(fila, paradas, semColuna); continue; }
+      let lote = proximoLote(ops).slice(0, maximo);
+      const coluna = ehPreferencia(ops[0]) ? colunaDoPerfil(ops[0]) : null;
+      if (coluna) {
+        const { linha, falta, erro } = await juntarAConta(api, ops[0]);
+        if (!linha) {
+          paradas.add(coluna);
+          if (falta) semColuna.add(coluna);
+          else erroDeLeitura ??= erro;
+          adiar(fila, paradas, semColuna);
+          continue;
+        }
+        lote = [{ ...ops[0], linha }];
+      }
       try {
         await enviarLote(api, lote);
       } catch (erro) {
+        if (coluna && faltaColuna(erro)) {
+          paradas.add(coluna);
+          semColuna.add(coluna);
+          adiar(fila, paradas, semColuna);
+          continue;
+        }
         // Uma linha ruim faz o banco recusar o lote todo: divide até ela ficar sozinha na frente.
         if (lote.length === 1 || !foiRecusada(erro)) throw erro;
         maximo = Math.ceil(lote.length / 2);
@@ -53,6 +105,7 @@ async function esvaziar(api, fila) {
       enviadas += lote.length;
       fila.retirar(lote.length);
     }
+    if (erroDeLeitura) throw erroDeLeitura;
   } catch (erro) {
     // Se foi o próprio armazenamento que falhou, contar a fila falha de novo.
     let pendentes = null;
@@ -61,7 +114,7 @@ async function esvaziar(api, fila) {
     } catch { /* fica null */ }
     return { enviadas, pendentes, erro };
   }
-  return { enviadas, pendentes: 0 };
+  return { enviadas, pendentes: ops.length }; // só o que foi adiado
 }
 
 const emAndamento = new WeakMap();
@@ -80,7 +133,10 @@ export function enviarFila(api, fila) {
 export async function baixarEstado(api) {
   const [ciclos, lancamentos, perfil] = await Promise.all(
     [api.listar('ciclos'), api.listar('lancamentos'), api.lerPerfil()]);
-  return linhasParaEstado({ ciclos, lancamentos, saldoPendenteCentavos: perfil?.saldo_pendente_centavos ?? 0 });
+  return {
+    ...linhasParaEstado({ ciclos, lancamentos, saldoPendenteCentavos: perfil?.saldo_pendente_centavos ?? 0 }),
+    ...preferenciasDoPerfil(perfil),
+  };
 }
 
 // `periodo`: datas do primeiro e do último lançamento, ou null se não há nenhum.

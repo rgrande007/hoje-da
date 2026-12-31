@@ -1,41 +1,74 @@
 /* Estilos globais (antes ficavam dentro do index.html) */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; overflow-x: hidden; max-width: 100%; }
-body {
-  font-family: 'DM Sans', system-ui, sans-serif;
-  background: #0f0f14;
-  display: flex; align-items: center; justify-content: center;
-  min-height: 100vh;
+body { font-family: 'DM Sans', system-ui, sans-serif; background: #F5F5F8; }
+#root { width: 100%; min-height: 100dvh; display: flex; flex-direction: column; }
+@media (max-width: 767px) {
+  ::-webkit-scrollbar { width: 0; height: 0; }
 }
-#root { width: 100%; display: flex; flex-direction: column; }
-@media (max-width: 500px) {
-  body { display: block; background: #F6F8FB; }
-  #root { min-height: 100dvh; }
-}
-::-webkit-scrollbar { width: 0; height: 0; }
 input[type=number]::-webkit-outer-spin-button,
 input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; appearance: none; }
 input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 @keyframes slideUp   { from { opacity:0; transform:translateY(16px);  } to { opacity:1; transform:translateY(0);  } }
-@keyframes slideDown { from { opacity:0; transform:translateY(-8px);  } to { opacity:1; transform:translateY(0);  } }
 @keyframes fadeIn    { from { opacity:0; } to { opacity:1; } }
 @keyframes popIn     { from { opacity:0; transform:scale(0.92); } to { opacity:1; transform:scale(1); } }
-@keyframes shimmer   { from { background-position: -200% 0; } to { background-position: 200% 0; } }
 @keyframes percorrer { from { transform: translateX(0); } to { transform: translateX(300%); } }
 /* Trecho curto que atravessa a borda de baixo enquanto algo é enviado: não diz quanto falta. */
 .barra-andamento { position: absolute; left: 0; bottom: 0; width: 25%; height: 5px; border-radius: 99px; animation: percorrer 1.1s ease-in-out infinite alternate; }
 .screen-enter { animation: slideUp 0.28s cubic-bezier(.2,.8,.3,1) both; }
-.screen-back  { animation: slideDown 0.22s cubic-bezier(.2,.8,.3,1) both; }
 .pop-in       { animation: popIn 0.2s cubic-bezier(.2,.8,.3,1) both; }
 .fade-in      { animation: fadeIn 0.18s ease both; }
 button:active { transform: scale(0.97); transition: transform 0.08s; }
-@keyframes numPop { 0%,100% { transform: scale(1); } 35% { transform: scale(1.05); } }
-.num-pop { animation: numPop 0.65s cubic-bezier(.2,.8,.3,1) both; }
 @keyframes shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-5px)} 40%{transform:translateX(5px)} 60%{transform:translateX(-3px)} 80%{transform:translateX(3px)} }
 .shake { animation: shake 0.35s cubic-bezier(.36,.07,.19,.97) both; }
-@media (max-width: 500px) {
-  body { padding-top: env(safe-area-inset-top); }
+/* Movimento que dá vida à tela. O brilho pêssego (componente Brilho) é o único contínuo: passeia devagar sobre o gradiente
+   e para com uma janela aberta, com a aba escondida (no componente), com "Movimento" desligado ou menos movimento no sistema. */
+@keyframes brilho { from { transform: translateX(-6%); opacity: 0.75; } to { transform: translateX(6%); opacity: 1; } }
+.brilho { animation: brilho 16s ease-in-out infinite alternate; }
+:root:has(dialog[open]) .brilho { animation-play-state: paused; }
+/* Os outros param sozinhos em até 5 s, e tocam uma vez por abertura do app (useUmaVez) */
+@keyframes anelDoBotao { from { transform: scale(1); opacity: 0.35; } to { transform: scale(1.06); opacity: 0; } }
+@keyframes anelDoPonto { from { transform: scale(1); opacity: 0.35; } to { transform: scale(2.2); opacity: 0; } }
+@keyframes flutuar { from { transform: translateY(0); } to { transform: translateY(-4px); } }
+.anel { opacity: 0; }
+.anel-do-botao { animation: anelDoBotao 1.6s ease-out 3; }
+.anel-do-ponto { animation: anelDoPonto 1.6s ease-out 3; }
+.flutua { animation: flutuar 1.2s ease-in-out 4 alternate; }
+/* O cartão que mudou de lugar no painel desliza de onde estava (--de-x e --de-y) */
+@keyframes assentar { from { transform: translate(var(--de-x), var(--de-y)); } to { transform: translate(0, 0); } }
+.assenta { animation: assentar 0.22s cubic-bezier(.2,.8,.3,1); }
+/* Chave "Movimento", em Conta e ajustes */
+:root[data-movimento="nao"] :is(.brilho, .anel, .flutua, .assenta) { animation: none; }
+/* Formulário de lançamento: o foco do teclado não para atrás do cabeçalho (com a pergunta aberta) nem do "Confirmar" preso */
+.campos > :not(.pe) :is(button, input, [role="button"]) { scroll-margin: 168px 0 108px; }
+/* Configuração do ciclo: o foco do teclado não para atrás do cabeçalho nem do botão presos */
+.tela-do-ciclo > :not(.pe) :is(button, input, [role="button"]) { scroll-margin: 72px 0 168px; }
+/* Fechamento: o mesmo, com o pé preso embaixo */
+.tela-do-fechamento > :not(.pe) :is(button, input) { scroll-margin: 72px 0 168px; }
+@keyframes piscar { 0%, 50% { opacity: 1; } 51%, 100% { opacity: 0; } }
+.cursor-do-valor { animation: piscar 1.1s linear infinite; }
+/* Tabela do Histórico: a linha sob o mouse ou com o foco do teclado; os botões dela ficam brancos */
+.tabela tbody button { background: none; }
+@media (hover: hover) {
+  .tabela tbody tr:hover { background: #EEF0FF; }
+  .tabela tbody tr:hover button { background: #fff; }
 }
+.tabela tbody tr:is(:focus-visible, :has(:focus-visible)) { background: #EEF0FF; }
+.tabela tbody tr:is(:focus-visible, :has(:focus-visible)) button { background: #fff; }
+.tabela tbody :is(tr, button):focus-visible { outline-offset: -3px; }
+/* Últimos lançamentos do painel: a linha sob o mouse ou com o foco, num fundo que passa do texto dos dois lados */
+.linha-do-painel { position: relative; isolation: isolate; }
+.linha-do-painel::before { content: ''; position: absolute; inset: 0 -12px; border-radius: 12px; z-index: -1; }
+@media (hover: hover) { .linha-do-painel:hover::before { background: #EEF0FF; } }
+.linha-do-painel:is(:focus-visible, :has(:focus-visible))::before { background: #EEF0FF; }
+/* Toda sobreposição (componente Janela): o elemento ocupa a tela e é transparente; o painel fica dentro dele */
+dialog.janela { padding: 0; border: 0; margin: 0; background: transparent; width: 100%; height: 100%; max-width: 100%; max-height: 100%; overflow: hidden; }
+dialog.janela::backdrop { background: rgba(18,16,48,0.5); }
+dialog.janela-leve::backdrop { background: rgba(18,16,48,0.24); }
+/* O trilho fica claro: a janela sai da foto, que está nele. Clicar nele continua fechando (o <dialog> cobre a tela toda) */
+dialog.janela-leve::backdrop { clip-path: inset(0 0 0 calc(80px + env(safe-area-inset-left))); }
+/* O contorno de foco cabe inteiro quando o conteúdo da janela rola até o elemento */
+dialog.janela :is(button, input, [role="button"]) { scroll-margin: 8px 0; }
 .boot {
   min-height: 100vh; min-height: 100dvh;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
@@ -43,10 +76,17 @@ button:active { transform: scale(0.97); transition: transform 0.08s; }
   animation: fadeIn 0.3s ease 0.15s both;
 }
 .boot img { border-radius: 18px; box-shadow: 0 8px 24px rgba(15,23,42,0.12); }
-@media (min-width: 501px) { .boot { color: #F6F8FB; } }
 
 /* Foco visível para quem navega por teclado (o toque não mostra o contorno) */
-:focus-visible { outline: 3px solid #2F6FED; outline-offset: 2px; border-radius: 12px; }
+:focus-visible { outline: 3px solid #5464CE; outline-offset: 2px; border-radius: 12px; }
+/* Campo de texto com moldura (o valor do lançamento): um contorno só, em volta da moldura */
+.campo:focus-within { outline: 3px solid #5464CE; outline-offset: 2px; }
+.campo .campo-interno:focus-visible { outline: none; }
+/* Escolher o dia em "Gasto por dia": o controle cobre o gráfico, transparente; só o contorno do foco aparece */
+.dias-do-grafico { appearance: none; -webkit-appearance: none; background: transparent; }
+.dias-do-grafico::-webkit-slider-thumb { -webkit-appearance: none; width: 1px; height: 1px; background: transparent; }
+.dias-do-grafico::-moz-range-thumb { width: 1px; height: 1px; border: 0; background: transparent; }
+.dias-do-grafico::-moz-range-track { background: transparent; }
 /* Sobre fundo escuro o azul não chega ao contraste mínimo de 3:1 */
 .fundo-escuro :focus-visible { outline-color: #fff; }
 
@@ -60,3 +100,6 @@ button:active { transform: scale(0.97); transition: transform 0.08s; }
     scroll-behavior: auto !important;
   }
 }
+
+/* De volta da edição, a linha não para atrás do aviso de baixo */
+[data-lancamento] { scroll-margin: 88px 0; }
