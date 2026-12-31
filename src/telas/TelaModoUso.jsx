@@ -39,7 +39,7 @@ function Opcao({ T, opcao, marcada, onMarcar }) {
 
 // `modoAtual`: o que já vale, quando a tela é reaberta. `onEscolher` grava e lança se não der.
 // `onVoltar`: só existe quando a pessoa já tem um modo.
-export function TelaModoUso({ T, email, modoAtual, onEscolher, onVoltar, onSair }) {
+export function TelaModoUso({ T, painel, email, modoAtual, onEscolher, onVoltar, onSair }) {
   const [modo, setModo] = React.useState(modoAtual);
   const [salvando, setSalvando] = React.useState(false);
   const [erro, setErro] = React.useState(false);
@@ -56,7 +56,7 @@ export function TelaModoUso({ T, email, modoAtual, onEscolher, onVoltar, onSair 
   }
 
   return (
-    <Moldura T={T} ancora={<Emoji T={T}>👋</Emoji>} titulo="Como você vai usar?" apoio="Dá para mudar depois, nas opções.">
+    <Moldura T={T} painel={painel} ancora={<Emoji T={T}>👋</Emoji>} titulo="Como você vai usar?" apoio="Dá para mudar depois, nas opções.">
       <div role="radiogroup" aria-label="Modo de uso" style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 24 }}>
         {OPCOES.map(opcao => (
           <Opcao key={opcao.modo} T={T} opcao={opcao} marcada={modo === opcao.modo} onMarcar={() => { if (!salvando) setModo(opcao.modo); }} />

@@ -8,35 +8,50 @@ import { avisoAntesDeImportarBackup, avisoAntesDeTrocarCiclo, cicloAtualSeraEnce
 import { avisoDeEnvio, avisoDeIgnorados, criarSincronizador, textoDoBloqueio } from './dados/sessaoSync.js';
 import { prepararRestauracao } from './dados/sincronizar.js';
 import { supabase } from './dados/supabase.js';
-import { Brilho, TelaEspera, TelaLogin, TelaSemAcessoAoServidor } from './telas/TelaLogin.jsx';
+import { EmDuasPartes, TelaEspera, TelaLogin, TelaSemAcessoAoServidor } from './telas/TelaLogin.jsx';
 import { TelaModoUso } from './telas/TelaModoUso.jsx';
 import { TelaTrazerDados } from './telas/TelaTrazerDados.jsx';
 // ─── Design tokens ────────────────────────────────────────────────────────────
 const T = {
-  // superfícies e texto
-  bg: '#F5F5F8', bgAlt: '#EDEDF2', bgSuave: '#F8F8FB', card: '#FFFFFF', sep: '#E6E6EE', trilhoDaBarra: '#DDDFEC',
-  text: '#0F172A', textSec: '#5B6678', textTer: '#5D6B82',
+  // superfícies e texto. `fundo` fica atrás de tudo e não rola: o papel, com o gradiente claro no alto. A folha é lisa.
+  // `ceu`: a cor lisa do primeiro pixel do fundo, a mesma da barra do sistema, da abertura e do app instalado.
+  // No celular o fundo começa nela e só então abre no gradiente (`--alto`, em estilos.css): não há risco entre a barra e a tela
+  bg: '#F5F0EF', ceu: '#C3C6F6', bgAlt: '#F1EBEC', bgSuave: '#FBF8F8', card: '#FFFFFF', sep: '#EAE3E2', borda: '#DDD2D2', trilhoDaBarra: '#E4DEE4',
+  text: '#1E2247', textSec: '#5F5B70', textTer: '#5F5B70', campo: '#8D8799', // `campo`: contorno de campo e chão de gráfico
   // marca: ação principal, item ativo, links, foco
-  marca: '#5464CE', marcaTexto: '#4250B4', marcaClara: '#EEF0FF', marcaMedia: '#BFC5FA', tinta: '#29327B',
-  acento: '#F1A290', lancarTexto: '#3A1206', avisoFundo: '#1E293B',
-  // estado ("No plano" veste a marca; os desvios, verde, amarelo e vermelho).
-  // Verde, amarelo e vermelho são preenchimento; texto usa o tom "Text" (contraste ≥ 4,5:1).
-  noPlano: '#4250B4',
-  green: '#509F74', greenLight: '#EAF7F0', greenText: '#1F7A4D',
-  yellow: '#DFB965', yellowLight: '#FFF7E3', yellowText: '#8A6400',
-  red: '#D36C73', redLight: '#FDECEF', redText: '#C23B4B',
+  marca: '#5464CE', marcaTexto: '#4250B4', marcaClara: '#EEF0FF', marcaMedia: '#838CE0', tinta: '#29327B',
+  acento: '#D36C73', avisoFundo: '#1E2247', // `acento`: só o que passou da cota ou do planejado, num gráfico
+  lancar: '#D09A1C', lancarTexto: '#241800',
+  // dinheiro: verde entrou ou sobra, vermelho saiu, vinho faltou. Quem escolhe é corDoDinheiro ou corDoSaldo
+  greenText: '#1F7A4D', redText: '#C23B4B', vinho: '#A61E2E',
+  // estado, sempre com ícone e palavra (EtiquetaDeEstado). Verde, amarelo e vermelho são preenchimento; texto usa o tom "Text"
+  noPlano: '#4250B4', green: '#509F74', greenLight: '#E6F4EC', yellow: '#DFB965', yellowLight: '#FFEBD3', yellowText: '#8A4A00', red: '#D36C73', redLight: '#FDECEF',
+  // a margem dos dias anteriores: a faixa e a parte dela na barra
+  margem: '#FFE6A0', margemTexto: '#3F3100', margemBorda: '#A47E12',
+  margemUsada: 'repeating-linear-gradient(135deg, #FFE6A0 0 4px, #D9B23C 4px 6px)',
   // gradientes: tokens à parte, nunca recebem transparência colada
-  gradTopo: 'linear-gradient(135deg, #2F50B1 0%, #4F59C6 48%, #7651CC 100%)',
-  brilhoTopo: 'radial-gradient(44% 62% at 60% 0%, rgba(255,150,140,0.20) 0%, rgba(255,150,140,0) 100%)',
-  gradBotao: 'linear-gradient(135deg, #3958BF 0%, #6A4FC7 100%)',
-  gradLancar: 'linear-gradient(135deg, #F6CBAE 0%, #F1A589 100%)',
+  fundo: 'var(--alto), radial-gradient(80% 640px at 0% 0, rgba(112,138,252,0.66) 0%, rgba(112,138,252,0) 100%), radial-gradient(80% 600px at 100% 0, rgba(186,132,244,0.56) 0%, rgba(186,132,244,0) 100%), #F5F0EF url(/papel.webp) 0 0 / 240px 240px',
+  fundoCheio: 'var(--alto), radial-gradient(80% 95% at 0% 0, rgba(118,142,250,0.62) 0%, rgba(118,142,250,0) 100%), radial-gradient(80% 95% at 100% 100%, rgba(186,132,244,0.55) 0%, rgba(186,132,244,0) 100%), #F5F0EF url(/papel.webp) 0 0 / 240px 240px', // telas de entrada
+  linkNoFundo: '#29327B', secNoFundo: '#1E2247', // texto direto sobre o fundo: `marcaTexto` e `textSec` não chegam a 4,5:1 ali
+  // atrás do número principal da tela, e só dele: o de todo dia e o de quando o dinheiro acabou. Texto branco sólido
+  gradFolha: 'radial-gradient(60% 90% at 100% 0%, rgba(255,170,190,0.12) 0%, rgba(255,170,190,0) 100%), linear-gradient(118deg, #3757CC 0%, #5A5AD4 50%, #814DC8 100%)',
+  gradFalta: 'linear-gradient(118deg, #7A1B45 0%, #A3234A 55%, #B5415A 100%)',
+  brilhoTopo: 'radial-gradient(44% 62% at 60% 0%, rgba(255,150,140,0.18) 0%, rgba(255,150,140,0) 100%)',
+  linhaNaCor: 'inset 0 -1px 0 rgba(255,255,255,0.22)',
+  picoteDaLista: 'radial-gradient(circle, #D6C9CC 1.9px, transparent 2.4px) 0 50% / 10px 6px round', // entre um dia e outro
   // escala
-  rP: 12, rM: 20, rG: 28, rPilula: 999,
-  sombra: '0 8px 24px rgba(15,23,42,0.07)', sombraAlta: '0 14px 36px rgba(15,23,42,0.10)',
-  sombraBotao: '0 8px 24px rgba(79,70,229,0.24)', sombraLancar: '0 8px 18px rgba(255,150,110,0.36)',
-  fNav: 11, fPeq: 12, fTexto: 14, fForte: 16, fTitulo: 18, fTela: 24, fNumero: 48, toque: 44,
-  font: "'DM Sans', system-ui, sans-serif",
-  border: '1px solid #E6E6EE',
+  rP: 12, rM: 16, rG: 20, rPilula: 999, rBarra: 7, rColuna: 6, rQuadro: 4, rEmenda: 2,
+  sombra: '0 0 0 1px rgba(60,50,110,0.07), 0 10px 24px -14px rgba(52,44,110,0.28)', sombraFolha: '0 0 0 1px rgba(60,50,110,0.07), 0 24px 40px -18px rgba(66,56,170,0.50)', // `sombraFolha`: só a folha principal
+  sombraAlta: '0 14px 36px rgba(15,23,42,0.20)',
+  contorno: 'inset 0 0 0 2px #4250B4', contornoDaBarra: 'inset 0 0 0 1.5px #5464CE', // botão secundário e escolhido
+  sombraLancar: '0 6px 12px -4px rgba(110,74,0,0.45)',
+  fNav: 13, fPeq: 14, fTexto: 16, fForte: 16, fTitulo: 18, fTela: 24, fNumero: 48, fMensagem: 64, pesoValor: 600, toque: 44, // `fMensagem`: a frase das telas de entrada no computador
+  // números grandes (NumeroGrande): o máximo de cada lugar; valor longo diminui até caber
+  nDia: 80, nDiaLargo: 96, nFechamento: 80, nPrevisao: 72, nPrevisaoLargo: 60, nPainel: 144, nValor: 56, nJanela: 52, nTotal: 44, nCabecalho: 36, nLista: 24,
+  nMoeda: '0.42em', nCentavos: '0.58em', // em parte do número: "R$" e o sinal; a vírgula e os centavos
+  font: "'Sofia Sans', 'Sofia Reserva', system-ui, sans-serif",
+  fonteNumero: "'Sofia Sans Condensed', 'Sofia Reserva Condensed', 'Sofia Sans', system-ui, sans-serif",
+  border: '1px solid #EAE3E2',
 };
 
 // Cor de preenchimento da marca → cor equivalente legível para texto.
@@ -47,8 +62,12 @@ const COR_DE_TEXTO = {
   [T.marca]: T.marcaTexto,
 };
 const textoCor = c => COR_DE_TEXTO[c] || c;
-// O fundo claro que acompanha cada cor de estado; "No plano" e o neutro usam o da marca.
-const fundoDoEstado = c => ({ [T.green]: T.greenLight, [T.yellow]: T.yellowLight, [T.red]: T.redLight })[c] || T.marcaClara;
+
+// A cor de um valor. Vale para o app inteiro, e nunca vai sozinha: `comSinal`, uma palavra ou um ícone diz o mesmo.
+// Dinheiro que entrou (> 0) ou saiu (< 0). Medida (cota, planejado, restante) não entra nem sai: fica em T.text, sem sinal.
+const corDoDinheiro = v => emCentavos(v) > 0 ? T.greenText : emCentavos(v) < 0 ? T.redText : T.text;
+// O que sobra (> 0) ou falta (< 0): o número do dia, o resultado da conta e do ciclo
+const corDoSaldo = v => emCentavos(v) < 0 ? T.vinho : corDoDinheiro(v);
 
 // Cor com transparência: em #RRGGBB o alfa vai colado; em oklch() vai dentro dos parênteses
 function comAlfa(cor, alfaHex) {
@@ -63,8 +82,12 @@ const aoTeclar = fn => e => { if (e.key === 'Enter' || e.key === ' ') { e.preven
 // ─── Utilitários ──────────────────────────────────────────────────────────────
 // Menos de meio centavo é zero, sem sinal (o Intl escreveria "-R$ 0,00").
 const fmt = v => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Math.abs(v) < 0.005 ? 0 : v);
+// Com sinal e sem espaço: "−R$ 18,50", "+R$ 50,00"; zero fica sem sinal
+const comSinal = v => emCentavos(v) === 0 ? fmt(0) : `${v > 0 ? '+' : '−'}${fmt(Math.abs(v))}`;
+const semMais = v => emCentavos(v) < 0 ? comSinal(v) : fmt(v);
 const fmtDate    = d => new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 const diaCurto   = (d, comAno) => new Date(d).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', ...(comAno && { year: 'numeric' }) });
+const diaPorExtenso = d => new Date(d).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' });
 const fmtDateKey = d => { const dt = new Date(d); return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`; };
 
 // O "hoje" de tudo o que aparece na tela: conta, data, gastos do dia, gráficos e textos mudam juntos, só quando o App
@@ -115,7 +138,16 @@ function fmtDateLabel(dateStr) {
   if (diff < 7) return d.toLocaleDateString('pt-BR', { weekday: 'long' }).replace(/^\w/, c => c.toUpperCase());
   return fmtDate(dateStr);
 }
-const fmtTime    = d => new Date(d).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+// O dia de uma lista: o número em destaque e o nome ao lado, com o mês quando não é o de hoje ("28", "Segunda, dez")
+function diaDaLista(data) {
+  const d = new Date(data), hoje = hojeDoApp(), perto = fmtDateLabel(data);
+  if (perto === 'Hoje' || perto === 'Ontem') return { numero: d.getDate(), nome: perto };
+  const semana = d.toLocaleDateString('pt-BR', { weekday: 'long' }).replace('-feira', '').replace(/^./, c => c.toUpperCase());
+  const mes = d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
+  return { numero: d.getDate(), nome: d.getMonth() === hoje.getMonth() && d.getFullYear() === hoje.getFullYear() ? semana : `${semana}, ${mes}` };
+}
+const HORA_CURTA = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }); // uma só: criar o formato é o que demora, e a lista escreve centenas
+const fmtTime    = d => HORA_CURTA.format(new Date(d));
 
 // Lançamentos de outro dia ficam ao meio-dia exato (o meio-dia impede que o fuso empurre a data
 // para o dia vizinho). Nesses, não existe horário real para mostrar.
@@ -422,12 +454,6 @@ function podeIniciarCiclo(valor, saldoAnterior, dias) {
   return valor > 0 && dias > 0 && valor + (saldoAnterior || 0) > 0;
 }
 
-function corSaldo(v, base) {
-  if (v < 0) return { cor: T.red, bg: T.redLight };
-  if (v < base * 0.25) return { cor: T.yellow, bg: T.yellowLight };
-  return { cor: T.green, bg: T.greenLight };
-}
-
 function getStatusDiario(stats, { gastosHoje = 0, ratioMargem = 0 } = {}) {
   const base = (isFinite(stats.valorDiarioBase) && stats.valorDiarioBase > 0) ? stats.valorDiarioBase : 1;
   const margem = stats.disponivelHoje;
@@ -457,7 +483,7 @@ function getStatusDiario(stats, { gastosHoje = 0, ratioMargem = 0 } = {}) {
     return {
       titulo: 'Saiu do plano',
       pill: 'Passou',
-      frase: 'Saiu do plano por enquanto. Os próximos dias são a chance de equilibrar.',
+      frase: 'Os próximos dias são a chance de equilibrar.',
       nivel: 'vermelho',
     };
   }
@@ -532,6 +558,14 @@ function getStatusDiario(stats, { gastosHoje = 0, ratioMargem = 0 } = {}) {
   return { titulo: 'Com folga', pill: 'Com folga', frase, nivel: 'verde' };
 }
 
+// A frase do estado na folha do dia, ou null quando a etiqueta e a faixa já dizem tudo. Ela aparece quando algo pede atenção
+// (apertado, saiu do plano, hoje passou da cota) e quando há o que contar (primeiro e último dia, ciclo encerrado).
+function fraseDoDia(stats, status, gastosHoje) {
+  const conta = stats.cicloEncerrado || status.nivel === 'amarelo' || status.nivel === 'vermelho' || passouDaCota(gastosHoje, stats.valorDiarioBase)
+    || stats.diaAtual === 1 || stats.diasRestantes === 0;
+  return conta ? status.frase : null;
+}
+
 // Margem prevista daqui a `dias` dias, mantendo a média de gasto atual
 function projecaoMargem(stats, dias) {
   if (dias > 0 && dias === stats.diasRestantes) return stats.projecaoDiff; // o último dia é o fim do ciclo: um número só
@@ -574,6 +608,17 @@ function partesDoUso(stats, gastosHoje = 0, entradasHoje = 0) {
   const folga = centavos('folga'), entradas = centavos('entradas');
   const deHoje = centavos('cota') + entradas + Math.min(0, folga);
   return { cota: stats.valorDiarioBase, base: Math.max(0, deHoje) / 100, accBufferStart: Math.max(0, folga) / 100, divida: Math.max(0, -deHoje) / 100, gastosHoje: emCentavos(gastosHoje) / 100, comEntrada: entradas > 0 };
+}
+
+// O tamanho de cada pedaço da barra, em centavos inteiros. O gasto consome primeiro a cota e depois a margem.
+// margemLivre + restante − excedente é sempre o "Disponível hoje".
+function pedacosDoUso({ base, accBufferStart, gastosHoje, divida = 0 }) {
+  const cota = emCentavos(base), margem = emCentavos(accBufferStart), gasto = emCentavos(gastosHoje);
+  const margemUsada = Math.min(margem, Math.max(0, gasto - cota));
+  return {
+    margemLivre: (margem - margemUsada) / 100, margemUsada: margemUsada / 100, usado: Math.min(gasto, cota) / 100,
+    restante: Math.max(0, cota - gasto) / 100, excedente: Math.max(0, emCentavos(divida) + gasto - cota - margem) / 100,
+  };
 }
 
 // O que "Como chegamos aqui?" diz sobre a conta de `contaDoDia`. Só cita folga ou cota que as linhas
@@ -680,6 +725,8 @@ const ICONES = {
   tendencia: <><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></>,
   onda: <><path d="M3 9c3-4 6-4 9 0s6 4 9 0" /><path d="M3 16c3-4 6-4 9 0s6 4 9 0" /></>,
   alvo: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></>,
+  noAlvo: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3" /></>,
+  alerta: <><path d="M12 3.5L2.5 20h19z" /><path d="M12 10v4.5M12 17.4v.1" /></>,
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6" /><path d="M12 7.5h.01" /></>,
   carteira: <><rect x="3" y="6" width="18" height="14" rx="3" /><path d="M3 10.5h18" /><path d="M15.5 15h2" /></>,
   disco: <><path d="M5 3h11l3 3v15H5z" /><path d="M8 3v5h7V3" /><rect x="8" y="13" width="8" height="5" rx="1" /></>,
@@ -693,32 +740,115 @@ function Icone({ nome, tamanho = 24, cor = 'currentColor', traco = 2 }) {
 }
 
 // ─── Primitivos UI ────────────────────────────────────────────────────────────
+// A folha: caixa branca lisa sobre o papel.
 function Card({ children, style = {}, className = '' }) {
-  return <div className={className} style={{ background: T.card, borderRadius: T.rM, overflow: 'hidden', boxShadow: T.sombra, border: T.border, ...style }}>{children}</div>;
+  return <div className={className} style={{ background: T.card, borderRadius: T.rG, overflow: 'hidden', boxShadow: T.sombra, ...style }}>{children}</div>;
 }
+
+// O alto da folha principal da tela (uma só por tela), em gradiente. Sem largura, `direita` desce para a linha de baixo.
+// `numero`: o dia, em algarismos grandes; `titulo` e `apoio`: ao lado dele; `direita`: na ponta.
+// `children`: o rótulo e o número principal, que ficam na cor junto com o cabeçalho; sem eles, é só a faixa do período.
+// `inteira`: não há nada embaixo. `falta`: o dinheiro acabou, e o gradiente é o de vinho. `calmo`: numa janela, claro. O texto é o de `color`: branco sólido, ou escuro no `calmo`.
+function CabecalhoDaFolha({ numero = null, titulo, apoio = null, direita = null, falta = false, calmo = false, respiro = '12px 20px 16px', inteira = false, children = null }) {
+  return (
+    <div style={{ flexShrink: 0, borderRadius: inteira ? T.rG : `${T.rG}px ${T.rG}px 0 0`, background: calmo ? T.marcaClara : falta ? T.gradFalta : T.gradFolha, color: calmo ? T.text : '#FFFFFF' }}>
+      <div style={{ minHeight: 60, padding: '8px 20px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', boxShadow: children && !calmo ? T.linhaNaCor : 'none' }}>
+        <span style={{ flex: '1 1 auto', minWidth: 0, display: 'flex', alignItems: 'center', gap: 12 }}>
+          {numero !== null && <span style={{ flexShrink: 0, fontFamily: T.fonteNumero, fontSize: T.nCabecalho, fontWeight: 800, lineHeight: 0.74, letterSpacing: '-0.012em', fontKerning: 'none' }}>{numero}</span>}
+          <span style={{ minWidth: 0 }}>
+            <span style={{ display: 'block', fontSize: T.fTexto, fontWeight: 700, lineHeight: '20px' }}>{titulo}</span>
+            {apoio && <span style={{ display: 'block', fontSize: T.fPeq, lineHeight: '18px' }}>{apoio}</span>}
+          </span>
+        </span>
+        {direita && <span style={{ flexShrink: 0, fontSize: T.fPeq, fontWeight: 700, lineHeight: '18px' }}>{direita}</span>}
+      </div>
+      {children && <div style={{ padding: respiro }}>{children}</div>}
+    </div>
+  );
+}
+
+// A faixa amarela, de borda a borda no meio da folha. `lado`: o respiro lateral dela.
+function FaixaDaFolha({ lado = 20, children }) {
+  return <div style={{ flexShrink: 0, minHeight: 44, margin: `0 -${lado}px`, padding: `8px ${lado}px`, display: 'flex', alignItems: 'center', background: T.margem, color: T.margemTexto, fontSize: T.fTexto, lineHeight: '20px' }}><span>{children}</span></div>;
+}
+
+// Valor em dinheiro numa lista ou coluna: sinal, cor e algarismos da mesma largura. `valor` < 0 saiu, > 0 entrou.
+const VALOR_EM_COLUNA = { fontVariantNumeric: 'tabular-nums lining-nums', letterSpacing: '-0.02em', whiteSpace: 'nowrap', textAlign: 'right' };
+function Dinheiro({ valor, style = {} }) {
+  return <span style={{ ...VALOR_EM_COLUNA, flexShrink: 0, fontWeight: T.pesoValor, color: corDoDinheiro(valor), ...style }}>{comSinal(valor)}</span>;
+}
+
+// Quanto do tamanho cabe em `livre`, com letra ampliada. Começa inteiro e só diminui, em no máximo quatro passos: a largura real
+// não acompanha a letra com exatidão, então cada passo é medido (`larguraEm`), e nenhum volta atrás.
+function parteQueCabe(livre, larguraEm) {
+  let parte = 1;
+  for (let passo = 0; passo < 4 && livre > 0; passo++) {
+    const larguraDele = larguraEm(parte);
+    if (larguraDele <= livre + 4) break;
+    parte = Math.max(0.1, Math.min(parte - 0.01, Math.floor(parte * livre / larguraDele * 100) / 100));
+  }
+  return parte;
+}
+
+// O valor em algarismos grandes e estreitos, com "R$" e o sinal menores. Um por tela.
+// `maximo`: um dos tokens `n*`; `largura`: a que ele tem para caber. `menos`: quanto perder na mesma proporção (o recorte da tela), em CSS.
+// Com a letra aumentada no aparelho a conta não basta: ele é medido, e diminui até caber na caixa.
+// `comMais`: escreve o sinal também no que entra. `falado`: o que o leitor de tela diz no lugar do número. `depois`: logo após os centavos
+function NumeroGrande({ valor, maximo, largura, cor = corDoSaldo(valor), menos = null, comMais = false, falado = semMais(valor), depois = null, texto = null, style = {} }) {
+  const n = texto ? Math.min(maximo, Math.floor(largura / (texto.length * 0.4))) : tamanhoDoNumeroGrande(comMais ? -Math.abs(valor) : valor, maximo, largura);
+  const sinal = emCentavos(valor) < 0 ? '−' : comMais && emCentavos(valor) > 0 ? '+' : '';
+  const [inteiro, centavos] = fmt(Math.abs(valor)).replace(/^R\$\s*/, '').split(',');
+  const ref = React.useRef(null);
+  // A medida vai direto para a tela, sem estado: medir de novo dá sempre o mesmo resultado e nunca pede outro desenho
+  React.useLayoutEffect(() => {
+    const numero = ref.current, caixa = numero.parentElement;
+    const por = parte => caixa.style.setProperty('--parte', parte);
+    const medir = () => {
+      por(1);
+      por(parteQueCabe(caixa.clientWidth, parte => { por(parte); return numero.offsetWidth; }));
+    };
+    medir();
+    const olheiro = new ResizeObserver(medir);
+    olheiro.observe(numero);
+    olheiro.observe(caixa);
+    return () => olheiro.disconnect();
+  }, [valor, texto, n]);
+  const tamanho = menos ? `(${n}px - ${menos} * ${(n / largura).toFixed(4)})` : `${n}px`;
+  return (
+    <div style={{ minWidth: 0, fontFamily: T.fonteNumero, fontSize: `calc(${tamanho} * var(--parte, 1))`, fontWeight: 800, lineHeight: 0.74, letterSpacing: '-0.012em', fontKerning: 'none', whiteSpace: 'nowrap', color: cor, padding: '0.03em 0 0.1em', marginLeft: '-0.02em', ...style }}>
+      <span style={SO_PARA_LEITOR}>{texto ?? falado}</span>
+      <span ref={ref} aria-hidden="true" style={{ position: 'relative', display: 'inline-block' }}>{texto ?? <><span style={{ fontSize: T.nMoeda, letterSpacing: 0, marginRight: '0.143em' }}>{sinal}R$</span>{inteiro}<span style={{ fontSize: T.nCentavos }}><span style={{ margin: '0 0.035em 0 0.03em' }}>,</span>{centavos}</span>{depois}</>}</span>
+    </div>
+  );
+}
+
+// O alto das telas em que o título fica no papel, e a folha principal vem logo abaixo.
+function TituloNoPapel({ titulo, tituloRef, onVoltar = null, direita = null, grande = false }) {
+  const { formato } = useLayout();
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', flexWrap: direita ? 'wrap' : 'nowrap', gap: 4, minHeight: T.toque, boxSizing: 'content-box', padding: `${formato === 'celular' ? 12 : 20}px 0 12px` }}>
+      {onVoltar && (
+        <button onClick={onVoltar} aria-label="Voltar" style={{
+          width: T.toque, height: T.toque, flexShrink: 0, marginLeft: -12, padding: 0, border: 'none', borderRadius: T.rP, background: 'none', color: T.linkNoFundo, cursor: 'pointer',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+        }}><Icone nome="esq" /></button>
+      )}
+      <h1 ref={tituloRef} tabIndex={tituloRef && -1} style={{ flex: '1 1 0', minWidth: 'min-content', fontSize: grande ? T.fNumero : T.fTela, fontWeight: 800, lineHeight: grande ? 1.125 : '28px', letterSpacing: '-0.01em', color: T.text }}>{titulo}</h1>
+      {direita}
+    </div>
+  );
+}
+
+// Cabeçalho preso ao alto: repete o fundo da tela, que não rola, para o conteúdo passar por baixo sem emenda. Vai até as bordas da
+// janela, onde o conteúdo é uma coluna ao centro: o gradiente é medido pela largura.
+const CABECALHO_PRESO = { position: 'sticky', top: -1, zIndex: 10, flexShrink: 0, margin: '0 calc(50% - 50vw)', padding: '1px calc(50vw - 50%) 0', background: T.fundo };
 
 // `abaixo`: faixa presa junto com o cabeçalho (continua à vista quando a tela rola).
 // Preso 1px acima da borda: com a rolagem entre dois pixels, o conteúdo aparecia numa fresta em cima dele.
-function ScreenHeader({ title, onBack, right, abaixo }) {
+function ScreenHeader({ title, onBack, abaixo }) {
   return (
-    <header style={{ position: 'sticky', top: -1, zIndex: 10, paddingTop: 1, background: '#FFFFFF' }}>
-      <div style={{
-        background: T.card, padding: '12px 20px',
-        display: 'flex', alignItems: 'center', gap: 8, borderBottom: T.border,
-      }}>
-        {onBack && (
-          <button onClick={onBack} aria-label="Voltar" style={{
-            background: 'none', border: 'none', cursor: 'pointer',
-            width: T.toque, height: T.toque, borderRadius: T.rP,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            marginLeft: -8, flexShrink: 0,
-          }}>
-            <Icone nome="esq" tamanho={22} cor={T.marcaTexto} />
-          </button>
-        )}
-        <h1 style={{ flex: 1, fontSize: T.fTitulo, fontWeight: 800, color: T.text, letterSpacing: -0.4 }}>{title}</h1>
-        {right}
-      </div>
+    <header style={CABECALHO_PRESO}>
+      <div style={{ padding: '0 16px' }}><TituloNoPapel titulo={title} onVoltar={onBack} /></div>
       {abaixo}
     </header>
   );
@@ -764,7 +894,7 @@ function Janela({ titulo, rotulo, onFechar, onTecla, variante = 'folha', largura
 
   const folha = formato === 'celular';
   const lado = variante === 'lado' && !folha;
-  const respiro = lado ? 16 : folha ? 20 : 24;
+  const respiro = lado ? 16 : folha ? 20 : 28;
   // Quase sem altura, título e botões presos tomariam a janela toda: rola o painel inteiro, não só o meio
   const rolaInteira = altura < 360;
   const fim = `calc(${baixo ? 12 : respiro}px + env(safe-area-inset-bottom))`;
@@ -789,7 +919,7 @@ function Janela({ titulo, rotulo, onFechar, onTecla, variante = 'folha', largura
         ...(folha
           ? { margin: '0 auto', maxWidth: 560, maxHeight: baixo ? '100%' : '92%', borderRadius: `${T.rG}px ${T.rG}px 0 0` }
           : lado
-          ? { left: 'calc(92px + env(safe-area-inset-left))', right: 'auto', bottom: 'calc(16px + env(safe-area-inset-bottom))', width: 348, maxHeight: 'calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom))', borderRadius: T.rM }
+          ? { left: 'calc(92px + env(safe-area-inset-left))', right: 'auto', bottom: 'calc(16px + env(safe-area-inset-bottom))', width: 348, maxHeight: 'calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom))', borderRadius: T.rG }
           : { top: 0, margin: 'auto', width: `min(${largura}px, 100vw - 48px)`, height: 'fit-content', maxHeight: baixo ? '100%' : 'calc(100% - 48px)', borderRadius: T.rG }),
       }}>
         <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 12, padding: `${folha || baixo || lado ? 12 : 20}px ${respiro}px 8px` }}>
@@ -817,12 +947,13 @@ function Janela({ titulo, rotulo, onFechar, onTecla, variante = 'folha', largura
   );
 }
 
-// Botão de janela, em toda a largura: cheio com `fundo` (texto branco: use um tom de texto), só texto sem ele.
-function BotaoDeJanela({ fundo = 'none', cor = fundo === 'none' ? T.marcaTexto : '#FFFFFF', children, ...resto }) {
+// Botão de janela, em toda a largura: `principal` é a ação da janela (em gradiente), `secundario` tem contorno, `fundo` é cheio
+// (texto branco: use um tom de texto), e sem nada disso é só texto.
+function BotaoDeJanela({ principal = false, secundario = false, fundo = principal ? T.marcaTexto : secundario ? T.card : 'none', cor = fundo === 'none' || secundario ? T.marcaTexto : '#FFFFFF', children, ...resto }) {
   return (
     <button {...resto} style={{
-      width: '100%', minHeight: fundo === 'none' ? T.toque : 52, flexShrink: 0, padding: '8px 16px', border: 'none', borderRadius: T.rPilula,
-      background: fundo, color: cor, cursor: resto.disabled ? 'not-allowed' : 'pointer', fontFamily: T.font, lineHeight: 1.25,
+      width: '100%', minHeight: fundo === 'none' ? T.toque : 56, flexShrink: 0, padding: '8px 16px', border: 'none', borderRadius: fundo === 'none' ? T.rP : T.rM,
+      background: fundo, boxShadow: secundario ? T.contorno : 'none', color: cor, cursor: resto.disabled ? 'not-allowed' : 'pointer', fontFamily: T.font, lineHeight: 1.25,
       fontSize: fundo === 'none' ? T.fTexto : T.fForte, fontWeight: fundo === 'none' ? 700 : 800,
     }}>{children}</button>
   );
@@ -836,46 +967,19 @@ function Avatar({ pessoa, tamanho = 44 }) {
   const { tipo, url, inicial } = avatarDaPessoa(pessoa, falhou);
   const circulo = { width: tamanho, height: tamanho, flexShrink: 0, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' };
   if (tipo === 'foto') return <img src={url} alt="" referrerPolicy="no-referrer" onError={() => setFotoQueFalhou(url)} style={{ ...circulo, objectFit: 'cover', background: T.bgAlt }} />;
-  if (tipo === 'inicial') return <span aria-hidden="true" style={{ ...circulo, background: T.marcaTexto, color: '#FFFFFF', fontFamily: T.font, fontSize: tamanho < T.toque ? T.fForte : T.fTitulo, fontWeight: 800, lineHeight: 1 }}>{inicial}</span>;
+  if (tipo === 'inicial') return <span aria-hidden="true" style={{ ...circulo, background: T.marca, color: '#FFFFFF', fontFamily: T.font, fontSize: tamanho < T.toque ? T.fForte : T.fTitulo, fontWeight: 800, lineHeight: 1 }}>{inicial}</span>;
   return <span style={circulo}><Icone nome="engrenagem" /></span>;
 }
 
 // Abre "Conta e ajustes". O alvo nunca é menor que 44×44, mesmo com o círculo menor.
-// `sobreFaixa`: está sobre o gradiente do topo.
-function BotaoDaConta({ pessoa, onAbrir, tamanho = 44, sobreFaixa = false }) {
-  const daFaixa = pessoa ? { boxShadow: '0 0 0 2px #FFFFFF' } : { background: comAlfa(T.tinta, '42'), color: '#FFFFFF' };
+function BotaoDaConta({ pessoa, onAbrir, tamanho = 44, cor = T.secNoFundo }) {
   return (
     <button onClick={onAbrir} data-botao-da-conta aria-label={pessoa ? 'Conta e ajustes' : 'Ajustes'} style={{
-      width: Math.max(tamanho, T.toque), height: Math.max(tamanho, T.toque), flexShrink: 0, padding: 0, border: 'none', borderRadius: '50%', ...(sobreFaixa && pessoa && { outlineOffset: 5 }), // o anel do foco não encosta no da foto
-      background: 'none', color: T.textSec, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+      width: Math.max(tamanho, T.toque), height: Math.max(tamanho, T.toque), flexShrink: 0, padding: 0, border: 'none', borderRadius: '50%',
+      background: 'none', color: cor, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
     }}>
-      <span style={{ display: 'flex', borderRadius: '50%', ...(sobreFaixa && daFaixa) }}><Avatar pessoa={pessoa} tamanho={tamanho} /></span>
+      <Avatar pessoa={pessoa} tamanho={tamanho} />
     </button>
-  );
-}
-
-// ─── Faixa do topo ────────────────────────────────────────────────────────────
-// O gradiente da marca no alto da tela. O conteúdo que vem depois sobe `sobra - 16` sobre ele.
-// Sem `titulo`, a tela põe o <h1> dela em `direita`.
-// `direita`: na ponta direita; no computador, logo depois do título. `abaixo`: segunda linha. `larguraMax`: limita e centraliza as linhas; a cor vai de lado a lado.
-function FaixaDoTopo({ titulo, marca = false, direita = null, abaixo = null, sobra = 96, computador = false, larguraMax = null }) {
-  const { formato } = useLayout();
-  const lado = { largo: 36, trilho: 24, celular: 16 }[formato]; // o mesmo respiro da grade: o título alinha com os cartões
-  return (
-    <header className="fundo-escuro" style={{ position: 'relative', isolation: 'isolate', background: T.gradTopo, color: '#FFFFFF', padding: `calc(${computador ? 0 : 8}px + env(safe-area-inset-top)) ${lado}px ${sobra}px`,
-      // com recorte à direita (celular deitado), a cor vai até a borda e as linhas não
-      ...(computador && { marginRight: 'calc(-1 * env(safe-area-inset-right))', paddingRight: `calc(${lado}px + env(safe-area-inset-right))` }),
-    }}>
-      <Brilho T={T} />
-      <div style={{ maxWidth: larguraMax ?? 'none', margin: '0 auto' }}>
-        <div style={{ height: computador ? 92 : 52, display: 'flex', alignItems: 'center', gap: 12 }}>
-          {marca && <img src="/icons/icon-192.png" alt="" width="32" height="32" style={{ borderRadius: T.rP, flexShrink: 0 }} />}
-          {titulo && <h1 style={{ flex: computador ? 'none' : 1, minWidth: 0, fontSize: T.fTela, fontWeight: 800, lineHeight: 1.25, letterSpacing: -0.6 }}>{titulo}</h1>}
-          {direita}
-        </div>
-        {abaixo && <div style={{ paddingTop: 8 }}>{abaixo}</div>}
-      </div>
-    </header>
   );
 }
 
@@ -902,7 +1006,7 @@ function AnelDoBotao({ chave }) {
     window.addEventListener('keydown', parar);
     return () => { window.removeEventListener('pointerdown', parar); window.removeEventListener('keydown', parar); };
   }, [toca, parou]);
-  return <span aria-hidden="true" className={`anel${toca && !parou ? ' anel-do-botao' : ''}`} style={{ position: 'absolute', inset: 0, zIndex: -1, borderRadius: T.rPilula, background: T.marca, pointerEvents: 'none' }} />;
+  return <span aria-hidden="true" className={`anel${toca && !parou ? ' anel-do-botao' : ''}`} style={{ position: 'absolute', inset: 0, zIndex: -1, borderRadius: T.rM, background: T.marca, pointerEvents: 'none' }} />;
 }
 
 // Um desenho (nunca texto) que sobe e desce 4 px, duas vezes, e para
@@ -915,18 +1019,17 @@ function TremorDaMoldura({ raio = T.rP }) {
   return <span aria-hidden="true" className="shake" style={{ position: 'absolute', inset: '-4px -6px', borderRadius: raio, border: `4px solid ${T.marcaMedia}`, pointerEvents: 'none' }} />;
 }
 
-// Uma barra dos gráficos de dias: desliza para cima dentro da coluna, com o pedaço acima da cota em `T.acento`.
-// `h`: altura da barra; `altura`: a do gráfico; `linha`: a da cota.
-// `suave`: o acento mais claro, sobre a cor do cartão, para não disputar com o resultado do fechamento.
-function BarraDoDia({ h, altura, linha, cor, passou, escolhida, suave = false }) {
-  const alto = Math.min(T.rP, h);
+// Uma barra dos gráficos de dias: desliza para cima dentro da coluna, com o pedaço acima da cota em `T.acento`, separado por um fio.
+// `h`: altura da barra; `altura`: a do gráfico; `linha`: a da cota; `maxima`: a largura.
+function BarraDoDia({ h, altura, linha, cor, passou, escolhida, maxima = 40 }) {
+  const alto = Math.min(T.rColuna, h), acima = Math.max(3, h - linha - 2);
   const borderRadius = `${alto}px ${alto}px 0 0`;
   return (
-    <div style={{ position: 'relative', width: '100%', maxWidth: 46, height: altura, margin: '0 auto' }}>
+    <div style={{ position: 'relative', width: '100%', maxWidth: maxima, height: altura, margin: '0 auto' }}>
       {escolhida && <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: h, borderRadius, boxShadow: `0 0 0 3px ${comAlfa(T.marca, '59')}` }} />}
       <div style={{ position: 'relative', height: '100%', overflow: 'hidden' }}>
         <div style={{ height: '100%', overflow: 'hidden', borderRadius, background: cor, transform: `translateY(${altura - h}px)`, transition: 'transform 0.4s ease' }}>
-          {passou && <div style={{ height: h - linha, background: suave ? T.card : T.acento }}>{suave && <div style={{ height: '100%', background: comAlfa(T.acento, '80') }} />}</div>}
+          {passou && <div style={{ height: acima, borderBottom: `2px solid ${T.card}`, boxSizing: 'content-box', background: T.acento }} />}
         </div>
       </div>
     </div>
@@ -1015,13 +1118,13 @@ function BalaoDoDia({ areaRef, centro, coluna, acima = 0, resumo, dica = null })
         {valor && <div style={{ marginTop: 2, fontSize: T.fTitulo, fontWeight: 800, lineHeight: '24px' }}>{valor}</div>}
         <div style={{ marginTop: valor ? 0 : 2, fontWeight: 700 }}>{comparacao}</div>
         {nivel < 2 && itens.length > 0 && (
-          <div style={{ marginTop: 8, paddingTop: 8, borderTop: `1px solid ${comAlfa('#FFFFFF', '33')}`, display: 'grid', gap: nivel === 1 ? 4 : 8 }}>
+          <div style={{ marginTop: 8, paddingTop: 8, borderTop: `1px solid ${comAlfa('#FFFFFF', '33')}`, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: nivel === 1 ? 4 : 8 }}>
             {itens.map(t => (
               <div key={t.id}>
-                <div style={{ display: 'flex', gap: 8 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 8px' }}>{/* com letra ampliada o valor desce, em vez de sair do balão */}
                   <span>{t.emoji}</span>
-                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.nome}</span>
-                  <span style={{ flexShrink: 0, fontWeight: 700 }}>{fmt(t.valor)}</span>
+                  <span style={{ flex: '1 1 96px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.nome}</span>
+                  <span style={{ flexShrink: 0, marginLeft: 'auto', fontWeight: 700 }}>{fmt(t.valor)}</span>
                 </div>
                 {t.passou && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2, fontWeight: 700 }}>
@@ -1119,24 +1222,25 @@ function useArrasto(raizRef, alvosDe, aoSoltar) {
 // botões. `barra`: a altura dela, que cobre o título e o subtítulo inteiros. `saidas`: para que lados ele pode ir. O mouse arrasta de qualquer ponto; dedo e caneta, só da alça, para a tela rolar.
 const LADOS = [['cima', 'para cima', 'ArrowUp'], ['baixo', 'para baixo', 'ArrowDown'], ['esq', 'para a esquerda', 'ArrowLeft'], ['dir', 'para a direita', 'ArrowRight']];
 function CartaoMovel({ id, nome, barra, organizando, flex, saidas, onMover, onPegar, arrasto, children }) {
+  const parado = saidas.length === 0; // não há para onde ir: sem alça
   const naMao = arrasto?.id === id, serve = !!arrasto?.alvos.includes(id), alvo = arrasto?.alvo === id;
   const botao = { width: T.toque, height: T.toque, flexShrink: 0, padding: 0, border: 'none', borderRadius: T.rP, background: 'none', color: T.marcaTexto, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' };
   return (
-    <div data-cartao={id} onPointerDown={organizando ? e => { if (e.pointerType === 'mouse' && !e.target.closest('[data-lado]')) onPegar(id, e); } : undefined}
+    <div data-cartao={id} onPointerDown={organizando && !parado ? e => { if (e.pointerType === 'mouse' && !e.target.closest('[data-lado]')) onPegar(id, e); } : undefined}
       onAnimationEnd={e => { if (e.target === e.currentTarget) e.currentTarget.classList.remove('assenta'); }}
-      style={organizando ? { position: 'relative', zIndex: naMao ? 2 : 'auto', minWidth: 0, display: 'flex', flexDirection: 'column', flex, cursor: naMao ? 'grabbing' : 'grab', userSelect: 'none', WebkitUserSelect: 'none' } : { display: 'contents' }}>
+      style={organizando ? { position: 'relative', zIndex: naMao ? 2 : 'auto', minWidth: 0, display: 'flex', flexDirection: 'column', flex, cursor: parado ? 'default' : naMao ? 'grabbing' : 'grab', userSelect: 'none', WebkitUserSelect: 'none' } : { display: 'contents' }}>
       <div inert={organizando ? '' : undefined} style={{ display: 'contents' }}>{children}</div>
       {organizando && (
         <>
           {/* De onde ele saiu: fica parado enquanto o cartão anda */}
-          {naMao && <div data-de-onde-saiu style={{ position: 'absolute', inset: 0, zIndex: -1, borderRadius: T.rM, pointerEvents: 'none', border: `2px dashed ${T.marcaMedia}`, transform: 'translate(calc(-1 * var(--x, 0px)), calc(-1 * var(--y, 0px)))' }} />}
-          {(serve || naMao) && <div style={{ position: 'absolute', inset: 0, borderRadius: T.rM, pointerEvents: 'none', border: `2px ${alvo || naMao ? 'solid' : 'dashed'} ${T.marca}`, background: alvo ? comAlfa(T.marca, '25') : 'none' }} />}
-          <div role="group" aria-label={nome} style={{ position: 'absolute', top: 8, left: 8, right: 8, height: barra, padding: '0 4px', borderRadius: T.rP, background: T.marcaClara, display: 'flex', alignItems: 'center' }}>
-            <button data-alca aria-label={`Mover ${nome}: arraste ou use as setas do teclado`} style={{ ...botao, cursor: 'inherit', touchAction: 'none' }}
+          {naMao && <div data-de-onde-saiu style={{ position: 'absolute', inset: 0, zIndex: -1, borderRadius: T.rG, pointerEvents: 'none', border: `2px dashed ${T.marcaMedia}`, transform: 'translate(calc(-1 * var(--x, 0px)), calc(-1 * var(--y, 0px)))' }} />}
+          {(serve || naMao) && <div style={{ position: 'absolute', inset: 0, borderRadius: T.rG, pointerEvents: 'none', border: `2px ${alvo || naMao ? 'solid' : 'dashed'} ${T.marca}`, background: alvo ? comAlfa(T.marca, '25') : 'none' }} />}
+          <div role="group" aria-label={nome} style={{ position: 'absolute', top: 8, left: 8, right: 8, height: barra, padding: parado ? '0 12px' : '0 4px', borderRadius: T.rP, background: T.marcaClara, display: 'flex', alignItems: 'center' }}>
+            {!parado && <button data-alca aria-label={`Mover ${nome}: arraste ou use as setas do teclado`} style={{ ...botao, cursor: 'inherit', touchAction: 'none' }}
               onPointerDown={e => { if (e.pointerType !== 'mouse') onPegar(id, e); }}
               onKeyDown={e => { const lado = LADOS.find(l => l[2] === e.key)?.[0]; if (!lado) return; e.preventDefault(); if (saidas.includes(lado)) onMover(id, lado); }}>
               <Icone nome="alca" tamanho={20} />
-            </button>
+            </button>}
             <span aria-hidden="true" style={{ flex: 1, minWidth: 0, padding: '0 4px', fontSize: T.fTexto, fontWeight: 700, lineHeight: 1.25, color: T.tinta }}>{nome}</span>
             {LADOS.filter(([lado]) => saidas.includes(lado)).map(([lado, texto]) => (
               <button key={lado} data-lado={lado} aria-label={`Mover ${nome} ${texto}`} onClick={() => onMover(id, lado)} style={botao}><Icone nome={lado} tamanho={20} /></button>
@@ -1151,7 +1255,7 @@ function CartaoMovel({ id, nome, barra, organizando, flex, saidas, onMover, onPe
 // A chave de ligar e desligar, sem o botão em volta
 function DesenhoDaChave({ ligada }) {
   return (
-    <span aria-hidden="true" style={{ display: 'block', position: 'relative', width: 52, height: 28, flexShrink: 0, borderRadius: T.rPilula, background: ligada ? T.green : T.textTer, transition: 'background 0.2s' }}>
+    <span aria-hidden="true" style={{ display: 'block', position: 'relative', width: 52, height: 28, flexShrink: 0, borderRadius: T.rPilula, background: ligada ? T.marcaTexto : T.textTer, transition: 'background 0.2s' }}>
       <span style={{
         position: 'absolute', top: 3, left: 3, width: 22, height: 22, borderRadius: '50%', background: '#FFFFFF',
         transform: ligada ? 'translateX(24px)' : 'none', transition: 'transform 0.2s cubic-bezier(.2,.8,.3,1)',
@@ -1173,51 +1277,29 @@ function mudarMovimento(ligado) {
 }
 // fim da chave "Movimento"
 
-// De que ciclo são os números da tela: no computador, ao lado do título; no celular (`emLinha`), na segunda linha da faixa
-function PilulasDoCiclo({ state, stats, emLinha = false }) {
-  const inicio = inicioDoCiclo(state.dataInicio);
-  const fim = new Date(inicio);
-  fim.setDate(fim.getDate() + state.diasDoMes - 1);
-  const pilula = { flexShrink: 0, padding: '4px 12px', borderRadius: T.rPilula, background: comAlfa(T.tinta, '42'), color: '#FFFFFF', fontSize: T.fPeq, fontWeight: 700, lineHeight: '20px' };
-  if (emLinha) return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '4px 12px' }}>
-      <span style={{ fontSize: T.fTexto, fontWeight: 700 }}>{state.dataInicio && !isNaN(inicio) && <>{diaCurto(inicio)} a {diaCurto(fim)}</>}</span>
-      <span style={pilula}>{textoDoDiaDoCiclo(stats, state.diasDoMes)}</span>
-    </div>
-  );
-  return (
-    <>
-      {state.dataInicio && !isNaN(inicio) && <span style={pilula}>Ciclo de {diaCurto(inicio)} a {diaCurto(fim)}</span>}
-      <span style={pilula}>{textoDoDiaDoCiclo(stats, state.diasDoMes)}</span>
-    </>
-  );
-}
-
-// Etiqueta de estado: `cor` é o preenchimento do estado (T.green, T.yellow, T.red ou T.noPlano).
-function PilulaDeEstado({ cor, children }) {
-  const fundo = { [T.green]: T.greenLight, [T.yellow]: T.yellowLight, [T.red]: T.redLight }[cor] || T.marcaClara;
+// Etiqueta de estado: `cor` é o preenchimento do estado (T.green, T.yellow, T.red ou T.noPlano), ou 'passou'. Cor, ícone e palavra dizem o mesmo.
+const ETIQUETAS = {
+  [T.green]: { fundo: T.greenLight, texto: T.greenText, icone: 'ok' },
+  [T.noPlano]: { fundo: T.marcaClara, texto: T.marcaTexto, icone: 'noAlvo' },
+  [T.yellow]: { fundo: T.yellowLight, texto: T.yellowText, icone: 'alerta' },
+  [T.red]: { fundo: T.redLight, texto: T.redText, icone: 'cima' },
+  passou: { fundo: T.vinho, texto: '#FFFFFF', icone: 'fechar' }, // cheia, só quando o dinheiro acabou
+};
+// Sobre o gradiente o número é sempre branco, e quem diz o estado é a etiqueta: as que pedem atenção ficam mais fortes
+const ETIQUETAS_NA_COR = {
+  [T.yellow]: { fundo: T.yellow, texto: T.lancarTexto },
+  passou: { fundo: '#FFFFFF', texto: T.vinho },
+};
+function EtiquetaDeEstado({ cor, icone, naCor = false, children }) {
+  const { fundo, texto, icone: doEstado } = { ...(ETIQUETAS[cor] || ETIQUETAS[T.noPlano]), ...(naCor && ETIQUETAS_NA_COR[cor]) };
   return (
     <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 8, flexShrink: 0, padding: '4px 12px', borderRadius: T.rPilula,
-      background: fundo, border: `1px solid ${comAlfa(cor, '38')}`, color: textoCor(cor),
-      fontSize: T.fPeq, fontWeight: 800, lineHeight: 1.25, whiteSpace: 'nowrap',
+      display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0, minHeight: 28, padding: '0 12px 0 8px', borderRadius: T.rPilula,
+      background: fundo, color: texto, fontSize: T.fPeq, fontWeight: 700, lineHeight: '18px', whiteSpace: 'nowrap',
     }}>
-      <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'currentColor' }} />
+      <Icone nome={icone || doEstado} tamanho={16} traco={2.6} />
       {children}
     </span>
-  );
-}
-
-// ─── Telas inteiras no gradiente (fechamento, boas-vindas) ────────────────────
-const VIDRO_ESCURO = { borderRadius: T.rM, background: comAlfa(T.tinta, '42'), border: `1px solid ${comAlfa('#FFFFFF', '3D')}`, color: '#FFFFFF' };
-
-// Branco: o gradiente do botão sumiria sobre o da tela.
-function BotaoSobreGradiente({ onClick, children }) {
-  return (
-    <button onClick={onClick} style={{
-      width: '100%', minHeight: 60, flexShrink: 0, padding: '8px 20px', borderRadius: T.rPilula, cursor: 'pointer', fontFamily: T.font, lineHeight: 1.25,
-      border: 'none', background: '#FFFFFF', color: T.marcaTexto, boxShadow: T.sombraAlta, fontSize: T.fForte, fontWeight: 800,
-    }}>{children}</button>
   );
 }
 
@@ -1225,7 +1307,8 @@ function BotaoSobreGradiente({ onClick, children }) {
 const ROTULO_DE_CAMPO = { display: 'block', marginBottom: 8, fontSize: T.fPeq, fontWeight: 700, lineHeight: 1.25, color: T.textSec };
 
 // O valor num campo de texto de verdade, para teclado físico: os dígitos entram pelos centavos, como no teclado desenhado
-function CampoDeValor({ value, onChange, onConfirmar }) {
+// `gasto`: o que sai é vermelho com −; o que entra, verde com +
+function CampoDeValor({ value, gasto, onChange, onConfirmar }) {
   const [raw, setRaw] = React.useState(value ? String(Math.round(value * 100)) : '');
   const [noLimite, setNoLimite] = React.useState(false);
   const inputRef = React.useRef(null);
@@ -1255,11 +1338,12 @@ function CampoDeValor({ value, onChange, onConfirmar }) {
 
   return (
     <div className="campo" onMouseDown={e => { if (e.target !== inputRef.current) { e.preventDefault(); inputRef.current.focus(); } }} style={{
-      position: 'relative', height: 88, padding: '0 24px', display: 'flex', alignItems: 'center', gap: 8, background: T.card, cursor: 'text',
-      border: `2px solid ${T.marca}`, borderRadius: T.rM, boxShadow: `0 0 0 4px ${T.marcaClara}`, outlineOffset: -2,
+      position: 'relative', height: 84, padding: '0 20px', display: 'flex', alignItems: 'center', gap: 4, background: T.card, cursor: 'text',
+      border: `2px solid ${T.marcaTexto}`, borderRadius: T.rM, outlineOffset: -2, color: Number(raw) ? corDoDinheiro(gasto ? -1 : 1) : T.textSec,
+      fontFamily: T.fonteNumero, fontSize: T.nJanela, fontWeight: 800,
     }}>
       {noLimite && <TremorDaMoldura raio={T.rM} />}
-      <span aria-hidden="true" style={{ fontSize: T.fTitulo, fontWeight: 700, color: T.textSec }}>R$</span>
+      <span aria-hidden="true" style={{ alignSelf: 'flex-end', fontSize: T.nMoeda, lineHeight: '68px' }}>{Number(raw) ? (gasto ? '−' : '+') : ''}R$</span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <input
           ref={inputRef}
@@ -1268,7 +1352,7 @@ function CampoDeValor({ value, onChange, onConfirmar }) {
           inputMode="decimal"
           autoComplete="off"
           enterKeyHint="done"
-          aria-label="Valor"
+          aria-label={gasto ? 'Valor do gasto' : 'Valor da entrada'}
           placeholder="0,00"
           value={raw ? (Number(raw) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''}
           onChange={({ nativeEvent, target }) => aplicar(entrouDeUmaVez(nativeEvent) ? valorColado(nativeEvent.data ?? target.value, raw) : valorDigitado(target.value, raw))}
@@ -1276,13 +1360,13 @@ function CampoDeValor({ value, onChange, onConfirmar }) {
           onSelect={manterNoFim}
           onKeyDown={e => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); onConfirmar(); } }}
           style={{
-            display: 'block', width: '100%', height: 72, padding: 0, border: 'none', background: 'none', color: T.text,
-            fontSize: T.fNumero, fontWeight: 800, letterSpacing: -2, fontFamily: T.font,
+            display: 'block', width: '100%', height: 72, padding: 0, border: 'none', background: 'none', color: 'inherit',
+            fontSize: 'inherit', fontWeight: 'inherit', letterSpacing: '-0.012em', fontFamily: 'inherit',
           }}
         />
       </div>
       {noLimite && (
-        <span role="status" style={{ flexShrink: 0, fontSize: T.fPeq, fontWeight: 600, color: T.yellowText }}>O valor máximo é R$ 99.999,99</span>
+        <span role="status" style={{ flexShrink: 0, fontFamily: T.font, fontSize: T.fPeq, fontWeight: 700, color: T.yellowText }}>O valor máximo é R$ 99.999,99</span>
       )}
     </div>
   );
@@ -1299,13 +1383,14 @@ function CampoDoPlanejado({ nome, valor, onMudar, focoInicial }) {
   React.useEffect(() => { if (intocado) inputRef.current.select(); }, [intocado, valor]); // digitar põe outro no lugar
   return (
     <div className="campo" onMouseDown={e => { if (e.target !== inputRef.current) { e.preventDefault(); inputRef.current.focus(); } }} style={{
-      width: 124, height: 48, flexShrink: 0, padding: '0 12px', display: 'flex', alignItems: 'center', gap: 4, cursor: 'text',
-      border: valor > 0 ? `1px solid ${T.marcaMedia}` : T.border, borderRadius: T.rP, background: T.card, outlineOffset: -1,
+      minWidth: 124, height: 48, flexShrink: 0, marginLeft: 'auto', padding: '0 12px', display: 'flex', alignItems: 'center', gap: 4, cursor: 'text',
+      border: `1px solid ${T.campo}`, borderRadius: T.rP, background: T.card, outlineOffset: -1,
     }}>
       <span aria-hidden="true" style={{ flexShrink: 0, fontSize: T.fPeq, fontWeight: 600, color: T.textSec }}>R$</span>
       <input
         ref={inputRef}
         className="campo-interno"
+        size={1} /* com `fieldSizing`, o campo cresce com o valor */
         data-campo-do-planejado
         data-foco-inicial={focoInicial || undefined}
         type="text"
@@ -1338,7 +1423,7 @@ function CampoDoPlanejado({ nome, valor, onMudar, focoInicial }) {
           const campos = [...e.target.closest('dialog').querySelectorAll('[data-campo-do-planejado]')];
           (campos[campos.indexOf(e.target) + 1] ?? { focus: () => e.target.blur() }).focus();
         }}
-        style={{ flex: 1, minWidth: 0, height: 44, padding: 0, border: 'none', background: 'none', color: T.text, textAlign: 'right', fontSize: T.fForte, fontWeight: 700, fontFamily: T.font }}
+        style={{ flex: '1 1 auto', fieldSizing: 'content', minWidth: 0, height: 44, padding: 0, border: 'none', background: 'none', color: T.text, textAlign: 'right', fontSize: T.fForte, fontWeight: 700, fontFamily: T.font }}
       />
     </div>
   );
@@ -1376,9 +1461,9 @@ function JanelaPlanejar({ state, voltarRef, onSalvar, onFechar }) {
   const total = totalDoPlano(plano);
   const passou = total - state.valorMensal;
   const resumo = (
-    <div style={{ flexShrink: 0, margin: baixo ? '4px 0 8px' : `${perguntando ? 8 : 0}px ${computador ? 24 : 20}px 8px`, padding: '12px 16px', borderRadius: T.rM, background: T.marcaClara, color: T.tinta }}>
+    <div style={{ flexShrink: 0, margin: baixo ? '4px 0 8px' : `${perguntando ? 8 : 0}px ${computador ? 28 : 20}px 8px`, padding: '12px 16px', borderRadius: T.rP, background: T.marcaClara, color: T.tinta }}>
       <div aria-live="polite" aria-atomic="true" style={{ fontSize: T.fTexto, fontWeight: 500, lineHeight: 1.4 }}>
-        Planejado: <strong style={{ fontSize: T.fTitulo, fontWeight: 800, whiteSpace: 'nowrap' }}>{fmt(total)}</strong> <span style={{ whiteSpace: 'nowrap' }}>de {fmt(state.valorMensal)} do ciclo</span>
+        Planejado: <strong style={{ fontSize: T.fTitulo, fontWeight: 800, whiteSpace: 'nowrap' }}>{fmt(total)}</strong> <span style={{ display: 'inline-block' }}>de {fmt(state.valorMensal)} do ciclo</span>
         {passou > 0.004 && <span style={{ display: 'block', fontSize: T.fPeq, fontWeight: 700, textWrap: 'balance' }}>{fmt(passou)} acima do valor do ciclo. Dá para salvar assim.</span>}
       </div>
       <div aria-hidden="true" style={{ display: 'flex', height: 8, marginTop: 8, borderRadius: T.rPilula, background: T.card, overflow: 'hidden' }}>
@@ -1396,19 +1481,19 @@ function JanelaPlanejar({ state, voltarRef, onSalvar, onFechar }) {
 
   return (
     <Janela titulo="Planejar o ciclo" onFechar={fechar} largura={duas ? 880 : 560} abaixo={<>{pergunta}{!baixo && resumo}</>} rodape={computador ? (
-      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
-        <button onClick={fechar} style={{ height: 52, padding: '0 24px', border: 'none', borderRadius: T.rPilula, background: 'none', color: T.marcaTexto, fontSize: T.fForte, fontWeight: 700, fontFamily: T.font, cursor: 'pointer' }}>Cancelar</button>
-        <div style={{ width: 200 }}><BotaoDeJanela fundo={T.marcaTexto} onClick={salvar}>Salvar planejado</BotaoDeJanela></div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12 }}>
+        <button onClick={fechar} style={{ height: T.toque, padding: '0 16px', border: 'none', borderRadius: T.rP, background: 'none', color: T.marcaTexto, fontSize: T.fForte, fontWeight: 700, fontFamily: T.font, cursor: 'pointer' }}>Cancelar</button>
+        <div style={{ width: 200 }}><BotaoDeJanela principal onClick={salvar}>Salvar planejado</BotaoDeJanela></div>
       </div>
-    ) : <BotaoDeJanela fundo={T.marcaTexto} onClick={salvar}>Salvar planejado</BotaoDeJanela>}>
+    ) : <BotaoDeJanela principal onClick={salvar}>Salvar planejado</BotaoDeJanela>}>
       {baixo && resumo}
       <p style={{ margin: '4px 0 8px', fontSize: T.fPeq, lineHeight: 1.5, color: T.textSec }}>Preencha só o que quiser acompanhar. Vale para este ciclo e os próximos.</p>
       {/* Em duas colunas, a ordem de leitura desce a primeira e depois a segunda */}
       <div style={{ display: 'grid', columnGap: 40, ...(duas ? { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gridAutoFlow: 'column', gridTemplateRows: `repeat(${Math.ceil(CATS.length / 2)}, auto)` } : { gridTemplateColumns: 'minmax(0, 1fr)' }) }}>
         {CATS.map((c, i) => (
-          <div key={c.id} role="group" aria-label={c.label} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 68, padding: '8px 0', borderTop: i % (duas ? Math.ceil(CATS.length / 2) : CATS.length) ? T.border : 'none' }}>
-            <span aria-hidden="true" style={{ width: 40, height: 40, flexShrink: 0, borderRadius: T.rP, background: comAlfa(c.cor, '28'), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: T.fTitulo }}>{c.emoji}</span>
-            <div style={{ flex: 1, minWidth: 0 }}>
+          <div key={c.id} role="group" aria-label={c.label} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', minHeight: 60, padding: '8px 0', borderTop: i % (duas ? Math.ceil(CATS.length / 2) : CATS.length) ? T.border : 'none' }}>
+            <span aria-hidden="true" style={{ minWidth: 28, flexShrink: 0, fontSize: T.fTela, lineHeight: 1, textAlign: 'center' }}>{c.emoji}</span>
+            <div style={{ flex: '1 1 0', minWidth: 'min-content' }}>
               <div style={{ fontSize: T.fTexto, fontWeight: 700, lineHeight: 1.25, color: T.text }}>{c.label}</div>
               {c.grupo ? (
                 <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', color: T.marcaTexto }}>
@@ -1461,7 +1546,7 @@ function teclaDoValor({ key, ctrlKey, metaKey, altKey, repeat }, foco) {
   return /^[0-9]$/.test(key) ? key : null;
 }
 
-function MoneyInput({ value, onChange, onConfirmar, onVoltar }) {
+function MoneyInput({ value, gasto, onChange, onConfirmar, onVoltar }) {
   const { largura } = useLayout();
   const [raw, setRaw] = React.useState(value ? String(Math.round(value * 100)) : '');
 
@@ -1510,33 +1595,28 @@ function MoneyInput({ value, onChange, onConfirmar, onVoltar }) {
   }, []);
 
   const cents = parseInt(raw || '0', 10);
-  const display = (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const valor = (gasto ? -cents : cents) / 100;
   const pad = ['1','2','3','4','5','6','7','8','9', raw.length > 0 ? 'C' : '','0','⌫'];
 
   return (
-    <div role="group" aria-label="Valor">
-      <div style={{ textAlign: 'center', padding: '12px 24px 8px' }}>
-        <div aria-live="polite" style={{
-          position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4, height: 52, whiteSpace: 'nowrap',
-          fontSize: tamanhoDoNumero(display, T.fNumero, Math.min(largura, 560) - 40), fontWeight: 800,
-          color: cents > 0 ? T.text : T.textTer, letterSpacing: -2, lineHeight: 1,
-        }}>
-          {noLimite && <TremorDaMoldura />}
-          {display}
-          <span className="cursor-do-valor" style={{ width: 3, height: '1.1em', flexShrink: 0, borderRadius: T.rPilula, background: T.marca }} />
-        </div>
-        {noLimite && (
-          <div role="status" style={{ fontSize: T.fPeq, fontWeight: 600, color: T.yellowText, marginTop: 4 }}>
-            O valor máximo é R$ 99.999,99
-          </div>
-        )}
+    <div role="group" aria-label={gasto ? 'Valor do gasto' : 'Valor da entrada'} style={{ background: T.card, borderRadius: T.rG, boxShadow: T.sombra, padding: '16px 12px 12px' }}>
+      <div aria-live="polite" style={{ position: 'relative', padding: '4px 0' }}>
+        {noLimite && <TremorDaMoldura />}
+        <NumeroGrande valor={valor} comMais maximo={T.nValor} largura={Math.min(largura, 560) - 72} cor={cents > 0 ? corDoDinheiro(valor) : T.textSec}
+          falado={cents > 0 ? `${gasto ? 'Gasto' : 'Entrada'} de ${fmt(cents / 100)}` : fmt(0)} style={{ textAlign: 'center' }}
+          depois={<span className="cursor-do-valor" style={{ position: 'absolute', left: '100%', top: 0, width: 2, height: '0.74em', marginLeft: 4, borderRadius: T.rPilula, background: T.marca }} />} />
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, padding: '0 16px' }}>
+      {noLimite && (
+        <div role="status" style={{ marginTop: 4, textAlign: 'center', fontSize: T.fPeq, fontWeight: 700, lineHeight: '20px', color: T.yellowText }}>
+          O valor máximo é R$ 99.999,99
+        </div>
+      )}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginTop: 8 }}>
         {pad.map((k, i) => (
           <button key={i} onClick={() => k && pressKey(k)} disabled={!k} aria-hidden={!k || undefined}
             aria-label={k === '⌫' ? 'Apagar último dígito' : k === 'C' ? 'Limpar valor' : undefined} style={{
-            height: 52, borderRadius: T.rP, border: k ? T.border : 'none',
-            background: k === '⌫' ? T.bgAlt : k ? T.card : 'none', color: k === '⌫' ? T.textSec : T.text,
+            height: 46, borderRadius: T.rP, border: k ? `1px solid ${T.borda}` : 'none',
+            background: k === '⌫' ? T.bgAlt : k ? T.card : 'none', color: T.text,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             fontSize: T.fTela, fontWeight: 700, lineHeight: 1, fontFamily: T.font, cursor: k ? 'pointer' : 'default',
           }}>{k === '⌫' ? <Icone nome="apagar" /> : k}</button>
@@ -1550,7 +1630,8 @@ function MoneyInput({ value, onChange, onConfirmar, onVoltar }) {
 // `emLinha`: a data numa linha só, da altura dos outros campos (na janela de lançamento)
 // `curto`: só o dia ("Hoje"), sem rótulo em cima, ao lado de outro campo (no lançamento do celular)
 // `erro`: { id, texto } escrito sob o campo e ligado ao botão dele (`botaoRef`)
-function NativeDatePicker({ label, value, onChange, minValue, maxValue, emLinha = false, curto = false, erro = null, botaoRef }) {
+// `nota`: ao lado do rótulo
+function NativeDatePicker({ label, value, onChange, minValue, maxValue, emLinha = false, curto = false, nota = null, erro = null, botaoRef }) {
   const inputRef = React.useRef(null);
   const [isFocused, setIsFocused] = React.useState(false);
 
@@ -1566,7 +1647,6 @@ function NativeDatePicker({ label, value, onChange, minValue, maxValue, emLinha 
   }
 
   const d = value ? new Date(value + 'T12:00:00') : null;
-  const monthShort = d ? d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '').toUpperCase() : '---';
   const dayNum = d ? String(d.getDate()).padStart(2, '0') : '--';
   const weekday = d
     ? (() => { const w = d.toLocaleDateString('pt-BR', { weekday: 'long' }); return w.charAt(0).toUpperCase() + w.slice(1); })()
@@ -1576,19 +1656,20 @@ function NativeDatePicker({ label, value, onChange, minValue, maxValue, emLinha 
     : 'Toque para selecionar';
   const perto = value ? fmtDateLabel(value + 'T12:00:00') : '';
   const dia = ['Hoje', 'Ontem'].includes(perto) ? perto : weekday.slice(0, 3);
-  const emUmaLinha = d ? `${dia}, ${d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}` : weekday;
+  const emUmaLinha = d ? `${dia}, ${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}` : weekday;
 
   const emUmaPalavra = !d || dia === perto ? dia : `${dia}, ${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`;
   const escrito = curto ? emUmaPalavra : emLinha ? emUmaLinha : `${weekday}, ${fullDate}`; // o nome começa pelo que se vê
 
   return (
     <div style={{ position: 'relative' }}>{/* o campo invisível rola junto com o que está à vista */}
-      {!curto && <div style={ROTULO_DE_CAMPO}>{label}</div>}
+      {!curto && <div style={{ ...ROTULO_DE_CAMPO, display: 'flex', justifyContent: 'space-between', gap: 8 }}>{label}{nota && <span style={{ color: T.marcaTexto }}>{nota}</span>}</div>}
       <div ref={botaoRef} role="button" tabIndex={0} aria-label={`${escrito}. ${label}${curto ? `: ${fullDate}` : ''}`} aria-describedby={erro?.id} onClick={openPicker} onKeyDown={aoTeclar(openPicker)} style={{
-        minHeight: 52, padding: '8px 12px', borderRadius: T.rP, background: T.card, border: T.border,
+        minHeight: 52, padding: '8px 12px', borderRadius: T.rP, background: T.card, border: `1px solid ${T.campo}`,
         display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer',
         boxShadow: isFocused ? `0 0 0 3px ${T.marca}` : 'none', // o foco está no campo invisível
-        ...(curto && { gap: 8, justifyContent: 'center', ...(perto !== 'Hoje' && { background: T.marcaClara, borderColor: T.marcaMedia }) }), // outro dia se destaca
+        ...((curto || emLinha) && { minHeight: 48, gap: 8, ...(perto !== 'Hoje' && { background: T.marcaClara, borderColor: T.marcaTexto }) }), // outro dia se destaca
+        ...(curto && { justifyContent: 'center' }),
       }}>
         {curto ? <>
           <span style={{ display: 'flex', flexShrink: 0, color: T.marcaTexto }}><Icone nome="agenda" tamanho={20} /></span>
@@ -1596,17 +1677,11 @@ function NativeDatePicker({ label, value, onChange, minValue, maxValue, emLinha 
             {emUmaPalavra}
           </span>
         </> : emLinha ? <>
-          <span style={{ display: 'flex', flexShrink: 0, color: T.textSec }}><Icone nome="agenda" tamanho={20} /></span>
-          <span style={{ flex: 1, minWidth: 0, fontSize: T.fTexto, fontWeight: 600, lineHeight: 1.4, color: T.text }}>{emUmaLinha}</span>
+          <span style={{ display: 'flex', flexShrink: 0, color: T.marcaTexto }}><Icone nome="agenda" tamanho={20} /></span>
+          <span style={{ flex: 1, minWidth: 0, fontSize: T.fTexto, fontWeight: 500, lineHeight: 1.4, color: T.text }}>{emUmaLinha}</span>
           <span style={{ display: 'flex', flexShrink: 0, color: T.textTer }}><Icone nome="baixo" tamanho={20} /></span>
         </> : <>
-          <div style={{
-            width: 48, height: 48, borderRadius: T.rP, flexShrink: 0, background: T.marcaClara, color: T.marcaTexto,
-            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, fontWeight: 800, lineHeight: 1,
-          }}>
-            <div style={{ fontSize: T.fPeq }}>{monthShort}</div>
-            <div style={{ fontSize: T.fTitulo }}>{dayNum}</div>
-          </div>
+          <span style={{ minWidth: 32, flexShrink: 0, fontFamily: T.fonteNumero, fontSize: T.nLista, fontWeight: 800, lineHeight: 1, color: T.text }}>{dayNum}</span>
           <div style={{ flex: 1, minWidth: 0, lineHeight: 1.4 }}>
             <div style={{ fontSize: T.fTexto, fontWeight: 800, color: T.text }}>{weekday}</div>
             <div style={{ fontSize: T.fPeq, color: T.textSec }}>{fullDate}</div>
@@ -1658,7 +1733,7 @@ function TelaConfig({ emJanela = false, voltarRef, onIniciar, saldoAnterior = 0,
   const fimRef = React.useRef(null);
   const tituloRef = React.useRef(null);
 
-  const { formato, largura, baixo } = useLayout();
+  const { formato, largura, altura, baixo } = useLayout();
   const duas = !emJanela && !initialConfig && emDuasPartes(largura); // à esquerda o que se preenche; à direita o resultado, sempre à vista
   React.useEffect(() => {
     if (emJanela) return; // a Janela dá o foco
@@ -1707,7 +1782,6 @@ function TelaConfig({ emJanela = false, voltarRef, onIniciar, saldoAnterior = 0,
     ? inputText
     : (valor > 0 ? valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '');
 
-  const porDia = fmt(valor > 0 ? valorDiario : 0);
   const noPlural = contar(dias, 'dia', 'dias');
   const atalhos = initialConfig
     ? [['mes', 'Até fim do mês'], ['d30', '30 dias'], ['proximoMes', 'Até fim do próx. mês'], ['d15', 'Quinzenal · 15 dias'], ['d7', 'Semanal · 7 dias']]
@@ -1765,30 +1839,24 @@ function TelaConfig({ emJanela = false, voltarRef, onIniciar, saldoAnterior = 0,
     </PerguntaDeSaida>
   );
 
-  const cartao = emJanela ? {} : { background: T.card, border: T.border, borderRadius: T.rM, boxShadow: T.sombra, padding: 20, marginBottom: duas ? 0 : 16 };
-  const tituloDeCartao = { fontSize: T.fTitulo, fontWeight: 800, lineHeight: 1.3, letterSpacing: -0.4, color: T.text };
-  const cabecaDeCartao = { display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 };
-  const iconeDeCartao = { width: 44, height: 44, borderRadius: T.rP, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: T.marcaClara, color: T.marcaTexto };
+  const cartao = emJanela ? {} : { background: T.card, borderRadius: T.rG, boxShadow: T.sombra, padding: 20, marginBottom: duas ? 0 : 16 };
+  const tituloDeCartao = { fontSize: T.fTitulo, fontWeight: 800, lineHeight: '24px', color: T.text };
+  const cabecaDeCartao = { marginBottom: 12 };
   const aviso = { display: 'flex', alignItems: 'center', gap: 12, padding: '12px 16px', borderRadius: T.rP, fontSize: T.fTexto, fontWeight: 700, lineHeight: 1.4 };
-  const parcela = { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, fontSize: T.fPeq, fontWeight: 600, lineHeight: 1.3, textAlign: 'center', color: T.textSec };
-  const sinalDaConta = { fontSize: T.fTitulo, lineHeight: 1, color: T.textSec };
 
   const estiloDoBotao = {
-    border: 'none', borderRadius: T.rPilula, cursor: 'pointer',
-    background: podeIniciar ? T.gradBotao : T.bgAlt, color: podeIniciar ? '#FFFFFF' : T.textTer, boxShadow: podeIniciar ? T.sombraBotao : 'none',
+    border: 'none', borderRadius: T.rM, cursor: 'pointer',
+    background: podeIniciar ? T.marcaTexto : T.bgAlt, color: podeIniciar ? '#FFFFFF' : T.textSec,
     fontSize: T.fForte, fontWeight: 800, fontFamily: T.font,
   };
 
   const cartaoDoValor = (
   <div style={cartao}>
     <div style={cabecaDeCartao}>
-      <span style={iconeDeCartao}><Icone nome="carteira" /></span>
-      <div>
-        <h2 style={tituloDeCartao}>Valor do ciclo</h2>
-        <div style={{ fontSize: T.fPeq, color: T.textSec, lineHeight: 1.4 }}>Valor disponível para gastos variáveis.</div>
-      </div>
+      <h2 style={tituloDeCartao}>Valor do ciclo</h2>
+      {!emJanela && <div style={{ fontSize: T.fPeq, color: T.textSec, lineHeight: 1.4 }}>Valor disponível para gastos variáveis.</div>}
     </div>
-    <div className="campo" onMouseDown={e => { if (e.target !== inputRef.current) { e.preventDefault(); inputRef.current.focus(); } }} style={{
+    <div className="campo valor-do-ciclo" onMouseDown={e => { if (e.target !== inputRef.current) { e.preventDefault(); inputRef.current.focus(); } }} style={{
       height: 68, padding: '0 20px', display: 'flex', alignItems: 'center', gap: 8, background: T.card, cursor: 'text',
       border: `2px solid ${T.marca}`, borderRadius: T.rM, boxShadow: `0 0 0 4px ${T.marcaClara}`, outlineOffset: -2,
     }}>
@@ -1817,9 +1885,10 @@ function TelaConfig({ emJanela = false, voltarRef, onIniciar, saldoAnterior = 0,
         }}
       />
     </div>
-    {duas && !anterior && !temSaldoAnterior && (
-      <p style={{ marginTop: 12, fontSize: T.fPeq, lineHeight: 1.4, color: T.textSec, textWrap: 'balance' }}>
-        <strong style={{ fontWeight: 700, color: T.marcaTexto }}>Como chegar nesse valor:</strong> Entradas do ciclo − Investimentos − Contas fixas = Valor do ciclo
+    {/* Só para quem nunca teve ciclo */}
+    {!anterior && !temSaldoAnterior && !initialConfig && (
+      <p style={{ marginTop: 12, fontSize: T.fPeq, lineHeight: 1.4, color: T.textSec }}>
+        <strong style={{ fontWeight: 700, color: T.text }}>Como chegar nesse valor:</strong> suas entradas do ciclo, menos investimentos e contas fixas.
       </p>
     )}
     {/* Só o total do ciclo anterior fica guardado: quando pode haver saldo levado nele, quem decide é a pessoa.
@@ -1831,11 +1900,11 @@ function TelaConfig({ emJanela = false, voltarRef, onIniciar, saldoAnterior = 0,
       }}>Usar {fmt(sugerido.oferta)} do ciclo anterior (pode incluir saldo levado)</button>
     )}
     {semValor ? (
-      <div id="falta-o-valor" style={{ marginTop: 12, textAlign: 'center', fontSize: T.fTexto, fontWeight: 700, color: T.redText }}>
+      <div id="falta-o-valor" style={{ marginTop: 12, fontSize: T.fTexto, fontWeight: 700, color: T.redText }}>
         Digite o valor do ciclo
       </div>
     ) : !isFocused && valor === 0 && (
-      <div style={{ marginTop: 12, textAlign: 'center', fontSize: T.fPeq, color: T.textTer }}>
+      <div style={{ marginTop: 12, fontSize: T.fPeq, color: T.textSec }}>
         Toque no campo para digitar o valor
       </div>
     )}
@@ -1853,30 +1922,40 @@ function TelaConfig({ emJanela = false, voltarRef, onIniciar, saldoAnterior = 0,
     </div>
   );
 
-  // Aparece quando o valor é preenchido; em duas partes o lugar dela já está lá
-  const semCota = valor === 0 && { visibility: 'hidden' };
-  const previa = (valor > 0 || duas) && !dividaMaiorQueValor && (
-    <div className="pop-in" style={{
-      position: 'relative', marginBottom: duas ? 0 : 16, padding: duas ? '24px 20px' : '16px 20px', textAlign: 'center', borderRadius: duas ? T.rM : T.rG,
-      background: T.marcaClara, border: `1px solid ${T.marcaMedia}`, color: T.textSec,
-    }}>
-      {/* Sem valor não há cota: as linhas guardam o lugar delas, e nada se move quando ele chega */}
-      {valor === 0 && <span style={{ position: 'absolute', inset: 0, padding: '0 20px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: T.fForte, fontWeight: 600, lineHeight: 1.4 }}>A sua cota diária aparece aqui</span>}
-      <div style={{ fontSize: T.fTexto, fontWeight: 600, ...semCota }}>Você tem por dia</div>
-      <div style={{ ...semCota, ...(duas && { height: 56, display: 'flex', alignItems: 'center', justifyContent: 'center' }), fontSize: tamanhoDoNumero(porDia, T.fNumero, emJanela ? 280 : duas ? 300 : Math.min(largura, 560) - 80), fontWeight: 800, letterSpacing: '-0.035em', lineHeight: 1.15, whiteSpace: 'nowrap', color: T.marcaTexto }}>{porDia}</div>
-      <div style={{ fontSize: T.fPeq, ...semCota }}>por dia durante {noPlural}</div>
-      {temSaldoAnterior && (
-        <div style={{ ...semCota, marginTop: 8, fontSize: T.fTexto, fontWeight: 600, lineHeight: 1.4 }}>
-          {[fmt(valor), `${saldoAnterior > 0 ? '+' : '−'} ${fmt(Math.abs(saldoAnterior))}`, `= ${fmt(totalEfetivo)}`].map((parte, i) => (
-            <React.Fragment key={i}>{i > 0 && ' '}<span style={{ whiteSpace: 'nowrap', ...(i === 2 && { fontWeight: 800, color: T.marcaTexto }) }}>{parte}</span></React.Fragment>
-          ))}
-        </div>
-      )}
+  // A folha do resultado aparece quando o valor é preenchido; em duas partes o lugar dela já está lá.
+  // A cota é medida: não entra nem sai, e fica na cor do texto
+  const doPeriodo = duas ? diaPorExtenso : diaCurto, noDia = dia => doPeriodo(dia + 'T12:00:00');
+  const larguraDaPrevia = emJanela ? 320 : duas ? Math.min(largura * 0.45 - 96, 560) : Math.min(largura, 560) - 72;
+  const soma = [['Valor do ciclo', fmt(valor), T.text], [saldoAnterior > 0 ? 'Saldo anterior' : 'Débito anterior', comSinal(saldoAnterior), corDoDinheiro(saldoAnterior)], ['Total do ciclo', fmt(totalEfetivo), T.text]];
+  const linhasDaSoma = temSaldoAnterior && valor > 0 && soma.map(([nome, quanto, cor], i) => (
+    <div key={nome} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '0 12px', padding: '8px 0', borderTop: i === 2 ? `2px solid ${T.text}` : i > 0 ? T.border : 'none', color: i === 2 ? T.text : T.textSec, fontWeight: i === 2 ? 700 : 400 }}>
+      {nome}<strong style={{ ...VALOR_EM_COLUNA, marginLeft: 'auto', fontWeight: 700, color: cor }}>{quanto}</strong>
     </div>
+  ));
+  const doPeriodoAoFim = `${noDia(dataInicio)} a ${noDia(dataFim)}`;
+  const numeroDaCota = <NumeroGrande valor={valorDiario} cor="inherit" maximo={duas ? T.nPainel : T.nJanela} largura={larguraDaPrevia} style={{ marginTop: duas ? 24 : 12, marginBottom: 4 }} />;
+  const temResultado = !dividaMaiorQueValor && !fimAntesDoInicio;
+  const previa = temResultado && valor > 0 && (
+    <section aria-label="Sua cota diária" className="pop-in" style={{ marginBottom: 16, borderRadius: T.rG, overflow: 'hidden', background: T.card, boxShadow: emJanela ? T.sombra : T.sombraFolha, fontSize: T.fTexto, lineHeight: '20px', color: T.text }}>
+      <CabecalhoDaFolha calmo={emJanela} titulo={doPeriodoAoFim} direita={noPlural}>Você tem por dia{numeroDaCota}</CabecalhoDaFolha>
+      {linhasDaSoma && <div style={{ padding: '8px 20px' }}>{linhasDaSoma}</div>}
+    </section>
+  );
+  // Em duas partes o resultado ocupa a metade de cor, na altura toda. Sem valor não há cota: ela mostra o período escolhido
+  const resultado = duas && temResultado && (
+    <section aria-label="Sua cota diária" style={{ fontSize: T.fTitulo, lineHeight: '24px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '4px 12px', marginBottom: 32, paddingBottom: 12, boxShadow: T.linhaNaCor, fontSize: T.fTexto, fontWeight: 700 }}>{doPeriodoAoFim}{valor > 0 && <span>{noPlural}</span>}</div>
+      {valor > 0 ? <>Você tem por dia{numeroDaCota}</> : <>
+        Seu ciclo
+        <NumeroGrande valor={0} texto={noPlural} cor="inherit" maximo={T.nPainel} largura={larguraDaPrevia} style={{ marginTop: 24, marginBottom: 24 }} />
+        A sua cota diária aparece aqui
+      </>}
+      {linhasDaSoma && <Card style={{ marginTop: 24, padding: '8px 20px', fontSize: T.fTexto, lineHeight: '20px', color: T.text }}>{linhasDaSoma}</Card>}
+    </section>
   );
 
   const avisoDeCurto = dias < 3 && !fimAntesDoInicio && (
-    <div style={{ ...aviso, marginTop: duas ? 0 : 12, background: T.yellowLight, color: T.yellowText }}>
+    <div style={{ ...aviso, marginTop: 12, background: T.yellowLight, color: T.yellowText }}>
       <span style={{ display: 'flex', flexShrink: 0 }}><Icone nome="info" tamanho={20} /></span>
       <span>Ciclo muito curto ({noPlural}). Verifique as datas.</span>
     </div>
@@ -1885,19 +1964,17 @@ function TelaConfig({ emJanela = false, voltarRef, onIniciar, saldoAnterior = 0,
   const cartaoDoPeriodo = (
   <div style={cartao}>
     <div style={cabecaDeCartao}>
-      <span style={iconeDeCartao}><Icone nome="agenda" /></span>
-      <div>
-        <h2 style={tituloDeCartao}>Período do ciclo</h2>
-        <div style={{ fontSize: T.fPeq, color: T.textSec, lineHeight: 1.4 }}>Ex: do dia que você recebe até o próximo.</div>
-      </div>
+      <h2 style={tituloDeCartao}>Período do ciclo</h2>
+      {!emJanela && <div style={{ fontSize: T.fPeq, color: T.textSec, lineHeight: 1.4 }}>Ex: do dia que você recebe até o próximo.</div>}
     </div>
-    <div style={{ display: 'grid', gridTemplateColumns: duas ? '1fr 1fr 1fr' : '1fr 1fr', gap: 8, marginBottom: 16 }}>
-      {atalhos.map(([id, nome]) => {
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 8, marginBottom: emJanela ? 12 : 16 }}>
+      {atalhos.map(([id, nome], i) => {
         const marcado = selectedChip === id;
         return (
           <button key={id} aria-pressed={marcado} onClick={() => { const { inicio, fim } = periodoDoAtalho(id, hoje, initialConfig && dataInicio); setDataInicio(inicio); setDataFim(fim); haptic('light'); setSelectedChip(id); }} style={{
-            minHeight: T.toque, padding: '0 8px', borderRadius: T.rPilula, border: marcado ? `2px solid ${T.marca}` : T.border,
-            background: marcado ? T.marcaClara : T.card, color: marcado ? T.marcaTexto : T.tinta,
+            gridColumn: `span ${duas ? (i < 3 ? 2 : 3) : i < 4 ? 3 : 6}`, // cinco atalhos, sem buraco no fim
+            minHeight: T.toque, padding: '0 8px', borderRadius: T.rP, border: marcado ? `2px solid ${T.marcaTexto}` : `1px solid ${T.campo}`,
+            background: marcado ? T.marcaClara : T.card, color: marcado ? T.marcaTexto : T.text,
             fontSize: T.fPeq, fontWeight: marcado ? 800 : 700, fontFamily: T.font, cursor: 'pointer',
           }}>{nome}</button>
         );
@@ -1915,7 +1992,7 @@ function TelaConfig({ emJanela = false, voltarRef, onIniciar, saldoAnterior = 0,
       </div>
     )}
 
-    <div style={duas ? { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 16 } : { display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <div style={duas ? { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 16 } : { display: 'flex', flexDirection: 'column', gap: emJanela ? 12 : 16 }}>
       <NativeDatePicker
         label="Início do ciclo"
         value={dataInicio}
@@ -1930,7 +2007,7 @@ function TelaConfig({ emJanela = false, voltarRef, onIniciar, saldoAnterior = 0,
         onChange={v => { setDataFim(v); setSelectedChip(null); }}
       />
     </div>
-    {!duas && avisoDeCurto}
+    {avisoDeCurto}
   </div>
   );
 
@@ -1966,120 +2043,55 @@ function TelaConfig({ emJanela = false, voltarRef, onIniciar, saldoAnterior = 0,
       {avisosDoPe}
       <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12 }}>
         <button onClick={handleBack} style={{
-          height: 52, padding: '0 24px', border: 'none', borderRadius: T.rPilula, background: 'none', color: T.marcaTexto,
+          height: T.toque, padding: '0 16px', border: 'none', borderRadius: T.rP, background: 'none', color: T.marcaTexto,
           fontSize: T.fForte, fontWeight: 700, fontFamily: T.font, cursor: 'pointer',
         }}>Cancelar</button>
-        <button onClick={confirmar} style={{ ...estiloDoBotao, height: 52, padding: '0 24px' }}>Salvar alterações</button>
+        <button onClick={confirmar} style={{ ...estiloDoBotao, height: 56, minWidth: 200, padding: '0 24px' }}>Salvar alterações</button>
       </div>
     </>}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 24, padding: '8px 0' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 24, paddingBottom: 4 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>{cartaoDoValor}{avisoDaDivida}{previa}</div>
         {cartaoDoPeriodo}
       </div>
     </Janela>
   );
 
-  const porExtenso = dia => new Date(dia + 'T12:00:00').toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const explica = <p style={{ fontSize: T.fTexto, lineHeight: '22px', color: T.secNoFundo }}>O valor planejado dividido pelos dias do ciclo vira a sua cota diária.</p>;
   if (duas) return (
-    <div className="screen-enter" style={{ minHeight: '100%', display: 'grid', gridTemplateColumns: 'minmax(0, 11fr) minmax(0, 9fr)', fontFamily: T.font }}>
-      <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '20px 32px', background: T.bg }}>
-        <div style={{ width: '100%', maxWidth: 760, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            {onCancelar && (
-              <button onClick={handleBack} aria-label="Voltar" style={{ ...iconeDeCartao, padding: 0, border: 'none', cursor: 'pointer' }}><Icone nome="esq" /></button>
-            )}
-            <div>
-              <h1 ref={tituloRef} tabIndex={-1} style={{ fontSize: T.fTela, fontWeight: 800, color: T.text, letterSpacing: -0.6, lineHeight: 1.25 }}>Defina o valor do ciclo</h1>
-              <p style={{ fontSize: T.fTexto, color: T.textSec, lineHeight: 1.4 }}>O valor planejado dividido pelos dias do ciclo vira a sua cota diária.</p>
-            </div>
+    <EmDuasPartes T={T} colunas="minmax(0, 11fr) minmax(0, 9fr)" largura={680} painel={<>
+      {resultado}
+      {avisoDaDivida}
+      {/* A região já existe antes do aviso: o leitor de tela o anuncia uma vez, quando ele aparece */}
+      <div role="status">
+        {fimAntesDoInicio && ( // sem período não há cota para mostrar
+          <div style={{ ...aviso, background: T.yellowLight, color: T.yellowText }}>
+            <span style={{ display: 'flex', flexShrink: 0 }}><Icone nome="info" tamanho={20} /></span>
+            <span>O fim do ciclo está antes do início</span>
           </div>
-          {cartaoDoValor}
-          {cartaoDoPeriodo}
-        </div>
+        )}
       </div>
-
-      {/* O gradiente é o da casca do App, como nas telas cheias. O cartão fica parado se a esquerda rolar */}
-      <div>
-        <div style={{ ...(!baixo && { position: 'sticky', top: 0 }), minHeight: 'min(100%, 100dvh)', padding: '20px 32px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-          <div style={{ width: '100%', maxWidth: 480, margin: '0 auto', padding: 24, borderRadius: T.rG, background: T.card, boxShadow: T.sombraAlta, display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {avisoDoSaldo}
-            {avisoDaDivida}
-            {!fimAntesDoInicio && previa}
-            <div>
-              {/* A região já existe antes do aviso: o leitor de tela o anuncia uma vez, quando ele aparece */}
-              <div role="status">
-                {fimAntesDoInicio && ( // sem período não há cota para mostrar
-                  <div style={{ ...aviso, background: T.yellowLight, color: T.yellowText }}>
-                    <span style={{ display: 'flex', flexShrink: 0 }}><Icone nome="info" tamanho={20} /></span>
-                    <span>O fim do ciclo está antes do início</span>
-                  </div>
-                )}
-              </div>
-              {!fimAntesDoInicio && (
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: T.fTexto, fontWeight: 600, lineHeight: 1.4, color: T.textSec }}>
-                  <span style={{ display: 'flex', flexShrink: 0, color: T.marcaTexto }}><Icone nome="agenda" tamanho={20} /></span>
-                  <span style={{ textWrap: 'balance' }}>{porExtenso(dataInicio)} a {porExtenso(dataFim)}</span>
-                </div>
-              )}
-            </div>
-            {avisoDeCurto}
-            <button onClick={confirmar} style={{ ...estiloDoBotao, width: '100%', minHeight: 60, padding: '8px 20px' }}>Iniciar ciclo</button>
-          </div>
-        </div>
+      <button onClick={confirmar} style={{ ...estiloDoBotao, ...(podeIniciar && { background: T.card, color: T.marcaTexto }), width: '100%', minHeight: 56, marginTop: 32, padding: '8px 20px' }}>Iniciar ciclo</button>
+    </>}>
+      <TituloNoPapel grande={altura >= 860} titulo="Defina o valor do ciclo" tituloRef={tituloRef} onVoltar={onCancelar && handleBack} />
+      <div style={{ marginBottom: 20 }}>{explica}</div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+        {avisoDoSaldo}
+        {cartaoDoValor}
+        {cartaoDoPeriodo}
       </div>
-    </div>
+    </EmDuasPartes>
   );
 
   return (
-    <div style={{ background: T.bg, minHeight: '100%', display: 'flex', flexDirection: 'column', fontFamily: T.font }} className="screen-enter tela-do-ciclo">
-
-      {/* Na coluna central do computador, uma barra branca seria um recorte solto no meio da tela */}
-      <header style={{
-        position: 'sticky', top: -1, zIndex: 10, height: 57, flexShrink: 0, padding: '1px 8px 0', display: 'flex', alignItems: 'center',
-        ...(largura <= 560 ? { background: T.card, borderBottom: T.border } : { background: T.bg }),
-      }}>
-        {onCancelar && (
-          <button onClick={handleBack} aria-label="Voltar" style={{
-            width: T.toque, height: T.toque, padding: 0, border: 'none', borderRadius: T.rP, background: 'none', cursor: 'pointer',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', color: T.marcaTexto,
-          }}>
-            <Icone nome="esq" />
-          </button>
-        )}
+    <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column', fontFamily: T.font }} className="screen-enter tela-do-ciclo">
+      <header style={CABECALHO_PRESO}>
+        <div style={{ padding: '0 16px' }}><TituloNoPapel titulo={initialConfig ? 'Editar ciclo' : 'Defina o valor do ciclo'} tituloRef={tituloRef} onVoltar={onCancelar && handleBack} /></div>
       </header>
-      {pergunta && <div style={{ position: 'sticky', top: 56, zIndex: 10 }}>{pergunta}</div>}
+      {pergunta && <div style={{ position: 'sticky', top: 68, zIndex: 10 }}>{pergunta}</div>}
 
-      <div style={{ flex: 1, padding: '20px 20px 8px' }}>
-        <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          <h1 ref={tituloRef} tabIndex={-1} style={{ fontSize: T.fTela, fontWeight: 800, color: T.text, letterSpacing: -0.6, lineHeight: 1.25 }}>
-            {initialConfig ? 'Editar ciclo' : 'Defina o valor do ciclo'}
-          </h1>
-          <p style={{ maxWidth: 340, margin: '4px auto 0', fontSize: T.fTexto, color: T.textSec, lineHeight: 1.45 }}>
-            O valor planejado dividido pelos dias do ciclo vira a sua cota diária.
-          </p>
-        </div>
-
+      <div style={{ flex: 1, padding: '0 16px 8px' }}>
+        <div style={{ marginBottom: 16 }}>{explica}</div>
         {avisoDoSaldo}
-
-        {/* Card educativo — só para quem nunca teve ciclo */}
-        {!anterior && !temSaldoAnterior && !initialConfig && (
-          <div style={{ marginBottom: 16, padding: 16, borderRadius: T.rM, background: T.marcaClara, border: `1px solid ${T.marcaMedia}` }}>
-            <div style={{ marginBottom: 12, fontSize: T.fTexto, fontWeight: 700, color: T.marcaTexto }}>Como chegar nesse valor</div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-evenly', flexWrap: 'wrap', gap: '8px 4px' }}>
-              <div style={parcela}><span style={{ fontSize: T.fTela, lineHeight: 1.25 }}>💼</span><span>Entradas<br />do ciclo</span></div>
-              <span style={sinalDaConta}>−</span>
-              <div style={parcela}><span style={{ fontSize: T.fTela, lineHeight: 1.25 }}>📈</span><span>Investimentos</span></div>
-              <span style={sinalDaConta}>−</span>
-              <div style={parcela}><span style={{ fontSize: T.fTela, lineHeight: 1.25 }}>🏠</span><span>Contas<br />fixas</span></div>
-              {/* juntos: em tela estreita, o resultado desce com o sinal dele */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <span style={sinalDaConta}>=</span>
-                <div style={{ ...parcela, color: T.marcaTexto, fontWeight: 800 }}><span style={{ fontSize: T.fTela, lineHeight: 1.25 }}>✅</span><span>Valor<br />do ciclo</span></div>
-              </div>
-            </div>
-          </div>
-        )}
-
         {cartaoDoValor}
         {avisoDaDivida}
         {previa}
@@ -2087,18 +2099,19 @@ function TelaConfig({ emJanela = false, voltarRef, onIniciar, saldoAnterior = 0,
       </div>
 
       {/* Preso ao pé da tela, como o "Confirmar" do lançamento; em tela baixa vem no fim do conteúdo */}
-      <div className="pe" style={{ padding: '8px 20px calc(16px + env(safe-area-inset-bottom))', ...(!baixo && { position: 'sticky', bottom: 0, zIndex: 1, background: T.bg }) }}>
+      <div className="pe" style={{ padding: '12px 16px calc(12px + env(safe-area-inset-bottom))', ...(!baixo && { position: 'sticky', bottom: 0, zIndex: 1, background: T.card }) }}>
         {!baixo && <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 1, background: T.sep }} />}
         {avisosDoPe}
-        <button onClick={confirmar} style={{ ...estiloDoBotao, width: '100%', minHeight: 60, padding: '8px 20px' }}>{initialConfig ? 'Salvar alterações' : 'Iniciar ciclo'}</button>
+        <button onClick={confirmar} style={{ ...estiloDoBotao, width: '100%', minHeight: 56, padding: '8px 20px' }}>{initialConfig ? 'Salvar alterações' : 'Iniciar ciclo'}</button>
       </div>
     </div>
   );
 }
 
 // ─── SpendingGauge — régua de ritmo do plano ─────────────────────────────────
-// `largo`: as duas médias ao lado da régua. Só aparece quando já há previsão (`temPrevisao`).
-function SpendingGauge({ stats, largo = false }) {
+// `aoLado`: as médias ao lado da régua. `anterior`: o ciclo anterior resumido, quando cabe; `margem`: a frase dos próximos dias,
+// no computador. Só aparece quando já há previsão (`temPrevisao`).
+function SpendingGauge({ stats, aoLado = false, anterior = null, margem = null }) {
   const rhythm = getPlanRhythmStatus(stats);
 
   function mapClamped(value, inMin, inMax, outMin, outMax) {
@@ -2118,56 +2131,62 @@ function SpendingGauge({ stats, largo = false }) {
     pos = mapClamped(r, 1.15, 2, 75, 95);
   }
 
-  const SEGS = [
-    { label: 'Ritmo leve', color: T.green },
-    { label: 'No ritmo',   color: T.noPlano },
-    { label: 'Atenção',    color: T.yellow },
-    { label: 'Ritmo alto', color: T.red },
+  // Nunca verde: ritmo é medida, não dinheiro que sobra. `texto` é o do marcador e do nome
+  const ZONAS = [
+    { label: 'Ritmo leve', cor: T.marca,      texto: T.marcaTexto },
+    { label: 'No ritmo',   cor: T.marca,      texto: T.marcaTexto },
+    { label: 'Atenção',    cor: T.yellowText, texto: T.yellowText },
+    { label: 'Ritmo alto', cor: T.vinho,      texto: T.vinho },
   ];
-  const si = r <= 0.80 ? 0 : r <= 1.00 ? 1 : r <= 1.15 ? 2 : 3;
-  const { color } = SEGS[si];
+  const ativa = r <= 0.80 ? 0 : r <= 1.00 ? 1 : r <= 1.15 ? 2 : 3;
 
-  const titulo = { fontSize: T.fTitulo, fontWeight: 800, lineHeight: 1.25, color: T.text };
-  const media = (rotulo, valor, cor, alinhar) => (
-    <div style={{ textAlign: alinhar, whiteSpace: 'nowrap', ...(alinhar === 'right' && { marginLeft: 'auto' }) }}>
-      <div style={{ fontSize: T.fPeq, fontWeight: 600, lineHeight: 1.4, color: T.textSec }}>{rotulo}</div>
-      <div style={{ fontSize: T.fForte, fontWeight: 800, lineHeight: 1.4, color: cor }}>{fmt(valor)}/dia</div>
-    </div>
-  );
+  const titulo = { fontSize: T.fTitulo, fontWeight: 800, lineHeight: '24px', color: T.text };
+  const medidas = [['Planejado', stats.valorDiarioBase], ['Sua média', stats.mediaGastoPorDia], ...(anterior ? [['Ciclo anterior', anterior.media]] : [])];
+  // Encerrado, a distância da cota por dia, quando a frase não a diz
+  const distancia = stats.cicloEncerrado && !/por dia/.test(rhythm.frase) && emCentavos(rhythm.deltaDiario) !== 0
+    && <>Foi <strong style={{ fontWeight: 700 }}>{fmt(Math.abs(rhythm.deltaDiario))}</strong> {rhythm.deltaDiario < 0 ? 'abaixo' : 'acima'} da cota por dia.</>;
+  const apoio = margem || distancia;
 
   return (
-    <Card style={{ padding: 20 }}>
+    <Card style={{ padding: '16px 20px', display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         {stats.cicloEncerrado ? <h2 style={titulo}>Como foi meu ritmo?</h2> : <h2 style={titulo}>Como está meu ritmo?</h2>}
-        <PilulaDeEstado cor={color}>{SEGS[si].label}</PilulaDeEstado>
+        <EtiquetaDeEstado cor={rhythm.cor}>{ZONAS[ativa].label}</EtiquetaDeEstado>
       </div>
-      <div style={{ marginTop: 12, ...(largo && { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(max-content, 40%)', gap: 32, alignItems: 'center' }) }}>
+      <div style={{ margin: '12px 0 16px', ...(aoLado && { flex: 1, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) max-content', gap: 28, alignItems: 'center' }) }}>
         <div>
           {/* A régua, com o marcador em cima; os nomes das zonas ficam embaixo */}
           <div aria-hidden="true" style={{ position: 'relative', paddingTop: 16 }}>
             {/* o marcador fica na ponta direita de uma faixa do tamanho da régua, e é ela que desliza */}
             <div style={{ position: 'absolute', left: 0, top: 0, width: '100%', pointerEvents: 'none', transform: `translateX(${pos - 100}%)`, transition: 'transform 0.5s cubic-bezier(.2,.8,.3,1)' }}>
-              <div style={{ width: 0, height: 0, marginLeft: 'auto', marginRight: -8, borderLeft: '8px solid transparent', borderRight: '8px solid transparent', borderTop: `10px solid ${color}` }} />
+              <div style={{ width: 0, height: 0, marginLeft: 'auto', marginRight: -8, borderLeft: '8px solid transparent', borderRight: '8px solid transparent', borderTop: `10px solid ${ZONAS[ativa].texto}` }} />
             </div>
-            <div style={{ display: 'flex', gap: 3, height: 16, borderRadius: T.rPilula, overflow: 'hidden' }}>
-              {SEGS.map((seg, i) => <div key={seg.label} style={{ flex: 1, background: i === si ? seg.color : comAlfa(seg.color, '55') }} />)}
+            <div style={{ display: 'flex', gap: 2, height: 14 }}>
+              {ZONAS.map((zona, i) => <div key={zona.label} style={{ flex: 1, borderRadius: cantosDaParte(i, ZONAS.length), background: i === ativa ? zona.cor : T.trilhoDaBarra }} />)}
             </div>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', marginTop: 8 }}>
-            {SEGS.map((seg, i) => (
-              <span key={seg.label} style={{ margin: '0 -4px', textAlign: 'center', whiteSpace: 'nowrap', fontSize: T.fPeq, lineHeight: 1.25, fontWeight: i === si ? 700 : 500, color: i === si ? textoCor(seg.color) : T.textSec }}>{seg.label}</span>
+          <div style={{ display: 'flex', flexWrap: 'wrap', marginTop: 8 }}>
+            {ZONAS.map((zona, i) => (
+              <span key={zona.label} style={{ flex: '1 1 0', margin: '0 -4px', textAlign: 'center', whiteSpace: 'nowrap', fontSize: T.fPeq, lineHeight: '18px', fontWeight: i === ativa ? 700 : 400, color: i === ativa ? zona.texto : T.textSec }}>{zona.label}</span>
             ))}
           </div>
         </div>
         <div style={{
           display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '4px 24px',
-          ...(largo ? { paddingLeft: 32, borderLeft: T.border } : { marginTop: 16, paddingTop: 16, borderTop: T.border }),
+          ...(aoLado ? { paddingLeft: 28, borderLeft: T.border } : { marginTop: 16, paddingTop: 16, borderTop: T.border }),
         }}>
-          {media('Planejado', stats.valorDiarioBase, T.text, 'left')}
-          {media('Sua média', stats.mediaGastoPorDia, textoCor(color), 'right')}
+          {medidas.map(([nome, valor], i) => (
+            <div key={nome} style={{ whiteSpace: 'nowrap', ...(!aoLado && i > 0 && { marginLeft: 'auto', textAlign: 'right' }) }}>
+              <div style={{ fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}>{nome}</div>
+              <div style={{ marginTop: 2, fontSize: T.fTexto, lineHeight: '20px', fontWeight: 700, color: T.text }}>{fmt(valor)}<span style={{ fontSize: T.fPeq, fontWeight: 400, color: T.textSec }}>/dia</span></div>
+            </div>
+          ))}
         </div>
       </div>
-      <div style={{ marginTop: 16, fontSize: T.fTexto, fontWeight: 500, lineHeight: 1.5, color: T.text }}>{rhythm.frase}</div>
+      <div style={{ fontSize: T.fTexto, lineHeight: '20px', color: T.text, ...(aoLado && { paddingTop: 12, borderTop: T.border }) }}>
+        <div style={{ fontWeight: apoio ? 700 : 400 }}>{rhythm.frase}</div>
+        {apoio && <div style={{ marginTop: 4 }}>{apoio}</div>}
+      </div>
     </Card>
   );
 }
@@ -2187,7 +2206,7 @@ function WeeklyMiniChart({ state, valorDiarioBase, onAnalise, onVerDia, altura: 
   const passa = v => passouDaCota(v, valorDiarioBase);
   // Em volta das barras: os nomes dos dias e, às vezes, os valores em cima delas
   const noAlto = valoresAcimaDaBarra(gastos, valorDiarioBase, largura / 7);
-  const emVolta = 23 + (noAlto.some(Boolean) ? 20 : 0);
+  const emVolta = 24 + (noAlto.some(Boolean) ? 20 : 0);
   const livre = useAlturaLivre(cresce, minima + emVolta);
   const ALTURA = livre.altura - emVolta;
   const { linha, alturas } = escalaDaSemana(gastos, valorDiarioBase, ALTURA);
@@ -2215,21 +2234,18 @@ function WeeklyMiniChart({ state, valorDiarioBase, onAnalise, onVerDia, altura: 
   const porExtenso = i => `${nomeDoDia(i)}: ${textoDoResumo(resumoDo(i))}`;
   const abrir = i => { const r = i !== null && onVerDia && resumoDo(i); if (r?.ultimo) onVerDia(r.ultimo); };
   const vazia = !gastos.some(v => v > 0);
-  const legenda = [
-    ...(dias.some(d => d.situacao === 'hoje') ? [['Hoje', { background: T.marca }]] : []),
-    ...(dias.some(d => d.situacao === 'passou') ? [['Dias anteriores', { background: T.marcaMedia }]] : []),
+  const legenda = [ // os dias e a cota já estão escritos no gráfico
     ...(gastos.some(passa) ? [['Acima da cota', { background: T.acento }]] : []),
-    ...(dias.some(d => d.situacao === 'falta') ? [['Dias que faltam', { borderTop: `2px dotted ${T.textTer}` }]] : []),
+    ...(dias.some(d => d.situacao === 'falta') ? [['Dias que faltam', { borderTop: `2px dotted ${T.campo}` }]] : []),
   ];
 
   return (
     <Card style={{ padding: 20, ...(cresce && { flex: '1 0 auto', display: 'flex', flexDirection: 'column' }) }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: 1.25, color: T.text }}>Esta semana</h2>
         {onAnalise && <button onClick={onAnalise} style={LINK_DE_CARTAO}>Ver análise</button>}
       </div>
-      <div style={{ fontSize: T.fPeq, fontWeight: 500, color: T.textSec, marginTop: 4 }}>De segunda a domingo</div>
-      <div ref={ref} style={{ marginTop: 16, ...(cresce && { flex: '1 0 auto', display: 'flex', flexDirection: 'column' }) }}>
+      <div ref={ref} style={{ marginTop: 20, ...(cresce && { flex: '1 0 auto', display: 'flex', flexDirection: 'column' }) }}>
         <div ref={livre.ref} style={livre.estilo}>
           {vazia ? (
             <div style={{ height: ALTURA, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
@@ -2243,8 +2259,8 @@ function WeeklyMiniChart({ state, valorDiarioBase, onAnalise, onVerDia, altura: 
                   {valorDiarioBase > 0 && (
                     <div style={{ position: 'absolute', left: 0, right: 0, bottom: linha, borderTop: `1px dashed ${T.textTer}`, pointerEvents: 'none', zIndex: 1 }}>
                       <span data-rotulo style={{
-                        position: 'absolute', bottom: 2, ...(cotaAEsquerda ? { left: 0 } : { right: 0 }), padding: '0 4px', borderRadius: T.rP,
-                        background: T.card, color: T.textSec, fontSize: T.fPeq, fontWeight: 700, lineHeight: 1.25, whiteSpace: 'nowrap',
+                        position: 'absolute', bottom: 2, ...(cotaAEsquerda ? { left: 0, paddingRight: 4 } : { right: 0, paddingLeft: 4 }), borderRadius: T.rP,
+                        background: T.card, color: T.textSec, fontSize: T.fPeq, fontWeight: 400, lineHeight: '16px', whiteSpace: 'nowrap',
                       }}>{rotuloCota}</span>
                     </div>
                   )}
@@ -2255,12 +2271,12 @@ function WeeklyMiniChart({ state, valorDiarioBase, onAnalise, onVerDia, altura: 
                         {dia === i && <ColunaEscolhida />}
                         {noAlto[i] && <span style={{ position: 'absolute', bottom: h + 2, fontSize: T.fPeq, fontWeight: 700, lineHeight: '16px', whiteSpace: 'nowrap', color: T.text }}>{noAlto[i]}</span>}
                         {h > 0 && (
-                          <div style={{ width: 'calc(100% - 8px)' }}>
-                            <BarraDoDia h={h} altura={ALTURA} linha={linha} cor={d.situacao === 'hoje' ? T.marca : T.marcaMedia} passou={passa(gastos[i])} escolhida={dia === i} />
+                          <div style={{ width: '72%' }}>
+                            <BarraDoDia h={h} altura={ALTURA} linha={linha} cor={d.situacao === 'hoje' ? T.marcaTexto : T.marcaMedia} passou={passa(gastos[i])} escolhida={dia === i} />
                           </div>
                         )}
                         {/* O chão: cheio nos dias que já contam, pontilhado nos que faltam, nenhum fora do ciclo */}
-                        {d.situacao !== 'fora' && <div style={{ position: 'absolute', left: 0, right: 0, top: '100%', borderTop: d.situacao === 'falta' ? `2px dotted ${T.textTer}` : `1px solid ${T.textTer}` }} />}
+                        {d.situacao !== 'fora' && <div style={{ position: 'absolute', left: 0, right: 0, top: '100%', borderTop: d.situacao === 'falta' ? `2px dotted ${T.campo}` : `1px solid ${T.campo}` }} />}
                       </div>
                     );
                   })}
@@ -2269,7 +2285,7 @@ function WeeklyMiniChart({ state, valorDiarioBase, onAnalise, onVerDia, altura: 
                   {dias.map((d, i) => {
                     const nome = d.data.toLocaleDateString('pt-BR', { weekday: 'short' }).slice(0, 3);
                     const hoje = d.situacao === 'hoje';
-                    return <span key={i} style={{ flex: 1, minWidth: 0, textAlign: 'center', fontSize: T.fPeq, lineHeight: 1.25, fontWeight: hoje ? 800 : 600, color: hoje ? T.marcaTexto : T.textTer }}>{nome.charAt(0).toUpperCase() + nome.slice(1)}</span>;
+                    return <span key={i} className="no-grafico" style={{ flex: 1, minWidth: 0, textAlign: 'center', fontSize: T.fPeq, lineHeight: '16px', fontWeight: hoje ? 700 : 400, color: hoje ? T.marcaTexto : T.textTer }}>{nome.charAt(0).toUpperCase() + nome.slice(1)}</span>;
                   })}
                 </div>
               </div>
@@ -2282,19 +2298,19 @@ function WeeklyMiniChart({ state, valorDiarioBase, onAnalise, onVerDia, altura: 
             </div>
           )}
         </div>
-        {!vazia && <LegendaDoGrafico itens={legenda} emLinha={largura > 440} />}
       </div>
+      {!vazia && legenda.length > 0 && <LegendaDoGrafico itens={legenda} />}
     </Card>
   );
 }
 
-// O que o gráfico não diz por escrito. `itens`: [nome, desenho]; com `background` é uma bolinha, sem ele uma linha.
-function LegendaDoGrafico({ itens, emLinha = false }) {
+// O que o gráfico não diz por escrito. `itens`: [nome, desenho]; com `background` é um quadrado, sem ele uma linha.
+function LegendaDoGrafico({ itens }) {
   return (
-    <div style={{ marginTop: 16, ...(emLinha ? { display: 'flex', flexWrap: 'wrap', gap: '8px 16px' } : { display: 'grid', gridTemplateColumns: 'auto auto', justifyContent: 'start', gap: '8px 24px' }) }}>
+    <div style={{ marginTop: 16, display: 'flex', flexWrap: 'wrap', gap: '8px 16px' }}>
       {itens.map(([rotulo, desenho]) => (
         <div key={rotulo} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: T.fPeq, fontWeight: 500, color: T.textSec }}>
-          <span aria-hidden="true" style={{ flexShrink: 0, ...(desenho.background ? { width: 10, height: 10, borderRadius: '50%' } : { width: 16 }), ...desenho }} />
+          <span aria-hidden="true" style={{ flexShrink: 0, ...(desenho.background ? { width: 12, height: 12, borderRadius: T.rQuadro } : { width: 16 }), ...desenho }} />
           {rotulo}
         </div>
       ))}
@@ -2315,80 +2331,78 @@ function textosDoFechamento(resultado, antesDoFim = false, semGasto = false) {
 // Uma linha discreta no pé de um cartão do fechamento
 function DetalheDoFechamento({ nome, children }) {
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: '0 12px', padding: '8px 0', borderTop: T.border, fontSize: T.fPeq, lineHeight: 1.4, color: T.textSec }}>
-      <span style={{ fontWeight: 500 }}>{nome}</span>
-      <span style={{ minWidth: 0, fontWeight: 700, overflowWrap: 'anywhere' }}>{children}</span>
+    <div style={{ flex: '1 0 auto', minHeight: 'min-content', maxHeight: 84, display: 'flex', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', justifyContent: 'space-between', gap: '0 12px', padding: '12px 0', borderTop: T.border, fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}>
+      <span>{nome}</span>
+      <span style={{ minWidth: 0, fontWeight: 700, color: T.text, overflowWrap: 'anywhere' }}>{children}</span>
     </div>
   );
 }
 
 // Para onde foi: a parte de cada grupo e as maiores categorias, com os mesmos totais da Análise
-function CartaoDosGrupos({ state, conta, compra }) {
+function CartaoDosGrupos({ state, conta, quantas, detalhe }) {
   const doCiclo = lancamentosDoCiclo(state);
   const categorias = gastosPorCategoria(doCiclo);
   const totalCat = categorias.reduce((soma, c) => soma + c.total, 0);
-  const maiores = categoriasDoFechamento(categorias);
+  const maiores = categoriasDoFechamento(categorias, quantas);
   const grupos = gastosPorGrupo(doCiclo, state).filter(g => g.total > 0);
   const partes = porcentagensDosGrupos(grupos.map(g => g.total));
-  const dasCategorias = porcentagensDoFechamento(maiores, grupos);
+  const dasCategorias = porcentagensDaLista(categorias, quantas, grupos);
   const fundo = id => ({ essencial: { background: T.marca }, desejos: { background: T.marcaMedia } }[id] ?? { background: T.card, border: `2px solid ${T.marca}` }); // "Outros" vazado, como na Análise
   return (
     <Card style={{ padding: 20, display: 'flex', flexDirection: 'column' }}>
-      <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: 1.25, color: T.text }}>{conclusaoDosGrupos(grupos) ?? 'Para onde foi'}</h2>
-      <div style={{ marginTop: 4, fontSize: T.fPeq, fontWeight: 500, lineHeight: 1.4, color: T.textSec }}>{fmt(conta.gasto)} no total, {conta.pct}% do que você tinha</div>
+      <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: '24px', color: T.text }}>{conclusaoDosGrupos(grupos) ?? 'Para onde foi'}</h2>
+      <div style={{ marginTop: 4, fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}>{fmt(conta.gasto)} no total, {conta.pct}% do que você tinha</div>
       {grupos.length > 1 && (
         <>
-          <div aria-hidden="true" style={{ display: 'flex', flexShrink: 0, gap: 2, height: 16, marginTop: 16, borderRadius: T.rPilula, overflow: 'hidden' }}>
-            {grupos.map((g, i) => <div key={g.id} style={{ width: `${g.total / totalCat * 100}%`, minWidth: 4, borderRadius: i === grupos.length - 1 ? `0 ${T.rPilula}px ${T.rPilula}px 0` : 0, ...fundo(g.id) }} />)}
+          <div aria-hidden="true" style={{ display: 'flex', flexShrink: 0, gap: 2, height: 14, marginTop: 16 }}>
+            {grupos.map((g, i) => <div key={g.id} style={{ width: `${g.total / totalCat * 100}%`, minWidth: 6, borderRadius: `${i ? T.rEmenda : T.rBarra}px ${i < grupos.length - 1 ? T.rEmenda : T.rBarra}px ${i < grupos.length - 1 ? T.rEmenda : T.rBarra}px ${i ? T.rEmenda : T.rBarra}px`, ...fundo(g.id) }} />)}
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', marginTop: 8, fontSize: T.fPeq, fontWeight: 600, lineHeight: 1.4, color: T.textSec }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', marginTop: 8, fontSize: T.fPeq, lineHeight: '20px', color: T.textSec }}>
             {grupos.map((g, i) => (
               <span key={g.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: '50%', ...fundo(g.id) }} />
-                <span>{g.label} <strong style={{ fontWeight: 800, color: T.text }}>{partes[i]}</strong></span>
+                <span>{g.label} <strong style={{ fontWeight: 700, color: T.text }}>{partes[i]}</strong></span>
               </span>
             ))}
           </div>
         </>
       )}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', margin: '8px 0' }}>
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', marginTop: 8 }}>
         {maiores.map((c, i) => (
-          <div key={c.id} style={{ flex: '1 0 auto', maxHeight: 72, padding: '8px 0', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 8, fontSize: T.fTexto, lineHeight: 1.4, color: T.text }}>
-              <span style={{ fontWeight: 600 }}><span aria-hidden="true">{c.emoji} </span>{c.label}</span>
-              <span style={{ marginLeft: 'auto', whiteSpace: 'nowrap', fontWeight: 700 }}>{fmt(c.total)} <span style={{ display: 'inline-block', minWidth: 32, textAlign: 'right', fontSize: T.fPeq, fontWeight: 600, color: T.textSec }}>{dasCategorias[i]}</span></span>
-            </div>
-            <div style={{ height: 8, marginTop: 4, borderRadius: T.rPilula, overflow: 'hidden' }}><div style={{ ...parteDaBarra(c.total / totalCat), background: T.marca }} /></div>
+          <div key={c.id} style={{ flex: '1 0 auto', minHeight: 44, ...(!detalhe && { maxHeight: 84 }), display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, borderTop: i > 0 ? T.border : 'none', fontSize: T.fTexto, lineHeight: '20px', color: T.text }}>
+            <span style={{ display: 'flex', alignItems: 'center' }}><span aria-hidden="true" style={{ minWidth: 28, flexShrink: 0 }}>{c.emoji}</span>{c.label}</span>
+            <span style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }}><strong style={{ ...VALOR_EM_COLUNA, fontWeight: 700 }}>{fmt(c.total)}</strong><span style={{ display: 'inline-block', minWidth: 40, paddingLeft: 8, textAlign: 'right', fontSize: T.fPeq, color: T.textSec }}>{dasCategorias[i]}</span></span>
           </div>
         ))}
       </div>
-      {compra && <DetalheDoFechamento nome="Maior compra">{compra.descricao || getCat(compra.categoria).label}, {fmt(compra.valor)}</DetalheDoFechamento>}
+      {detalhe}
     </Card>
   );
 }
 
 // Gasto contra o planejado das categorias mais usadas; `categorias` vem de `planejadoDoFechamento`
-function CartaoDoPlanejado({ categorias, encerrado, style }) {
-  const visiveis = categorias.slice(0, 5), resto = categorias.slice(5);
+function CartaoDoPlanejado({ categorias, encerrado, colunas = 1, style }) {
+  const cabem = colunas > 1 ? 6 : 5, visiveis = categorias.slice(0, cabem), resto = categorias.slice(cabem);
+  const dePlanejado = conta => <> <span style={{ whiteSpace: 'nowrap', fontSize: T.fPeq, fontWeight: 400, color: T.textSec }}>de {fmt(conta.planejado)}</span></>; // em colunas, desce para a linha de baixo
   return (
     <Card style={{ padding: 20, display: 'flex', flexDirection: 'column', ...style }}>
-      <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: 1.25, color: T.text }}>{conclusaoDoPlanejado(categorias, encerrado)}</h2>
-      <div style={{ marginTop: 4, fontSize: T.fPeq, fontWeight: 500, lineHeight: 1.4, color: T.textSec }}>Só as categorias em que você planejou um valor</div>
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', marginTop: 8 }}>
-        {visiveis.map(({ id, emoji, label, total, conta }) => (
-          <div key={id} style={{ flex: '1 0 auto', maxHeight: 88, padding: '8px 0', display: 'flex', flexDirection: 'column', justifyContent: 'center', fontSize: T.fTexto, lineHeight: 1.4, color: T.text }}>
+      <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: '24px', color: T.text }}>{conclusaoDoPlanejado(categorias, encerrado)}</h2>
+      <div style={{ marginTop: 4, fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}>Só as categorias em que você planejou um valor</div>
+      <div style={{ marginTop: 8, display: 'grid', gridTemplateColumns: `repeat(${colunas}, minmax(0, 1fr))`, columnGap: 32 }}>
+        {visiveis.map(({ id, emoji, label, total, conta }, i) => (
+          <div key={id} style={{ minWidth: 0, padding: '8px 0', borderTop: i >= colunas ? T.border : 'none', display: 'flex', flexDirection: 'column', justifyContent: 'center', fontSize: T.fTexto, lineHeight: 1.4, color: T.text }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 8 }}>
-              <span style={{ fontWeight: 600 }}><span aria-hidden="true">{emoji} </span>{label}</span>
-              <span style={{ marginLeft: 'auto', whiteSpace: 'nowrap', fontWeight: 700 }}>{fmt(total)}<span style={{ fontSize: T.fPeq, fontWeight: 600, color: T.textSec }}> de {fmt(conta.planejado)}</span></span>
+              <span style={{ display: 'flex' }}><span aria-hidden="true" style={{ minWidth: 28, flexShrink: 0 }}>{emoji}</span>{label}</span>
+              <span style={{ marginLeft: 'auto', textAlign: 'right', fontWeight: 700 }}>{fmt(total)}{colunas === 1 && dePlanejado(conta)}</span>
             </div>
             <div style={{ position: 'relative', marginTop: 4 }}>
               <div style={{ display: 'flex', height: 8, borderRadius: T.rPilula, overflow: 'hidden', background: T.trilhoDaBarra }}>
-                {conta.acima > 0 ? <><div style={{ width: `${100 / conta.uso}%`, background: T.marca }} /><div style={{ flex: 1, background: T.card }}><div style={{ height: '100%', background: comAlfa(T.acento, '80') }} /></div></>
+                {conta.acima > 0 ? <><div style={{ width: `${100 / conta.uso}%`, background: T.marca }} /><div style={{ flex: 1, background: T.acento }} /></>
                   : total > 0 && <div style={{ width: '100%', flexShrink: 0, ...parteDaBarra(conta.uso), background: T.marca }} />}
               </div>
               <span style={{ position: 'absolute', top: -3, bottom: -3, left: `calc(${100 / Math.max(1, conta.uso)}% - 2px)`, width: 3, borderRadius: T.rPilula, background: T.tinta }} />
             </div>
-            <div style={{ marginTop: 4, fontSize: T.fPeq, fontWeight: conta.acima > 0 ? 700 : 500, color: conta.acima > 0 ? T.text : T.textSec }}>{textoDoPlanejado(conta, encerrado)}</div>
+            <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '0 8px', fontSize: T.fPeq, fontWeight: conta.acima > 0 ? 700 : 400, color: conta.acima > 0 ? T.text : T.textSec }}>{textoDoPlanejado(conta, encerrado)}{colunas > 1 && dePlanejado(conta)}</div>
           </div>
         ))}
       </div>
@@ -2397,20 +2411,37 @@ function CartaoDoPlanejado({ categorias, encerrado, style }) {
   );
 }
 
-// A única ação da tela, sempre à vista, com o que ela faz com a sobra ou a falta
+// A única ação da tela, sempre à vista, com o que ela faz com a sobra ou a falta. No celular o destino é a faixa amarela em cima do botão.
 // `emCartao`: sem nada para rolar, a ação fica num cartão logo abaixo da mensagem.
-function PeDoFechamento({ destino, encerrado, emLinha, emCartao = false, onNovoMes }) {
+function PeDoFechamento({ destino, valor, encerrado, emLinha, emCartao = false, onNovoMes }) {
+  const [antes, depois] = destino.split(valor); // o valor em negrito
+  // Com letra ampliada ele tomaria a tela: acima de um terço dela, fica no fim do conteúdo. Preso ou não, a altura dele é a mesma
+  const { altura } = useLayout();
+  const peRef = React.useRef(null);
+  const [alto, setAlto] = React.useState(false);
+  React.useLayoutEffect(() => {
+    const medir = () => setAlto(peRef.current.offsetHeight > altura / 3);
+    medir();
+    const olheiro = new ResizeObserver(medir);
+    olheiro.observe(peRef.current);
+    return () => olheiro.disconnect();
+  }, [altura]);
+  const beira = { paddingLeft: 'calc(16px + env(safe-area-inset-left))', paddingRight: 'calc(16px + env(safe-area-inset-right))' };
   return (
-    <div className="pe" style={{
-      position: 'sticky', bottom: 0, zIndex: 2, marginTop: 'auto', background: T.card, borderTop: T.border, display: 'flex', flexDirection: emLinha ? 'row' : 'column', alignItems: 'center', justifyContent: 'center', gap: emLinha ? 24 : 8,
-      padding: '12px calc(16px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))',
-      ...(emCartao && { position: 'static', marginTop: 0, padding: 24, border: T.border, borderRadius: T.rG, boxShadow: T.sombra }),
+    <div ref={peRef} className="pe" style={{
+      ...(!alto && { position: 'sticky', bottom: 0, zIndex: 2 }), marginTop: 'auto', background: T.card, borderTop: T.border,
+      ...(emLinha && { ...beira, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 24, paddingTop: 12, paddingBottom: 'calc(12px + env(safe-area-inset-bottom))' }),
+      ...(emCartao && { position: 'static', marginTop: 0, padding: 20, border: 'none', borderRadius: T.rG, boxShadow: T.sombra }),
     }}>
-      <p style={{ maxWidth: 560, fontSize: T.fTexto, fontWeight: 500, lineHeight: 1.4, color: T.text, textAlign: emLinha ? 'right' : 'center', textWrap: 'balance' }}>{destino}{!encerrado && ' O ciclo continua aberto até você confirmar.'}</p>
-      <button onClick={onNovoMes} style={{
-        width: emLinha ? 320 : '100%', height: 56, flexShrink: 0, border: 'none', borderRadius: T.rPilula, cursor: 'pointer', background: T.gradBotao, boxShadow: T.sombraBotao,
-        color: '#FFFFFF', fontFamily: T.font, fontSize: T.fTitulo, fontWeight: 800,
-      }}>Iniciar próximo ciclo</button>
+      <p style={{ fontSize: T.fTexto, lineHeight: '20px', textWrap: 'balance', ...(emLinha ? { maxWidth: 560, color: T.text, textAlign: 'right' } : { ...beira, paddingTop: 8, paddingBottom: 8, background: T.margem, color: T.margemTexto }) }}>
+        {antes}{depois !== undefined && <><strong style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{valor}</strong>{depois}</>}{!encerrado && ' O ciclo continua aberto até você confirmar.'}
+      </p>
+      <div style={emLinha ? { flexShrink: 0 } : { ...beira, paddingTop: 12, paddingBottom: 'calc(12px + env(safe-area-inset-bottom))' }}>
+        <button onClick={onNovoMes} style={{
+          width: emLinha ? 280 : '100%', height: 56, border: 'none', borderRadius: T.rM, cursor: 'pointer', background: T.marcaTexto,
+          color: '#FFFFFF', fontFamily: T.font, fontSize: T.fTexto, fontWeight: 700,
+        }}>Iniciar próximo ciclo</button>
+      </div>
     </div>
   );
 }
@@ -2418,7 +2449,7 @@ function PeDoFechamento({ destino, encerrado, emLinha, emCartao = false, onNovoM
 // ═══════════════════════════════════════════════════════════════
 // TELA — Fechamento de ciclo
 // ═══════════════════════════════════════════════════════════════
-// Uma mensagem só, na faixa: quanto sobrou ou faltou. Embaixo, até três cartões, cada um com uma conclusão no título.
+// Uma mensagem só, na folha com cabeçalho: quanto sobrou ou faltou. Depois, até três cartões, cada um com uma conclusão no título.
 // Com o ciclo ainda aberto é uma prévia: voltar não muda nada, e quem encerra é a janela que o botão abre.
 function TelaFechamentoCiclo({ state, onNovoMes, onHistorico, onVerDia, onVoltar }) {
   const { formato, largura, altura } = useLayout();
@@ -2434,7 +2465,7 @@ function TelaFechamentoCiclo({ state, onNovoMes, onHistorico, onVerDia, onVoltar
   const faltam = notaDosDiasQueFaltam(stats);
   const { titulo, verbo, nota, destino } = textosDoFechamento(economizado, antesDoFim, semGasto);
   const conta = contaDoFechamento(state, stats);
-  const parcelas = [`${fmt(conta.planejado)} planejado`, ...(conta.entradas > 0 ? [`+ ${fmt(conta.entradas)} de entradas`] : []), `− ${fmt(conta.gasto)} de gastos`];
+  const parcelas = [['Planejado', fmt(conta.planejado), T.text], ...(conta.entradas > 0 ? [['Entradas', comSinal(conta.entradas), corDoDinheiro(conta.entradas)]] : []), ['Gastos', comSinal(-conta.gasto), corDoDinheiro(-conta.gasto)]];
   const valor = fmt(Math.abs(economizado));
   const trofeu = positivo && !antesDoFim; // só o ciclo completo e positivo comemora com movimento
 
@@ -2452,64 +2483,95 @@ function TelaFechamentoCiclo({ state, onNovoMes, onHistorico, onVerDia, onVoltar
   const resultadoRef = React.useRef(null);
   React.useEffect(() => { resultadoRef.current.focus({ preventScroll: true }); }, []);
 
-  const naFaixa = { background: 'none', border: 'none', color: '#FFFFFF', cursor: 'pointer', fontFamily: T.font, minWidth: T.toque, height: T.toque, flexShrink: 0, padding: 0, borderRadius: T.rP };
   const lado = largo ? 36 : computador ? 24 : 16;
   // No computador, sem gasto nenhum a ação vai num cartão logo abaixo da mensagem, em qualquer altura e com ou sem categoria planejada.
-  // Com pouco a mostrar, a mensagem desce e os cartões ficam do tamanho do conteúdo, ao centro: esticados, seriam só vazio
+  // Com pouco a mostrar, tudo fica do tamanho do conteúdo, ao centro, e os cartões, um embaixo do outro, terminam com a folha: esticados, seriam só vazio
   const acaoNoCartao = computador && semGasto;
-  const pouco = computador && !semGasto && altura >= 700 && planejadas.length === 0 && gastosPorCategoria(lancamentosDoCiclo(state)).length <= 2;
-  const respiro = acaoNoCartao ? Math.max(0, Math.round((altura - 380) / 3)) : !pouco ? 0 : Math.round((altura - 640) / 4);
-  const pe = <PeDoFechamento destino={destino} encerrado={encerrado} emLinha={computador} emCartao={acaoNoCartao} onNovoMes={onNovoMes} />;
-  const cartoes = pouco ? { display: 'grid', gap: 24, width: '100%', maxWidth: 1040, margin: '0 auto', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.5fr)', alignItems: 'start' } : computador
-    ? { display: 'grid', gap: 24, flex: '1 0 auto', ...(largo && { maxHeight: 720 }), gridTemplateColumns: !largo ? 'repeat(2, minmax(0, 1fr))' : planejadas.length > 0 ? 'minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr)' : 'minmax(0, 1fr) minmax(0, 1.5fr)' }
+  const quantasCategorias = gastosPorCategoria(lancamentosDoCiclo(state)).length;
+  const pouco = computador && !semGasto && altura >= 700 && planejadas.length === 0 && quantasCategorias <= 2;
+  const respiro = acaoNoCartao ? Math.max(0, Math.round((altura - 520) / 3)) : !pouco ? 0 : Math.round((altura - 640) / 4);
+  const pe = <PeDoFechamento destino={destino} valor={valor} encerrado={encerrado} emLinha={computador} emCartao={acaoNoCartao} onNovoMes={onNovoMes} />;
+  // No largo a folha do resultado é a primeira coluna, com a altura toda; ao lado, para onde foi e os dias, e o planejado embaixo dos dois.
+  // Com poucas categorias o gráfico é que vai para baixo, na largura toda: ao lado dele, o cartão delas teria só vazio. No trilho, cada um na sua linha.
+  const livre = Math.min(largura - 2 * lado, 1768);
+  const alta = largo && altura >= 1000, baixa = altura < 820;
+  const empilha = largo && !pouco && quantasCategorias <= (planejadas.length > 0 ? 3 : alta ? 5 : 4); // ao lado do gráfico, quatro linhas (cinco, numa janela alta) ainda deixariam um quarto do cartão vazio
+  // As colunas vão até o pé, enquanto as linhas da folha e as das categorias, de até 84 px, enchem essa altura
+  const ateOPe = altura - 184; // o título, o respiro e o pé
+  const quantas = !largo || empilha ? 4 : planejadas.length === 0 ? Math.min(7, Math.max(5, Math.floor((ateOPe - 185) / 62) - 1)) : alta ? 7 : baixa && planejadas.length > 3 ? 3 : 4;
+  const linhasDaFolha = parcelas.length + [dia, compra, anterior].filter(Boolean).length, linhasDeCategoria = Math.min(quantasCategorias, quantas + 1);
+  const teto = Math.max(640, Math.min(ateOPe, 280 + 84 * linhasDaFolha, empilha || planejadas.length > 0 ? Infinity : 185 + 84 * linhasDeCategoria));
+  const larguraDaFolha = (!computador ? Math.min(livre, 560) : semGasto ? 720 : pouco ? (Math.min(livre, 1040) - 24) / 2.5 : !largo ? (livre - 24) / 2 : (livre - 24) / 3) - 40;
+  const cartoes = pouco ? { display: 'grid', gap: 24, width: '100%', maxWidth: 1040, margin: '0 auto', gridTemplateColumns: `minmax(0, 1fr) minmax(0, ${largo ? 1.5 : 1}fr)`, gridTemplateRows: 'auto 1fr' }
+    : largo ? { display: 'grid', gap: 24, flex: '1 0 auto', maxHeight: teto, gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 2fr)' }
+    : computador ? { display: 'grid', gap: 24, gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }
     : { display: 'flex', flexDirection: 'column', gap: 16 };
 
-  return (
-    <div className="fade-in tela-do-fechamento" style={{ minHeight: '100%', display: 'flex', flexDirection: 'column', background: T.bg, fontFamily: T.font }}>
-      <FaixaDoTopo sobra={semGasto && !acaoNoCartao ? 32 : 72 + respiro} larguraMax={larguraDoConteudo(formato, 'fechamento')}
-        direita={<>
-          <button onClick={onVoltar} aria-label="Voltar" style={{ ...naFaixa, background: comAlfa(T.tinta, '42'), display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icone nome="esq" /></button>
-          <div style={{ flex: 1, minWidth: 0, fontSize: T.fPeq, fontWeight: 600, lineHeight: 1.35 }}>
-            {encerrado ? <h1 style={{ fontSize: T.fForte, fontWeight: 700 }}>Ciclo encerrado</h1> : <h1 style={{ fontSize: T.fForte, fontWeight: 700 }}>Encerrar o ciclo</h1>}
-            {diaCurto(inicioDate)} a {diaCurto(dataDoDia(state.diasDoMes))} <span style={{ whiteSpace: 'nowrap' }}>· {duracao}</span>
-          </div>
-          <button onClick={onHistorico} style={{ ...naFaixa, fontSize: T.fPeq, fontWeight: 700 }}>Ver histórico</button>
-        </>}
-        abaixo={
-          <div ref={resultadoRef} tabIndex={-1} style={{ textAlign: 'center', paddingTop: respiro }}>
-            <div role="heading" aria-level={2}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: computador ? T.fTela : T.fTitulo, fontWeight: 700, lineHeight: 1.25 }}>
-                {trofeu ? <Flutua chave={`trofeu ${state.dataInicio}`}>🏆</Flutua> : null}
-                {titulo}
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'center', columnGap: 16, fontWeight: 800 }}>
-                {verbo && <span style={{ fontSize: T.fTela, lineHeight: 1.25 }}>{verbo} </span>}
-                <span style={{ fontSize: tamanhoDoNumero(valor, computador && altura >= 860 ? 84 : 64, Math.min(largura, computador ? 1200 : 560) - 2 * lado), letterSpacing: '-0.03em', lineHeight: 1.125, whiteSpace: 'nowrap' }}>{valor}</span>
-              </div>
-              {nota && <div style={{ fontSize: T.fTitulo, fontWeight: 700, lineHeight: 1.25 }}>{nota}</div>}
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0 8px', marginTop: 8, fontSize: computador ? T.fTexto : T.fPeq, fontWeight: 600, lineHeight: 1.5 }}>
-              {parcelas.map(p => <span key={p} style={{ whiteSpace: 'nowrap' }}>{p}</span>)}
-            </div>
-            {faltam && <div style={{ marginTop: 4, fontSize: T.fPeq, fontWeight: 500, lineHeight: 1.4 }}>{faltam}</div>}
-          </div>
-        } />
+  // Linhas discretas: no computador, no pé da folha; no celular, cada uma no cartão do assunto dela
+  const doDia = dia && <DetalheDoFechamento nome="Dia mais caro">{diaCurto(dataDoDia(dia.dia))}, {fmt(dia.gasto)}</DetalheDoFechamento>;
+  const doAnterior = anterior && <DetalheDoFechamento nome="Ciclo anterior">média de {fmt(anterior.media)} por dia{anterior.saldo !== 0 && <>, {verboDoResultado(anterior.saldo).toLowerCase()} {fmt(Math.abs(anterior.saldo))}</>}</DetalheDoFechamento>;
+  const daCompra = compra && <DetalheDoFechamento nome="Maior compra">{compra.descricao || getCat(compra.categoria).label}, {fmt(compra.valor)}</DetalheDoFechamento>;
 
-      {acaoNoCartao && <div style={{ position: 'relative', width: '100%', maxWidth: 720 + 2 * lado, margin: '-48px auto 0', padding: `0 ${lado}px` }}>{pe}</div>}
-      {!semGasto && (
-        <div style={{ position: 'relative', flex: '1 0 auto', width: '100%', maxWidth: 1768 + 2 * lado, margin: '-48px auto 0', display: 'flex', flexDirection: 'column', padding: `0 calc(${lado}px + env(safe-area-inset-right)) 24px calc(${lado}px + env(safe-area-inset-left))` }}>
-          <div style={cartoes}>
-            <CartaoDosGrupos state={state} conta={conta} compra={compra} />
-            <GraficoPorDia state={state} stats={stats} altura={computador ? 160 : 120} largo={computador} cresce={computador} conclusao={conclusaoDosDias(gastosDosDias, stats.valorDiarioBase, quantosGastos, fora)} suave onVerDia={onVerDia}>
-              {(dia || anterior) && <div style={{ marginTop: 16 }}>
-                {dia && <DetalheDoFechamento nome="Dia mais caro">{diaCurto(dataDoDia(dia.dia))}, {fmt(dia.gasto)}</DetalheDoFechamento>}
-                {anterior && <DetalheDoFechamento nome="Ciclo anterior">média de {fmt(anterior.media)} por dia{anterior.saldo !== 0 && <>, {verboDoResultado(anterior.saldo).toLowerCase()} {fmt(Math.abs(anterior.saldo))}</>}</DetalheDoFechamento>}
-              </div>}
-            </GraficoPorDia>
-            {planejadas.length > 0 && <CartaoDoPlanejado categorias={planejadas} encerrado={encerrado} style={computador && !largo ? { gridColumn: '1 / -1' } : {}} />}
+  const doPeriodo = larguraDaFolha < 310 ? diaCurto : diaPorExtenso;
+  const folha = (
+    <section aria-label="Resultado do ciclo" ref={resultadoRef} tabIndex={-1} style={{ borderRadius: T.rG, background: T.card, boxShadow: T.sombraFolha, display: 'flex', flexDirection: 'column', ...(pouco && { gridRow: '1 / 3' }) }}>
+      <CabecalhoDaFolha titulo={`${doPeriodo(inicioDate)} a ${doPeriodo(dataDoDia(state.diasDoMes))}`} direita={duracao} falta={emCentavos(economizado) < 0} respiro="16px 20px">
+        <div role="heading" aria-level={2}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: T.fTitulo, fontWeight: 800, lineHeight: '24px' }}>
+            {titulo}
+            {trofeu ? <Flutua chave={`trofeu ${state.dataInicio}`}><span style={{ fontSize: T.fTela }}>🏆</span></Flutua> : null}
           </div>
+          {verbo && <div style={{ marginTop: 4, fontSize: T.fTexto, lineHeight: '20px' }}>{verbo} </div>}
+          <NumeroGrande valor={Math.abs(economizado)} cor="inherit" maximo={T.nFechamento} largura={larguraDaFolha} style={{ marginTop: 16, marginBottom: nota ? 12 : 4 }} />
+          {nota && <div style={{ fontSize: T.fTexto, lineHeight: '20px' }}>{nota}</div>}
         </div>
-      )}
+      </CabecalhoDaFolha>
+      <div style={{ flex: 1, padding: '8px 20px', display: 'flex', flexDirection: 'column' }}>
+        {faltam && <div style={{ margin: '8px 0', fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}>{faltam}</div>}
+        <div style={{ flex: '1 0 auto', display: 'flex', flexDirection: 'column' }}>
+          {parcelas.map(([nome, quanto, cor], i) => (
+            <div key={nome} style={{ flex: '1 0 auto', ...(computador ? { maxHeight: 84, padding: '12px 0' } : { minHeight: 36 }), display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0 12px', borderTop: i > 0 ? T.border : 'none', fontSize: T.fTexto, lineHeight: '20px', color: T.textSec }}>
+              {nome}<strong style={{ ...VALOR_EM_COLUNA, marginLeft: 'auto', fontWeight: 700, color: cor }}>{quanto}</strong>
+            </div>
+          ))}
+          {computador && !semGasto && <>{doDia}{daCompra}{doAnterior}</>}
+        </div>
+      </div>
+    </section>
+  );
+
+  const grupos = <CartaoDosGrupos state={state} conta={conta} quantas={quantas} detalhe={!computador && daCompra} />;
+  const dias = (
+    <div style={{ display: 'flex', minWidth: 0, flexDirection: 'column', ...(empilha && { flex: '1 0 auto' }), ...(computador && !largo && !pouco && { gridColumn: '1 / -1' }) }}>
+      <GraficoPorDia state={state} stats={stats} altura={baixa && empilha && quantasCategorias > 3 ? 88 : computador && !(baixa && (empilha || pouco || planejadas.length > 3)) ? 160 : 120} largo={computador} cresce={computador} conclusao={conclusaoDosDias(gastosDosDias, stats.valorDiarioBase, quantosGastos, fora)} onVerDia={onVerDia}>
+        {!computador && (dia || anterior) && <div style={{ marginTop: 16 }}>{doDia}{doAnterior}</div>}
+      </GraficoPorDia>
+    </div>
+  );
+  const planejado = planejadas.length > 0 && <CartaoDoPlanejado categorias={planejadas} encerrado={encerrado} colunas={!computador ? 1 : empilha ? (planejadas.length > 3 ? 2 : 1) : Math.min(planejadas.length === 4 ? 2 : planejadas.length, largo ? 3 : 2)} style={{ ...(computador && !largo && { gridColumn: '1 / -1' }), ...(empilha && { flex: '1 1 0', minWidth: 0 }) }} />;
+
+  return (
+    <div className="fade-in tela-do-fechamento" style={{ minHeight: '100%', display: 'flex', flexDirection: 'column', fontFamily: T.font }}>
+      <div style={{ flex: '1 0 auto', width: '100%', maxWidth: (semGasto && computador ? 720 : 1768) + 2 * lado, margin: '0 auto', display: 'flex', flexDirection: 'column', padding: `0 calc(${lado}px + env(safe-area-inset-right)) 24px calc(${lado}px + env(safe-area-inset-left))` }}>
+        <TituloNoPapel titulo={encerrado ? 'Ciclo encerrado' : 'Encerrar o ciclo'} onVoltar={onVoltar} direita={
+          <button onClick={onHistorico} style={{ minHeight: T.toque, flexShrink: 0, padding: 0, border: 'none', borderRadius: T.rP, background: 'none', color: T.linkNoFundo, cursor: 'pointer', fontFamily: T.font, fontSize: T.fTexto, fontWeight: 700 }}>Ver histórico</button>
+        } />
+        {respiro > 0 && <div style={{ height: respiro }} />}
+        <div style={semGasto ? { display: 'grid', gap: 16 } : cartoes}>
+          {folha}
+          {acaoNoCartao && pe}
+          {!semGasto && (
+            <>
+              {largo && !pouco ? (
+                <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 24 }}>
+                  <div style={{ flex: empilha ? '0 0 auto' : '1 0 auto', display: 'grid', gap: 24, gridTemplateColumns: empilha ? `repeat(${planejado ? 2 : 1}, minmax(0, 1fr))` : 'minmax(0, 1fr) minmax(0, 1.25fr)' }}>{grupos}{empilha ? planejado : dias}</div>
+                  {empilha ? dias : planejado}
+                </div>
+              ) : <>{grupos}{dias}{planejado}</>}
+            </>
+          )}
+        </div>
+      </div>
 
       {!acaoNoCartao && pe}
     </div>
@@ -2519,260 +2581,105 @@ function TelaFechamentoCiclo({ state, onNovoMes, onHistorico, onVerDia, onVoltar
 // ═══════════════════════════════════════════════════════════════
 // CalculationBreakdownSheet — janela "Como chegamos aqui?"
 // ═══════════════════════════════════════════════════════════════
-function CalculationBreakdownSheet({ stats, gastosHoje, entradasHoje, cor, onClose }) {
+function CalculationBreakdownSheet({ stats, gastosHoje, entradasHoje, onClose }) {
+  const { largura } = useLayout();
   const conta     = contaDoDia(stats, gastosHoje, entradasHoje);
   const { total } = conta;
   const { titulo: resultTitle, subtitulo: resultSubtitle } = textosDaConta(conta, stats.valorDiarioBase, gastosHoje);
-  const resultPositive = total >= 0;
-  const resultValue    = total < 0 ? `−${fmt(Math.abs(total))}` : fmt(total);
 
   return (
     <Janela titulo="Como chegamos aqui?" onFechar={onClose}>
-      {/* RESULTADO — hero no topo, conclusão antes da prova */}
-      <div style={{
-        borderRadius: T.rM, padding: '16px',
-        background: fundoDoEstado(cor), color: textoCor(cor),
-        border: `1px solid ${comAlfa(cor, '33')}`,
-        display: 'flex', alignItems: 'center', gap: 12,
-        marginBottom: 12,
-      }}>
-        <div style={{
-          width: 36, height: 36, borderRadius: '50%',
-          background: textoCor(cor),
-          display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-        }}>
-          {resultPositive
-            ? <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2.5 8.5l4 4 7-8" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
-            : <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 3v6M8 11.5v1" stroke="#fff" strokeWidth="2.2" strokeLinecap="round"/></svg>
-          }
-        </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: T.fTexto, fontWeight: 700 }}>{resultTitle}</div>
-          <div style={{ fontSize: T.fPeq, marginTop: 1, lineHeight: '16px' }}>{resultSubtitle}</div>
-        </div>
-        <div style={{ fontSize: T.fForte, fontWeight: 800, flexShrink: 0 }}>{resultValue}</div>
-      </div>
-
-      <LinhasDaConta stats={stats} gastosHoje={gastosHoje} entradasHoje={entradasHoje} cor={cor} />
+      {/* A conclusão antes da prova */}
+      <div style={{ fontSize: T.fTexto, lineHeight: '20px' }}>{resultTitle}</div>
+      <NumeroGrande valor={total} maximo={T.nTotal} largura={Math.min(largura, 480) - 56} style={{ margin: '8px 0' }} />
+      <div style={{ marginBottom: 12, fontSize: T.fPeq, lineHeight: '20px', color: T.textSec }}>{resultSubtitle}</div>
+      <LinhasDaConta explicada stats={stats} gastosHoje={gastosHoje} entradasHoje={entradasHoje} />
     </Janela>
   );
 }
 
 // As linhas de "Como chegamos aqui?": a nota, quando há, e a soma que chega ao número do painel.
-// `simples`: sem ícones nem explicações, para dentro do cartão do dia no computador. `cor`: a do número grande do painel, que é este resultado.
-function LinhasDaConta({ stats, gastosHoje, entradasHoje, cor, simples = false, folgada = false }) {
+// `explicada`: com o que cada linha quer dizer, na janela. `folgada`: linhas mais altas, no cartão do dia do computador.
+// Cota e margem são medidas e ficam na cor do texto; entrada em verde, gasto e "o que passou" em vermelho. O sinal diz o mesmo.
+// `folgada`: a altura máxima de cada linha, quando elas dividem a que sobra.
+function LinhasDaConta({ stats, gastosHoje, entradasHoje, explicada = false, folgada = 0 }) {
   const conta     = contaDoDia(stats, gastosHoje, entradasHoje);
   const { total } = conta;
   const { titulo: resultTitle, nota } = textosDaConta(conta, stats.valorDiarioBase, gastosHoje);
-  const resultValue    = total < 0 ? `−${fmt(Math.abs(total))}` : fmt(total);
+  const corDaLinha = ({ id, valor }) => id === 'entradas' || id === 'gasto' || valor < 0 ? corDoDinheiro(valor) : T.text;
 
-  // Valor de uma linha da soma, com o sinal; zero fica sem sinal
-  const comSinal = v => v === 0 ? fmt(0) : `${v > 0 ? '+' : '−'} ${fmt(Math.abs(v))}`;
+  const explicacoes = explicada ? { cota: 'Valor planejado para hoje', gasto: `Lançamentos de hoje, ${fmtDate(hojeDoApp())}` } : {};
 
-  // No cartão do dia: só rótulo e valor, com o total em destaque
-  if (simples) return (
-    <div style={folgada ? { flex: 1, display: 'flex', flexDirection: 'column' } : undefined}>
-      {conta.linhas.map(({ id, rotulo, valor }, i) => (
-        <div key={id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44, ...(folgada && { flex: '1 0 auto', maxHeight: 72 }), borderTop: i > 0 ? T.border : 'none', fontSize: T.fTexto, lineHeight: 1.4 }}>
-          <span style={{ fontWeight: 500, color: T.textSec }}>{rotulo}</span>
-          <strong style={{ flexShrink: 0, fontWeight: 700, color: T.text }}>{comSinal(valor)}</strong>
+  return (
+    <div style={folgada > 0 ? { flex: 1, display: 'flex', flexDirection: 'column' } : undefined}>
+      {conta.linhas.map((linha, i) => (
+        <div key={linha.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 44, ...(folgada > 0 && { flex: '1 0 auto', maxHeight: folgada }), borderTop: i > 0 ? T.border : 'none', fontSize: T.fTexto, lineHeight: '20px' }}>
+          <span style={{ flex: '1 1 0', minWidth: 'min-content', color: T.textSec, padding: explicada ? '8px 0' : 0 }}>{linha.rotulo}{explicacoes[linha.id] && <span style={{ display: 'block', fontSize: T.fPeq, lineHeight: '18px' }}>{explicacoes[linha.id]}</span>}</span>
+          <strong style={{ ...VALOR_EM_COLUNA, flexShrink: 0, marginLeft: 'auto', fontWeight: 700, color: corDaLinha(linha) }}>{comSinal(linha.valor)}</strong>
         </div>
       ))}
       <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 52, margin: '4px -12px 0', padding: '0 12px', borderRadius: T.rP,
-        background: fundoDoEstado(cor), color: textoCor(cor), fontSize: T.fTexto, fontWeight: 700,
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 52, flexShrink: 0, borderTop: `2px solid ${T.text}`,
+        color: T.text, fontSize: T.fTexto, fontWeight: 700,
       }}>
         <span>{resultTitle}</span>
-        <strong style={{ flexShrink: 0, fontSize: T.fTitulo, fontWeight: 800 }}>{resultValue}</strong>
+        <strong style={{ ...VALOR_EM_COLUNA, flexShrink: 0, fontSize: T.fTitulo, fontWeight: 800, color: corDoSaldo(total) }}>{semMais(total)}</strong>
       </div>
-      {nota && <div style={{ marginTop: 12, fontSize: T.fPeq, fontWeight: 500, lineHeight: 1.45, color: T.textSec }}>{nota}</div>}
+      {nota && <div style={{ marginTop: 4, fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}>{nota}</div>}
     </div>
-  );
-
-  // `marca`: o desenho de dentro do círculo
-  const circulo = (fundo, cor, marca) => (
-    <div style={{
-      width: 36, height: 36, borderRadius: '50%', flexShrink: 0,
-      background: fundo, border: `1.5px solid ${cor}`, color: textoCor(cor),
-      display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: T.fForte, fontWeight: 700,
-    }}>{marca}</div>
-  );
-
-  const CalcRow = ({ icon, title, subtitle, value, valueColor }) => (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 0', borderBottom: T.border }}>
-      {icon}
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: T.fTexto, fontWeight: 600, color: T.text }}>{title}</div>
-        {subtitle && <div style={{ fontSize: T.fPeq, color: T.textSec, marginTop: 1 }}>{subtitle}</div>}
-      </div>
-      <div style={{ fontSize: T.fTexto, fontWeight: 700, color: textoCor(valueColor || T.text), flexShrink: 0 }}>{value}</div>
-    </div>
-  );
-
-  const DESENHOS = {
-    folga: conta.linhas.some(l => l.id === 'folga' && l.valor > 0)
-      ? circulo(T.greenLight, T.green, <Icone nome="carteira" tamanho={18} />)
-      : circulo(T.redLight, T.red, <Icone nome="cima" tamanho={18} />),
-    entradas: circulo(T.greenLight, T.green, <Icone nome="mais" tamanho={18} />),
-    cota: circulo(T.marcaClara, T.marca, <Icone nome="agenda" tamanho={18} />),
-    gasto: circulo(T.redLight, T.red, <Icone nome="menos" tamanho={18} />),
-  };
-  const SUBTITULOS = {
-    cota: 'Valor planejado para hoje',
-    gasto: `lançamentos de hoje, ${hojeDoApp().toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'})}`,
-  };
-
-  return (
-    <>
-      {/* CONTEXTO — sobe para acima das linhas, só quando há nota (ver textosDaConta) */}
-      {nota && (
-        <div style={{
-          borderRadius: T.rP, padding: '12px 16px', marginBottom: 4,
-          background: T.marcaClara, border: `1px solid ${comAlfa(T.marca, '26')}`,
-          display: 'flex', alignItems: 'flex-start', gap: 8,
-        }}>
-          <span style={{ fontSize: T.fPeq, color: T.marcaTexto, fontWeight: 800, flexShrink: 0, marginTop: 1 }}>i</span>
-          <div style={{ fontSize: T.fPeq, color: T.marcaTexto, lineHeight: '17px' }}>
-            {nota}
-          </div>
-        </div>
-      )}
-
-      {/* LINHAS DE CÁLCULO — prova da conta */}
-      <div>
-
-        {conta.linhas.map(({ id, rotulo, valor }) => (
-          <CalcRow
-            key={id}
-            icon={DESENHOS[id]}
-            title={rotulo}
-            subtitle={SUBTITULOS[id]}
-            value={comSinal(valor)}
-            valueColor={id === 'cota' ? T.text : id === 'gasto' || valor < 0 ? T.red : T.green}
-          />
-        ))}
-
-        {/* Resultado — o mesmo rótulo e valor do bloco do alto */}
-        <CalcRow
-          icon={circulo(fundoDoEstado(cor), cor, '=')}
-          title={resultTitle}
-          value={resultValue}
-          valueColor={cor}
-        />
-
-      </div>
-    </>
   );
 }
 
-// ─── UsoDoDiaBar — barra de uso do dia (drena direita → esquerda) ─────────────
-// `cota`, `divida` e `comEntrada`: ver partesDoUso
-function UsoDoDiaBar({ base, accBufferStart, gastosHoje, cota = base, divida = 0, comEntrada = false }) {
-  const totalCapacity = base + accBufferStart;
-  if (cota + totalCapacity === 0) return null;
+// ─── UsoDoDiaBar — para onde foi o que havia hoje ─────────────────────────────
+// Da esquerda para a direita: a margem (amarela; listrada na parte usada), o gasto dentro da cota (cheio), o que resta dela
+// (vazado) e, quando passou de tudo, o excedente em vinho. O gasto consome primeiro a cota e depois a margem.
+// Os valores vêm de partesDoUso: em `base`, a cota já somou o que entrou hoje (`comEntrada`) e perdeu o que passou nos outros dias;
+// o que nem ela cobriu (`divida`) é excedente, mesmo sem gasto hoje. A barra nunca promete mais que o "Disponível hoje".
+function UsoDoDiaBar({ base, accBufferStart, gastosHoje, cota: cotaDoDia = base, divida = 0, comEntrada = false }) {
+  if (base + accBufferStart + cotaDoDia === 0) return null;
+  const { margemLivre, margemUsada, usado, restante, excedente } = pedacosDoUso({ base, accBufferStart, gastosHoje, divida });
+  const daCota = comEntrada ? 'cota + entradas' : 'cota';
 
-  const passou       = Math.round((divida + gastosHoje - totalCapacity) * 100) > 0; // em centavos: um resto de conta não é excedente
-  const emMargem     = gastosHoje > base && !passou;
-  const semGastos    = gastosHoje === 0;
-  const excedente    = Math.max(0, divida + gastosHoje - totalCapacity);
-  const cotaRestante = Math.max(0, base - gastosHoje);
-  const margRestante = Math.max(0, accBufferStart - Math.max(0, gastosHoje - base));
+  const partes = [
+    [margemLivre, { background: T.margem, border: `1px solid ${T.margemBorda}` }, 'margem que resta'],
+    [margemUsada, { background: T.margemUsada, border: `1px solid ${T.margemBorda}` }, 'margem usada'],
+    [usado, { background: T.marca }, `${daCota}, já gasto`],
+    [restante, { background: T.card, boxShadow: T.contornoDaBarra }, `${daCota}, o que resta`],
+    [excedente, { background: T.vinho }, 'acima de tudo o que havia'],
+  ].filter(([valor]) => valor > 0);
+  const ponta = (i, n) => `${i === 0 ? T.rBarra : T.rEmenda}px ${i === n - 1 ? T.rBarra : T.rEmenda}px ${i === n - 1 ? T.rBarra : T.rEmenda}px ${i === 0 ? T.rBarra : T.rEmenda}px`;
 
-  // buffZonePct: posição do delimitador margem/cota (% da esquerda, fixo)
-  const buffZonePct  = (accBufferStart / (totalCapacity || 1)) * 100;
-  // remainingPct: onde termina a parte colorida (borda direita do restante)
-  const remainingPct = Math.max(0, (totalCapacity - gastosHoje) / (totalCapacity || 1) * 100);
-  const balloonColor = passou ? T.red : emMargem ? T.yellow : T.marca;
-  const gastei = `Gastei ${fmt(gastosHoje)}`;
-  // O balão fica centrado no fim do restante e encosta na borda em vez de sair da barra (em "passou", à esquerda)
-  const meioBalao = Math.ceil(gastei.length * 3.2) + 12;
-  const dentro = folga => `clamp(${folga}px, ${remainingPct}%, calc(100% - ${folga}px))`;
-
-  const margemAcabou = emMargem && Math.round(margRestante * 100) === 0;
-
-  const pes = passou
-    ? (accBufferStart > 0
-        ? [[excedente, 'excedente', T.redText], [accBufferStart, 'margem usada', T.redText], [base, comEntrada ? 'cota + entradas' : 'cota do dia', T.redText]]
-        : [[excedente, 'excedente', T.redText], [0, 'margem', T.text], [0, 'restante de hoje', T.text]])
-    : [
-        ...(accBufferStart > 0 ? [margemAcabou ? [accBufferStart, 'margem usada', T.yellowText] : [margRestante, 'margem', textoCor(emMargem ? T.yellow : T.green)]] : []),
-        [cotaRestante, 'restante de hoje', cotaRestante > 0 ? T.marcaTexto : T.text],
-      ];
-  const valoresLongos = pes.map(([valor]) => fmt(valor)).join('').length > 30; // três valores grandes não cabem no celular estreito
+  // Um nome para cada parte, na ordem delas: são três, no máximo
+  const pes = [
+    [margemLivre, 'margem'],
+    [margemUsada, 'margem usada'],
+    [usado, comEntrada ? 'cota + entradas' : 'cota usada'],
+    [restante, 'restante de hoje'],
+    [excedente, 'excedente'],
+  ].filter(([valor]) => valor > 0);
+  if (!pes.length) pes.push([0, 'restante de hoje']); // os outros dias levaram a cota de hoje, na conta exata
+  const letras = pes.map(([valor]) => fmt(valor)).join('').length; // três valores grandes não cabem no celular estreito
 
   return (
     <div>
-      <div style={{ fontSize: T.fPeq, fontWeight: 700, color: T.textSec }}>Uso do dia</div>
-      {semGastos && (
-        <div style={{ fontSize: T.fPeq, color: T.textTer, fontWeight: 500, marginTop: 4 }}>
-          Sem gastos hoje ainda
-        </div>
-      )}
-
-      <div style={{ position: 'relative', marginTop: 12, paddingTop: semGastos ? 0 : 32 }}>
-
-        {!semGastos && (
-          <>
-            <div style={{
-              position: 'absolute', top: 0, zIndex: 5, pointerEvents: 'none', ...(passou ? { left: 0 } : { left: dentro(meioBalao), transform: 'translateX(-50%)' }),
-              background: textoCor(balloonColor), color: '#FFFFFF', fontSize: T.fPeq, fontWeight: 800, lineHeight: '16px',
-              padding: '4px 12px', borderRadius: T.rPilula, whiteSpace: 'nowrap',
-            }}>{gastei}</div>
-            <div style={{
-              position: 'absolute', left: passou ? meioBalao : dentro(16), top: 23, transform: 'translateX(-50%)', pointerEvents: 'none',
-              borderLeft: '6px solid transparent', borderRight: '6px solid transparent', borderTop: `6px solid ${textoCor(balloonColor)}`,
-            }} />
-          </>
-        )}
-
-        {/* Barra */}
-        <div style={{ position: 'relative', height: 14, borderRadius: T.rPilula, overflow: 'hidden', background: T.trilhoDaBarra }}>
-          {passou ? (
-            accBufferStart > 0 ? (
-              /* 3 zonas: excedente | folga | cota */
-              <div style={{ display: 'flex', gap: 2, height: '100%', background: T.card }}>
-                <div style={{ flex: excedente, background: T.redText, minWidth: 8 }} />
-                <div style={{ flex: accBufferStart, background: T.red }} />
-                <div style={{ flex: base, background: comAlfa(T.red, '80') }} />
-              </div>
-            ) : (
-              /* sem reserva: apenas barra vermelha plana */
-              <div style={{ position: 'absolute', inset: 0, background: T.red }} />
-            )
-          ) : (
-            <>
-              {/* Margem restante — verde (é folga); amarela só quando está sendo usada hoje */}
-              {accBufferStart > 0 && (
-                <div style={{
-                  position: 'absolute', left: 0, top: 0, bottom: 0,
-                  width: `${emMargem ? remainingPct : buffZonePct}%`,
-                  background: emMargem ? T.yellow : T.green,
-                }} />
-              )}
-              {/* Cota restante (marca) — após a zona de margem */}
-              {!emMargem && cotaRestante > 0 && (
-                <div style={{
-                  position: 'absolute',
-                  left: `${buffZonePct}%`, top: 0, bottom: 0,
-                  width: `${(cotaRestante / totalCapacity) * 100}%`,
-                  background: T.marca,
-                }} />
-              )}
-              {/* Delimitador margem/cota */}
-              {accBufferStart > 0 && <div style={{ position: 'absolute', left: `${buffZonePct}%`, top: 0, bottom: 0, width: 2, transform: 'translateX(-50%)', background: T.card }} />}
-            </>
-          )}
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${pes.length}, auto)`, justifyContent: 'space-between', gap: 8, marginTop: 8 }}>
-          {pes.map(([valor, rotulo, cor], i) => (
-            <div key={rotulo} style={{ textAlign: i === 0 ? 'left' : i === pes.length - 1 ? 'right' : 'center' }}>
-              <div style={{ fontSize: valoresLongos ? T.fPeq : T.fTexto, fontWeight: 800, color: cor, whiteSpace: 'nowrap' }}>{fmt(valor)}</div>
-              <div style={{ fontSize: T.fPeq, fontWeight: 500, color: T.textSec }}>{rotulo}</div>
-            </div>
-          ))}
-        </div>
-
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: '0 12px', fontSize: T.fPeq, lineHeight: '20px', color: T.textSec }}>
+        <span>Uso do dia</span>
+        {gastosHoje > 0
+          ? <span style={{ whiteSpace: 'nowrap' }}>Gastei <strong style={{ ...VALOR_EM_COLUNA, fontSize: T.fTexto, fontWeight: 700, color: corDoDinheiro(-gastosHoje) }}>{fmt(gastosHoje)}</strong></span>
+          : <span>Sem gastos hoje ainda</span>}
+      </div>
+      <div role="img" aria-label={!partes.length ? 'Não resta nada para hoje.' : `Na barra: ${partes.map(([valor, , parte]) => `${parte}, ${fmt(valor)}`).join('; ')}.`} style={{ display: 'flex', gap: 2, height: 14, margin: '8px 0' }}>
+        {!partes.length && <div style={{ flex: 1, borderRadius: T.rBarra, background: T.card, boxShadow: T.contornoDaBarra }} />}
+        {partes.map(([valor, desenho], i) => <div key={i} style={{ flex: `${valor} 1 0px`, minWidth: 8, borderRadius: ponta(i, partes.length), ...desenho }} />)}
+      </div>
+      {/* Cada nome cresce como a parte dele, para ficar embaixo dela; o que não cabe desce */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px' }}>
+        {pes.map(([valor, rotulo], i) => (
+          <div key={rotulo} style={{ flex: `${valor} 1 auto`, textAlign: i === 0 ? 'left' : i === pes.length - 1 ? 'right' : 'center' }}>
+            <div style={{ ...VALOR_EM_COLUNA, textAlign: 'inherit', fontSize: letras > 26 ? T.fPeq : T.fTexto, lineHeight: '20px', fontWeight: 700, color: T.text }}>{fmt(valor)}</div>
+            <div style={{ fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}>{rotulo}</div>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -2782,11 +2689,11 @@ function UsoDoDiaBar({ base, accBufferStart, gastosHoje, cota = base, divida = 0
 // TELA 2 — Painel principal  (v4 — hierarquia reestruturada)
 // ═══════════════════════════════════════════════════════════════
 // Molde dos avisos do painel: ícone num quadrado, título, texto e, em `children`, os botões.
-function CartaoDeAviso({ icone, corDoIcone = T.marcaTexto, fundoDoIcone = T.marcaClara, titulo, texto, corDoTexto = T.textSec, children }) {
+function CartaoDeAviso({ icone, corDoIcone = T.marcaTexto, titulo, texto, corDoTexto = T.textSec, children }) {
   return (
     <Card style={{ padding: 16 }}>
       <div style={{ display: 'flex', gap: 12, alignItems: titulo ? 'flex-start' : 'center', textAlign: 'left' }}>
-        <div aria-hidden="true" style={{ width: 40, height: 40, flexShrink: 0, borderRadius: T.rP, background: fundoDoIcone, color: corDoIcone, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: T.fTitulo }}>{icone}</div>
+        <div aria-hidden="true" style={{ width: 24, flexShrink: 0, color: corDoIcone, display: 'flex', justifyContent: 'center' }}>{icone}</div>
         <div style={{ flex: 1, minWidth: 0 }}>
           {titulo && <div style={{ fontSize: T.fForte, fontWeight: 800, lineHeight: 1.25, color: T.text }}>{titulo}</div>}
           <div style={{ fontSize: T.fTexto, fontWeight: 500, lineHeight: 1.45, color: corDoTexto, marginTop: titulo ? 4 : 0 }}>{texto}</div>
@@ -2800,14 +2707,14 @@ function CartaoDeAviso({ icone, corDoIcone = T.marcaTexto, fundoDoIcone = T.marc
 function BotaoDeAviso({ principal = false, onClick, children }) {
   return (
     <button onClick={onClick} style={{
-      minHeight: T.toque, padding: '0 16px', borderRadius: T.rPilula, border: `1px solid ${principal ? T.marcaTexto : T.marcaMedia}`, cursor: 'pointer',
-      background: principal ? T.marcaTexto : T.card, color: principal ? '#FFFFFF' : T.tinta, fontSize: T.fTexto, fontWeight: 800, fontFamily: T.font,
+      minHeight: T.toque, padding: '0 16px', borderRadius: T.rP, border: 'none', boxShadow: principal ? 'none' : T.contorno, cursor: 'pointer',
+      background: principal ? T.marcaTexto : T.card, color: principal ? '#FFFFFF' : T.marcaTexto, fontSize: T.fTexto, fontWeight: 800, fontFamily: T.font,
     }}>{children}</button>
   );
 }
 
 // Aviso que é um botão inteiro: só o molde aparece. O anel de foco vai por dentro: o cartão pode estar sobre a faixa do topo.
-const BOTAO_DE_CARTAO = { display: 'block', width: '100%', padding: 0, border: 'none', borderRadius: T.rM, background: 'none', cursor: 'pointer', fontFamily: T.font, outlineOffset: -4 };
+const BOTAO_DE_CARTAO = { display: 'block', width: '100%', padding: 0, border: 'none', borderRadius: T.rG, background: 'none', cursor: 'pointer', fontFamily: T.font, outlineOffset: -4 };
 
 function LembreteBackup({ onBackup, onAdiar }) {
   return (
@@ -2825,7 +2732,7 @@ function LembreteBackup({ onBackup, onAdiar }) {
 function LembreteDeTrazer({ onTerminar }) {
   return (
     <div className="fade-in" role="status">
-      <CartaoDeAviso icone={<Icone nome="pasta" tamanho={20} />} corDoIcone={T.yellowText} fundoDoIcone={T.yellowLight}
+      <CartaoDeAviso icone={<Icone nome="pasta" tamanho={20} />} corDoIcone={T.yellowText}
         titulo="Falta trazer parte dos dados" texto="Até terminar, os valores podem estar incompletos.">
         <BotaoDeAviso principal onClick={onTerminar}>Terminar agora</BotaoDeAviso>
       </CartaoDeAviso>
@@ -2840,10 +2747,10 @@ function AvisoDeEnvio({ aviso, onReenviar }) {
       {aviso.tipo === 'erro'
         ? (
           <button onClick={onReenviar} style={BOTAO_DE_CARTAO}>
-            <CartaoDeAviso icone={<Icone nome="info" tamanho={20} />} corDoIcone={T.redText} fundoDoIcone={T.redLight} texto={aviso.texto} corDoTexto={T.redText} />
+            <CartaoDeAviso icone={<Icone nome="info" tamanho={20} />} corDoIcone={T.redText} texto={aviso.texto} corDoTexto={T.redText} />
           </button>
         )
-        : <CartaoDeAviso icone={<Icone nome="subir" tamanho={20} />} corDoIcone={T.textSec} fundoDoIcone={T.bgAlt} texto={aviso.texto} />}
+        : <CartaoDeAviso icone={<Icone nome="subir" tamanho={20} />} corDoIcone={T.textSec} texto={aviso.texto} />}
     </div>
   );
 }
@@ -2880,9 +2787,9 @@ function useAlturaLivre(cresce, minimo) {
 
 // ─── GraficoDoCiclo — gasto acumulado contra o planejado ──────────────────────
 // Sem cor de estado: quem diz se está bem ou mal são o número e a etiqueta. Só no computador.
-function GraficoDoCiclo({ state, stats, cresce = false }) {
+function GraficoDoCiclo({ state, stats, cresce = false, minima = 168 }) {
   const [ref, largura] = useLarguraNaTela(456);
-  const livre = useAlturaLivre(cresce, 168);
+  const livre = useAlturaLivre(cresce, minima);
   const altura = cresce ? livre.altura : largura > 600 ? 240 : null; // numa coluna larga, a proporção o deixaria alto demais
   const { u, topo, chao, alto, planejada, real, projetada, xHoje, yHoje, yPlanejado, rotulos, eixo } = React.useMemo(
     () => desenhoDoCiclo(pontosDoAcumulado(state, stats), stats, largura, altura), [state, stats, largura, altura]);
@@ -2891,12 +2798,12 @@ function GraficoDoCiclo({ state, stats, cresce = false }) {
   const chama = useUmaVez('hoje no gráfico'); // "você está aqui"
   const legenda = [['Gasto real', `3px solid ${T.marca}`], [stats.totalEntradas > 0 ? 'Planejado + entradas' : 'Planejado', `2px dashed ${T.textTer}`], ...(projetada.length ? [['No ritmo atual', `3px dotted ${T.marca}`]] : [])];
   return (
-    <div style={{ marginTop: 20, ...(cresce && { flex: '1 0 auto', display: 'flex', flexDirection: 'column' }) }}>
+    <div style={{ marginTop: 16, ...(cresce && { flex: '1 0 auto', display: 'flex', flexDirection: 'column' }) }}>
       <div ref={e => { ref.current = e; livre.ref.current = e; }} style={livre.estilo}>
         <svg viewBox={`0 0 456 ${alto}`} role="img" aria-label="Gasto acumulado no ciclo comparado com o planejado"
-          style={{ display: 'block', width: '100%', overflow: 'visible', fontFamily: T.font, fontSize: T.fPeq * u, fontWeight: 500 }}>
+          style={{ display: 'block', width: '100%', overflow: 'visible', fontFamily: T.font, fontSize: T.fPeq * u, fontWeight: 400 }}>
           <g stroke={T.sep} strokeWidth={u}>
-            <path d={`M6 ${chao}H450`} />
+            <path d={`M6 ${chao}H450`} stroke={T.campo} />
             <path d={`M6 ${yPlanejado}H450`} strokeDasharray={`${2 * u} ${5 * u}`} />
             {!encerrado && <path d={`M${xHoje} ${topo}V${chao}`} stroke={T.marcaMedia} strokeDasharray={`${3 * u} ${4 * u}`} />}
           </g>
@@ -2913,7 +2820,7 @@ function GraficoDoCiclo({ state, stats, cresce = false }) {
           ))}
         </svg>
       </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', marginTop: 16, fontSize: T.fPeq, fontWeight: 500, color: T.textSec }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', marginTop: 12, fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}>
         {legenda.map(([rotulo, traco]) => (
           <span key={rotulo} style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             <span aria-hidden="true" style={{ width: 16, borderTop: traco }} />{rotulo}
@@ -2930,8 +2837,7 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
   const { formato, largura, altura } = useLayout();
   const computador = formato !== 'celular';
   const hoje = hojeDoApp();
-  const dataHoje = hoje.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'long' });
-  const dataHojeDisplay = (dataHoje.charAt(0).toUpperCase() + dataHoje.slice(1)).replace('.,', ',').replace(/\.(\s|$)/, '$1');
+  const diaDaSemana = hoje.toLocaleDateString('pt-BR', { weekday: 'long' });
   const margemAteHoje = stats.disponivelHoje;
   const ratioMargem = stats.valorDiarioBase > 0 ? margemAteHoje / stats.valorDiarioBase : 0;
   const orcamentoUsadoPct = state.valorMensal > 0 ? (stats.totalGastos / (state.valorMensal + stats.totalEntradas)) * 100 : 0;
@@ -2945,47 +2851,55 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
   const naoComecou = stats.diasParaComecar > 0; // ainda não há "hoje": o cartão diz quando começa
   const semDia = encerrado || naoComecou;
   React.useEffect(() => { if (contaAberta && semDia) onFecharConta(); }, [contaAberta, semDia]); // o dia virou com a conta aberta
-  const statusLabel = naoComecou ? textoDosDiasRestantes(stats) : state.transacoes.length === 0 && !encerrado ? 'Hoje' : (statusObj.pill || 'No plano');
+  const statusLabel = naoComecou ? textoDosDiasRestantes(stats) : statusObj.pill || 'No plano';
   const statusColor = naoComecou ? T.noPlano : { vermelho: T.red, amarelo: T.yellow, azul: T.noPlano, verde: T.green, navy: T.tinta }[statusObj.nivel] || T.noPlano;
-
-  const corDoNumero = naoComecou || (state.transacoes.length === 0 && !encerrado) ? T.text : statusColor; // a do número grande e a do resultado da conta
 
   const pct          = Math.min(orcamentoUsadoPct, 100);
   const flashColor   = flashType ? T.marca : null;
   const rhythm       = getPlanRhythmStatus(stats);
   const botaoCheio = {
-    height: computador ? 68 : 64, border: 'none', borderRadius: T.rPilula, cursor: 'pointer', background: T.gradBotao, boxShadow: T.sombraBotao,
-    color: '#FFFFFF', fontSize: T.fTitulo, fontWeight: 800, fontFamily: T.font, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+    height: 56, border: 'none', borderRadius: T.rM, cursor: 'pointer', background: T.marcaTexto,
+    color: '#FFFFFF', fontSize: T.fTexto, fontWeight: 800, fontFamily: T.font, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
   };
   const justo = formato === 'largo' && altura < 960; // o cartão do dia mais junto, para caber em 900 px de altura
-  const respiro = justo ? 20 : 32, entre = justo ? 16 : formato === 'largo' ? 32 : 24;
-  // Até onde as três colunas descem juntas: o que o cartão do dia enche sem abrir vazios. São 680 fora da conta, 72 por linha dela
-  // e 58 do conselho para equilibrar. Numa janela mais alta, sobra fundo embaixo das três.
-  const linhasDaConta = contaDoDia(stats, gastosHoje, entradasHoje).linhas.length;
-  const tetoDoPainel = encerrado ? 700 : 680 + 72 * linhasDaConta + (stats.disponivelHoje < 0 && stats.metaRecuperacaoDiaria !== null ? 58 : 0);
-  const numero = naoComecou ? janelaDoCiclo(state).inicioDate.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' }) : fmt(stats.disponivelHoje);
-  const tamanhoNumero = formato === 'celular'
-    ? tamanhoDoNumero(numero, T.fNumero, Math.min(largura, 560) - 80)
-    : tamanhoDoNumero(numero, justo ? 64 : 84, Math.floor(colunaDoDia(formato, largura)) - 2 * respiro);
-  // Celular deitado, com recorte: `innerWidth` inclui os dois lados, e cada coluna perde metade deles; o número perde na mesma proporção
-  const recorte = formato === 'trilho' ? (tamanhoNumero / (colunaDoDia(formato, largura) - 64) / 2).toFixed(4) : 0;
+  const alta = formato === 'largo' && altura >= 860 && !naoComecou; // um monitor de 1920×1080 deixa de 900 a 950 px para a página: as três colunas vão até perto do pé da janela
+  const solta = alta && !justo && !semDia; // e, com ela inteira, o cartão do dia respira mais
+  const baixinha = formato === 'largo' && altura < 800; // 1366×768: um pouco menos em cada bloco, para caber sem rolar
+  const entre = baixinha ? 12 : !computador || justo ? 16 : formato === 'largo' ? 32 : 20;
+  // Até onde as três colunas descem juntas: o que o cartão do dia enche sem abrir vazios. São 72 por linha da conta (`alta`: 96) e, fora dela, 492
+  // (532 sem `justo`, 568 em `solta`), 44 da faixa ou da frase e 90 do conselho para equilibrar. Numa janela mais alta, sobra papel embaixo das três.
+  const conta = contaDoDia(stats, gastosHoje, entradasHoje), linhasDaConta = conta.linhas.length;
+  const textosDoDia = textosDaConta(conta, stats.valorDiarioBase, gastosHoje);
+  const deAntes = conta.linhas.find(l => l.id === 'folga')?.valor ?? 0; // a margem dos dias anteriores, sem o que entrou hoje
+  const semLancamentos = state.transacoes.length === 0 && !semDia;
+  const comFaixa = !semDia && !semLancamentos && deAntes > 0 && !passouDaCota(gastosHoje, stats.valorDiarioBase);
+  const comeco = naoComecou ? janelaDoCiclo(state).inicioDate.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' }) : null;
+  const frase = naoComecou ? `Sua cota vai ser de ${fmt(stats.valorDiarioBase)} por dia. O que você lançar antes disso fica fora do ciclo.` : semLancamentos ? 'Registre seu primeiro gasto para acompanhar o dia.' : fraseDoDia(stats, statusObj, gastosHoje);
+  const altoDaLinha = !alta ? 72 : linhasDaConta < 3 ? 120 : 96;
+  const foraDaConta = (justo ? 492 : solta ? 568 : 532) + (comFaixa ? 44 : 0) + (frase ? 44 : 0) + (stats.disponivelHoje < 0 && stats.metaRecuperacaoDiaria !== null ? 90 : 0);
+  const larguraDoNumero = formato === 'celular' ? Math.min(largura, 560) - 72 : Math.floor(colunaDoDia(formato, largura)) - 40;
   const recentes = [...state.transacoes].sort((a, b) => new Date(b.data) - new Date(a.data));
-  const larguraDaLista = formato === 'largo' ? Math.min((larguraDaGrade(largura) - 48 - colunaDoDia(formato, largura)) / 2, 520) : colunaDoDia(formato, largura);
-  const estreito = larguraDaLista < 350; // ao lado dos dois botões, o valor não caberia na linha do nome
-  const linhaInteira = !computador || estreito; // a linha é um botão que abre para editar, e excluir fica lá dentro
   // As três colunas vão juntas até o pé da janela, ou até a mais alta: os gráficos crescem e a lista mostra mais linhas.
   // Com o ciclo encerrado o cartão do dia é curto: "Esta semana" desce para baixo dele, e o resumo fica com a altura toda.
-  const juntas = formato === 'largo' && !estreito && !naoComecou; // sem o dia, o cartão é curto: cada coluna fica do tamanho dela
-  const linhas = juntas ? linhasDoPainel(Math.min(altura, tetoDoPainel + TOPO_DO_PAINEL + PE_DO_PAINEL)) : 10;
+  // Com poucos lançamentos a lista não enche uma coluna: ela divide a parte de baixo com um gráfico ou, encerrado o ciclo, fica
+  // embaixo do cartão do dia.
+  const larguraPadrao = formato === 'largo' ? (larguraDaGrade(largura) - 48 - colunaDoDia(formato, largura)) / 2 : colunaDoDia(formato, largura);
+  const juntas = formato === 'largo' && larguraPadrao >= 350 && !naoComecou; // sem o dia, o cartão é curto: cada coluna fica do tamanho dela
+  const paraPoucos = semDia ? Math.min(altura, 899) : altura;
+  const curta = juntas && poucosNoPainel(recentes.length, paraPoucos);
+  // Encerrado, quem diz até onde as colunas vão é a lista: 100 por linha, e 400 do cartão do dia quando ela fica embaixo dele
+  const tetoDoPainel = !encerrado ? foraDaConta + altoDaLinha * linhasDaConta : !alta ? 700 : Math.max(700, Math.min(900, 80 + 100 * recentes.length + (curta ? 400 : 0)));
+  const cabem = juntas ? linhasDoPainel(Math.min(altura, tetoDoPainel + TOPO_DO_PAINEL + PE_DO_PAINEL)) : 10;
+  const linhas = curta ? linhasComPoucos(paraPoucos) : cabem;
+  const incompleta = juntas && !curta && !alta && recentes.length < cabem - 1; // a lista não enche a coluna: ela fica do tamanho dela
+  const larguraDaLista = formato !== 'largo' ? larguraPadrao : !curta ? Math.min(larguraPadrao, 520) : encerrado ? colunaDoDia(formato, largura) : larguraPadrao;
+  const estreito = larguraDaLista < 350; // ao lado dos dois botões, o valor não caberia na linha do nome
+  const valorEmCima = formato === 'celular' ? largura < 480 : larguraDaLista < 480; // o valor na linha do nome, para a categoria e a data caberem numa linha só
+  const linhaInteira = !computador || estreito; // a linha é um botão que abre para editar, e excluir fica lá dentro
   const botaoDeLinha = {
     width: T.toque, height: T.toque, flexShrink: 0, padding: 0, border: 'none', borderRadius: T.rP, background: 'none', cursor: 'pointer',
     display: 'flex', alignItems: 'center', justifyContent: 'center', color: T.textSec,
   };
-  const pilulaDaFaixa = {
-    display: 'inline-flex', alignItems: 'center', gap: 8, flexShrink: 0, padding: '4px 12px', borderRadius: T.rPilula,
-    background: comAlfa(T.tinta, '42'), color: '#FFFFFF', fontSize: T.fPeq, fontWeight: 700, lineHeight: '20px',
-  };
-
   // Como no Histórico: o botão que apagou some com a linha, e o foco vai para ela, se ficou, ou para a vizinha
   const telaRef = React.useRef(null);
   const vazioRef = React.useRef(null);
@@ -3020,98 +2934,87 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
   ) : (
     <div style={{ display: 'flex', gap: 12 }}>
       {/* Gastei! — ação primária */}
-      <div style={{ position: 'relative', isolation: 'isolate', flex: 1, minWidth: 0 }}>
+      <div style={{ position: 'relative', isolation: 'isolate', flex: '1.75 1 0px', minWidth: 0 }}>
         {state.transacoes.length === 0 && <AnelDoBotao chave={`primeiro gasto ${state.dataInicio}`} />}
         <button onClick={onRegistrarGasto} aria-label="Registrar gasto" style={{ ...botaoCheio, width: '100%' }}>
           Gastei!
         </button>
       </div>
-      {/* Recebi — ação secundária */}
+      {/* Recebi — ação secundária, em verde: é dinheiro que entra */}
       <button onClick={onAdicionarExtra} aria-label="Registrar entrada de dinheiro" style={{
-        width: computador ? 'min(150px, 45%)' : 124, height: computador ? 68 : 64, flexShrink: 0, borderRadius: T.rPilula, cursor: 'pointer',
-        background: T.greenLight, border: `2px solid ${T.green}`, color: T.greenText, fontSize: T.fTexto, fontWeight: 700, fontFamily: T.font,
+        flex: '1 1 0px', minWidth: 'min-content', height: 56, padding: '0 4px', border: 'none', borderRadius: T.rM, cursor: 'pointer',
+        background: T.greenLight, color: T.greenText, fontSize: T.fTexto, fontWeight: 700, fontFamily: T.font,
         display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
       }}>
-        <Icone nome="mais" tamanho={18} />
+        <Icone nome="mais" tamanho={20} />
         Recebi
       </button>
     </div>
   );
 
-  const cartaoDoDia = (() => {
-    const avail = margemAteHoje; // disponivelHoje = saldo vivo do ciclo
-    const isNeg = avail < 0;
-    const noTx  = state.transacoes.length === 0 && !encerrado;
-    const usoDoDia = <UsoDoDiaBar {...partesDoUso(stats, gastosHoje, entradasHoje)} />;
-
-    return (
+  const cartaoDoDia = (
     <div style={{
-      borderRadius: T.rG, padding: computador ? respiro : 24, background: T.card, border: T.border, ...(juntas && { flex: 1, display: 'flex', flexDirection: 'column' }), ...(semDia && { flex: 'none' }),
-      boxShadow: flashColor ? `0 0 0 3px ${comAlfa(flashColor, '55')}, ${T.sombraAlta}` : T.sombraAlta,
-      transition: 'box-shadow 0.4s cubic-bezier(.2,.8,.3,1)',
+      borderRadius: T.rG, background: T.card, ...(juntas && { flex: 1, display: 'flex', flexDirection: 'column' }), ...(semDia && { flex: 'none' }),
+      boxShadow: flashColor ? `0 0 0 3px ${comAlfa(flashColor, '55')}, ${T.sombraFolha}` : T.sombraFolha, transition: 'box-shadow 0.4s cubic-bezier(.2,.8,.3,1)',
     }}>
-      <div>
-        <PilulaDeEstado cor={statusColor}>{statusLabel}</PilulaDeEstado>
-
-        <div style={{ marginTop: justo ? 8 : 12 }} aria-live="polite" aria-atomic="true">
-          <div style={{ fontSize: T.fTexto, fontWeight: 600, color: T.textSec }}>
-            {naoComecou ? 'O ciclo começa em' : encerrado ? 'Saldo do ciclo' : isNeg ? 'Saiu do plano' : 'Disponível hoje'}
+      <CabecalhoDaFolha inteira={semDia && !computador} falta={emCentavos(margemAteHoje) < 0} numero={hoje.getDate()} titulo={diaDaSemana.charAt(0).toUpperCase() + diaDaSemana.slice(1)} apoio={hoje.toLocaleDateString('pt-BR', { month: 'long' })}
+        direita={encerrado ? 'Ciclo encerrado' : textoDoDiaDoCiclo(stats, state.diasDoMes)}>
+        <div aria-live="polite" aria-atomic="true">
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '4px 8px', minHeight: 28 }}>
+            <span style={{ fontSize: T.fTexto, lineHeight: '20px' }}>{naoComecou ? 'O ciclo começa em' : encerrado ? 'Saldo do ciclo' : textosDoDia.titulo}</span>
+            {!semLancamentos && <EtiquetaDeEstado naCor cor={statusColor === T.red ? 'passou' : statusColor}>{statusLabel}</EtiquetaDeEstado>}
           </div>
-          <div style={{
-            fontSize: recorte ? `calc(${tamanhoNumero}px - (env(safe-area-inset-left) + env(safe-area-inset-right)) * ${recorte})` : tamanhoNumero, fontWeight: 800, lineHeight: 1.125, letterSpacing: computador ? '-0.03em' : -1.5,
-            whiteSpace: 'nowrap', color: textoCor(corDoNumero), transition: 'color 0.3s',
+          {/* Celular deitado, com recorte: `innerWidth` inclui os dois lados, e cada coluna perde metade deles; o número perde na mesma proporção */}
+          <NumeroGrande valor={margemAteHoje} texto={comeco} cor="inherit" maximo={computador ? T.nDiaLargo : T.nDia} largura={larguraDoNumero} style={{ marginTop: solta ? 24 : 16, marginBottom: frase || solta ? 12 : 4 }}
+            menos={formato === 'trilho' ? '(env(safe-area-inset-left) + env(safe-area-inset-right)) / 2' : null} />
+          {frase && <div style={{ fontSize: T.fTexto, lineHeight: '20px' }}>{frase}</div>}
+        </div>
+      </CabecalhoDaFolha>
+      {(computador || !semDia) && <div style={{ padding: `0 20px ${semDia ? 20 : computador ? 8 : 12}px`, ...(juntas && { flex: 1, display: 'flex', flexDirection: 'column' }) }}>
+        {comFaixa && <FaixaDaFolha><strong style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{fmt(deAntes)}</strong> vieram dos dias anteriores</FaixaDaFolha>}
+
+        {computador && <div style={{ marginTop: entre }}>{botoesDoDia}</div>}
+
+        {!semDia && (
+          <div style={{ marginTop: entre, ...(juntas && { flexShrink: 0, padding: justo ? '8px 16px' : solta ? '20px 16px' : 16, borderRadius: T.rP, background: T.bgSuave, border: T.border }) }}>
+            <UsoDoDiaBar {...partesDoUso(stats, gastosHoje, entradasHoje)} />
+          </div>
+        )}
+
+        {/* Meta de recuperação — só quando saiu do plano e ainda há dias restantes */}
+        {stats.disponivelHoje < 0 && stats.metaRecuperacaoDiaria !== null && (
+          <div style={{ marginTop: 16, padding: '12px 16px', borderRadius: T.rP, background: T.marcaClara, display: 'flex', gap: 12 }}>
+            <span style={{ flexShrink: 0, color: T.marcaTexto }}><Icone nome="alvo" tamanho={20} /></span>
+            <span style={{ fontSize: T.fPeq, color: T.text, lineHeight: '20px' }}>
+              {stats.metaRecuperacaoDiaria > 0
+                ? `Para equilibrar, tente gastar até ${fmt(stats.metaRecuperacaoDiaria)} ${stats.diasRestantes === 1 ? 'amanhã, o último dia do ciclo' : `por dia pelos próximos ${stats.diasRestantes} dias`}.`
+                : 'O que passou não se recupera até o fim do ciclo. Considere ajustar o plano.'}
+            </span>
+          </div>
+        )}
+
+        {/* No computador a conta fica aberta, e o que sobra da altura vai para as linhas dela; no celular, numa folha */}
+        {!semDia && (computador ? (
+          <section aria-label="Como chegamos aqui" style={{ marginTop: solta ? 20 : 12, ...(juntas && { flex: '1000 0 auto', maxHeight: altoDaLinha * linhasDaConta + (textosDoDia.nota ? 92 : 52), display: 'flex', flexDirection: 'column' }) }}>
+            <LinhasDaConta stats={stats} gastosHoje={gastosHoje} entradasHoje={entradasHoje} folgada={juntas ? altoDaLinha : 0} explicada={alta && juntas && Math.min(altura - TOPO_DO_PAINEL - PE_DO_PAINEL, tetoDoPainel) - foraDaConta >= 60 * linhasDaConta} />
+          </section>
+        ) : (
+          <button onClick={onAbrirConta} aria-label="Ver como o valor foi calculado" style={{
+            display: 'block', minHeight: T.toque, marginTop: 8, padding: 0, border: 'none', background: 'none', cursor: 'pointer',
+            fontFamily: T.font, fontSize: T.fTexto, fontWeight: 700, color: T.marcaTexto,
           }}>
-            {isNeg ? `−${fmt(Math.abs(avail))}` : numero}
-          </div>
-          <div style={{ fontSize: T.fTexto, fontWeight: 500, lineHeight: 1.4, color: T.textSec, marginTop: 4 }}>
-            {naoComecou ? `Sua cota vai ser de ${fmt(stats.valorDiarioBase)} por dia. O que você lançar antes disso fica fora do ciclo.` : noTx ? 'Registre seu primeiro gasto para acompanhar o dia.' : statusObj.frase}
-          </div>
-        </div>
-      </div>
-
-      {computador
-        ? <div style={{ marginTop: entre }}>{botoesDoDia}</div>
-        : !semDia && <div style={{ height: 1, background: T.sep, margin: '16px 0' }} />}
-
-      {/* Numa coluna estreita a caixa sai: com ela, três valores grandes não cabem */}
-      {!semDia && (computador ? <div style={{ marginTop: entre, ...(juntas && { flex: '1 0 auto', display: 'flex', flexDirection: 'column', justifyContent: 'center' }), ...(colunaDoDia(formato, largura) >= 360 && { padding: 16, borderRadius: T.rM, background: T.bgSuave, border: T.border }) }}>{usoDoDia}</div> : usoDoDia)}
-
-      {/* Meta de recuperação — só quando saiu do plano e ainda há dias restantes */}
-      {stats.disponivelHoje < 0 && stats.metaRecuperacaoDiaria !== null && (
-        <div style={{ marginTop: 16, padding: '12px 16px', borderRadius: T.rP, background: T.marcaClara, border: `1px solid ${comAlfa(T.marca, '25')}`, display: 'flex', gap: 12 }}>
-          <span style={{ flexShrink: 0, color: T.marcaTexto }}><Icone nome="alvo" tamanho={20} /></span>
-          <span style={{ fontSize: T.fPeq, fontWeight: 600, color: T.tinta, lineHeight: 1.5 }}>
-            {stats.metaRecuperacaoDiaria > 0
-              ? `Para equilibrar, tente gastar até ${fmt(stats.metaRecuperacaoDiaria)} ${stats.diasRestantes === 1 ? 'amanhã, o último dia do ciclo' : `por dia pelos próximos ${stats.diasRestantes} dias`}.`
-              : 'O que passou não se recupera até o fim do ciclo. Considere ajustar o plano.'}
-          </span>
-        </div>
-      )}
-
-      {/* No computador a conta fica aberta; no celular, numa folha */}
-      {!semDia && (computador ? (
-        // O que sobra da altura vai primeiro para as linhas da conta, até 72 cada, e o resto para a caixa "Uso do dia"
-        <div style={{ marginTop: entre, ...(juntas && { flex: '1000 0 auto', display: 'flex', flexDirection: 'column', maxHeight: 80 + 72 * linhasDaConta }) }}>
-          <div style={{ fontSize: T.fPeq, fontWeight: 700, color: T.textSec, marginBottom: 4 }}>Como chegamos aqui</div>
-          <LinhasDaConta stats={stats} gastosHoje={gastosHoje} entradasHoje={entradasHoje} cor={corDoNumero} simples folgada={juntas} />
-        </div>
-      ) : (
-        <button onClick={onAbrirConta} aria-label="Ver como o valor foi calculado" style={{
-          display: 'block', minHeight: T.toque, margin: '8px 0 -12px', padding: 0, border: 'none', background: 'none', cursor: 'pointer',
-          fontFamily: T.font, fontSize: T.fTexto, fontWeight: 700, color: T.marcaTexto,
-        }}>
-          Como chegamos aqui?
-        </button>
-      ))}
+            Como chegamos aqui?
+          </button>
+        ))}
+      </div>}
     </div>
-    );
-  })();
+  );
 
   const avisoDeBackup = lembrarBackup && <LembreteBackup onBackup={onBackup} onAdiar={onAdiarBackup} />;
 
   // Encerrado o ciclo, a semana de hoje costuma ficar fora dele: no computador o lugar dela é dos dias do ciclo inteiro
-  const semana = encerrado && computador ? stats.totalGastos > 0 && <GraficoPorDia state={state} stats={stats} altura={108} cresce={formato === 'largo'} onVerDia={onVerDia} />
-    : <WeeklyMiniChart state={state} valorDiarioBase={stats.valorDiarioBase} onAnalise={onAnalise} onVerDia={onVerDia} altura={formato === 'largo' && !justo ? 160 : 108} cresce={juntas} />;
+  const semana = encerrado && computador ? stats.totalGastos > 0 && <GraficoPorDia state={state} stats={stats} altura={curta ? 140 : 108} cresce={formato === 'largo' && !curta} onVerDia={onVerDia} />
+    : <WeeklyMiniChart state={state} valorDiarioBase={stats.valorDiarioBase} onAnalise={onAnalise} onVerDia={onVerDia} altura={baixinha ? 88 : formato === 'largo' && !justo ? (recentes.length === 1 ? 120 : 160) : 108} cresce={juntas} />;
 
   // Resumo do ciclo: ritmo + como deve fechar + quanto já foi gasto (a régua detalhada do ritmo fica na Análise)
   const apertada = categoriaMaisApertada(state);
@@ -3120,14 +3023,14 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
     const resultado = stats.diasRestantes === 0 ? fimDoCiclo(stats) : null; // já é conhecido: a mesma frase da Análise
     const sobra = stats.projecaoDiff >= 0;
     const totalCiclo = state.valorMensal + stats.totalEntradas;
-    const previsao = <strong style={{ fontWeight: 800, color: textoCor(sobra ? T.green : T.red), whiteSpace: 'nowrap' }}>{fmt(Math.abs(stats.projecaoDiff))}</strong>;
+    const previsao = <strong style={{ ...VALOR_EM_COLUNA, fontWeight: 700, color: corDoSaldo(stats.projecaoDiff) }}>{fmt(Math.abs(stats.projecaoDiff))}</strong>;
     return (
       <Card style={{ padding: 20, ...(juntas && { display: 'flex', flexDirection: 'column', flex: '2 0 auto' }) }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: 1.25, color: T.text }}>Resumo do ciclo</h2>
-          {rhythm.estado !== 'cedo' && <PilulaDeEstado cor={rhythm.cor}>{rhythm.titulo}</PilulaDeEstado>}
+          {rhythm.estado !== 'cedo' && <EtiquetaDeEstado cor={rhythm.cor}>{rhythm.titulo}</EtiquetaDeEstado>}
         </div>
-        <div style={{ marginTop: 12, fontSize: T.fTexto, fontWeight: 500, lineHeight: 1.5, color: resultado || temProjecao ? T.text : T.textSec }}>
+        <div style={{ marginTop: 8, fontSize: T.fTexto, lineHeight: '20px', color: resultado || temProjecao ? T.text : T.textSec }}>
           {resultado
             ? <>{resultado.frase} Saldo do ciclo: {!sobra && '−'}{previsao}.</>
             : temProjecao
@@ -3138,20 +3041,21 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
             : semGastoNoCiclo(stats) ? 'Nenhum gasto registrado neste ciclo.'
             : 'Com mais alguns dias de registros, o app mostra como o ciclo deve fechar.'}
         </div>
-        {formato !== 'celular' && !naoComecou && <GraficoDoCiclo state={state} stats={stats} cresce={juntas} />}
+        {formato !== 'celular' && !naoComecou && <GraficoDoCiclo state={state} stats={stats} cresce={juntas} minima={curta && altura >= 1000 ? (recentes.length > 5 ? 144 : 200) : baixinha || curta ? 144 : 168} />}
         <div role="img" aria-label={`${Math.round(pct)}% do ciclo já foi gasto`}
-          style={{ height: 12, background: T.trilhoDaBarra, borderRadius: T.rPilula, overflow: 'hidden', marginTop: computador ? 20 : 12 }}>
-          <div style={{ ...parteDaBarra(pct / 100), background: T.marca }} />
+          style={{ position: 'relative', height: 14, background: T.card, borderRadius: T.rBarra, overflow: 'hidden', marginTop: computador ? 16 : 12 }}>
+          <div style={{ height: '100%', transform: parteDaBarra(pct / 100).transform, transition: 'transform 0.5s ease', background: T.marca }} />
+          <div style={{ position: 'absolute', inset: 0, borderRadius: T.rBarra, boxShadow: T.contornoDaBarra }} />
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '4px 8px', marginTop: 8, fontSize: T.fPeq, fontWeight: 600, color: T.textSec }}>
-          <span><strong style={{ color: T.text, fontWeight: 800 }}>{fmt(stats.totalGastos)}</strong> de {fmt(totalCiclo)}{stats.totalEntradas > 0 && ' (planejado + entradas)'}</span>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '4px 8px', marginTop: 8, fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}>
+          <span><strong style={{ color: T.text, fontWeight: 700 }}>{fmt(stats.totalGastos)}</strong> de {fmt(totalCiclo)}{stats.totalEntradas > 0 && ' (planejado + entradas)'}</span>
           <span>{textoDosDiasRestantes(stats)}</span>
         </div>
         {/* Só a categoria mais perto do planejado, e só a partir de 80% dele */}
         {apertada && (
           <button onClick={onAnalise} style={{
             width: '100%', minHeight: T.toque, marginTop: 12, padding: '8px 12px', border: 'none', borderRadius: T.rP, background: T.marcaClara, cursor: 'pointer',
-            display: 'flex', alignItems: 'center', gap: 8, textAlign: 'left', fontFamily: T.font, fontSize: formato === 'celular' ? T.fPeq : T.fTexto, fontWeight: 500, lineHeight: 1.4, color: T.tinta,
+            display: 'flex', alignItems: 'center', gap: 8, textAlign: 'left', fontFamily: T.font, fontSize: T.fPeq, lineHeight: '20px', color: T.text,
           }}>
             <span aria-hidden="true" style={{ fontSize: T.fTitulo, lineHeight: 1 }}>{apertada.emoji}</span>
             <span style={{ flex: 1, minWidth: 0 }}><strong style={{ fontWeight: 700 }}>{apertada.label}:</strong> {textoDoPlanejado(apertada.conta)}{apertada.conta.acima > 0 && ' do planejado'}</span>
@@ -3163,9 +3067,9 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
   })();
 
   // No computador largo, o que sobra da terceira coluna vira uma dica, em vez de fundo vazio
-  const comDica = juntas && !encerrado && recentes.length < linhas - 2;
+  const comDica = juntas && !encerrado && recentes.length < linhas - 1;
   const dica = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 16, borderRadius: T.rM, background: T.marcaClara, color: T.tinta, textAlign: 'left', fontSize: T.fTexto, fontWeight: 500, lineHeight: 1.5 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 16, borderRadius: T.rP, background: T.marcaClara, color: T.text, textAlign: 'left', fontSize: T.fTexto, lineHeight: '20px' }}>
       <span style={{ display: 'flex', flexShrink: 0, color: T.marcaTexto }}><Icone nome="info" tamanho={20} /></span>
       <span>{recentes.length === 0 ? 'Comece pelo que você gastou hoje. Cada lançamento atualiza o número na hora.' : 'O que você não gasta em um dia fica como margem para os próximos.'}</span>
     </div>
@@ -3181,41 +3085,39 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
           <div style={{ fontSize: T.fTexto, color: T.textSec, lineHeight: 1.5, marginTop: 4 }}>
             {encerrado ? 'Este ciclo terminou sem nenhum registro.' : <>Toque em <strong>Gastei!</strong> ou <strong>Recebi</strong> para registrar o primeiro lançamento do dia.</>}
           </div>
-          {comDica && <div style={{ marginTop: 24 }}>{dica}</div>}
+          {comDica && <div style={{ width: '100%', maxWidth: 560, margin: '24px auto 0' }}>{dica}</div>}
         </Card>
       )}
 
       {/* ── Últimos lançamentos ────────────────────────────── */}
       {state.transacoes.length > 0 && (
-        <Card style={{ padding: '20px 20px 12px', ...(juntas && { flex: 1, display: 'flex', flexDirection: 'column' }) }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+        <Card style={{ padding: '20px 20px 12px', ...(juntas && !incompleta && { flex: 1, display: 'flex', flexDirection: 'column' }) }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 12 }}>
             <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: 1.25, color: T.text }}>Últimos lançamentos</h2>
             <button onClick={onHistorico} style={LINK_DE_CARTAO}>Ver tudo</button>
           </div>
           {(formato === 'celular' ? recentes.slice(0, 5) : recentes.slice(0, linhas)).map((t, i) => {
             const isGasto = t.tipo === 'gasto';
             const c = isGasto ? getCat(t.categoria) : (t.categoria ? getIncomeCat(t.categoria) : null);
-            const quando = fmtDateLabel(t.data) + (temHoraReal(t.data) ? `, ${fmtTime(t.data)}` : ''); // como no Histórico
+            const quando = (fmtDateLabel(t.data) + (temHoraReal(t.data) ? `, ${fmtTime(t.data)}` : '')).replace('-feira', ''); // como no Histórico; "Terça", para caber na linha
             const umaLinha = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
             const nome = t.descricao || (c ? c.label : 'lançamento');
             const categoria = c ? c.label : 'Entrada';
             const movimento = (
               <>
-                <span style={{
-                  width: 40, height: 40, flexShrink: 0, borderRadius: T.rP, background: c ? comAlfa(c.cor, '28') : T.greenLight,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: T.fTitulo,
-                }}>{c ? c.emoji : '💚'}</span>
+                <span aria-hidden="true" style={{ minWidth: 28, flexShrink: 0, textAlign: 'center', fontSize: T.fTela, lineHeight: 1 }}>{c ? c.emoji : '💚'}</span>
                 <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: 'flex', alignItems: 'baseline', gap: 8, fontSize: T.fTexto, lineHeight: 1.4 }}>
-                    <span style={{ ...umaLinha, flex: 1, minWidth: 0, fontWeight: 700, color: T.text }}>{t.descricao || (c ? c.label : 'Recebimento')}</span>
-                    <span style={{ flexShrink: 0, fontWeight: 800, whiteSpace: 'nowrap', color: isGasto ? T.text : T.greenText }}>{isGasto ? '−' : '+'}{fmt(t.valor)}</span>
+                  <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '0 8px', fontSize: T.fTexto, lineHeight: '20px' }}>{/* com letra ampliada o valor desce, em vez de cortar o nome */}
+                    <span style={{ ...umaLinha, flex: '1 1 112px', minWidth: 0, fontWeight: 700, color: T.text }}>{t.descricao || (c ? c.label : 'Recebimento')}</span>
+                    {valorEmCima && <Dinheiro valor={isGasto ? -t.valor : t.valor} style={{ marginLeft: 'auto' }} />}
                   </span>
-                  <span style={{ display: 'block', fontSize: T.fPeq, lineHeight: 1.4, fontWeight: 500, color: T.textSec, marginTop: 2 }}>{categoria} · <span style={{ whiteSpace: 'nowrap' }}>{quando}</span></span>
+                  <span style={{ display: 'flex', ...(formato === 'celular' && { flexWrap: 'wrap' }), fontSize: T.fPeq, lineHeight: '18px', color: T.textSec, marginTop: 2 }}><span style={{ ...umaLinha, maxWidth: '100%' }}>{categoria}</span><span style={{ flexShrink: 0, whiteSpace: 'pre' }}> · {quando}</span></span>
                 </span>
+                {!valorEmCima && <Dinheiro valor={isGasto ? -t.valor : t.valor} style={{ fontSize: T.fTexto }} />}
               </>
             );
             return (
-              <div key={t.id} data-lancamento={t.id} tabIndex={-1} className="linha-do-painel" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0', borderTop: i > 0 ? T.border : 'none' }}>
+              <div key={t.id} data-lancamento={t.id} tabIndex={-1} className="linha-do-painel" style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 60, ...(juntas && !incompleta && { flex: '1 0 auto', maxHeight: alta ? 100 : 76 }), padding: '8px 0', borderTop: i > 0 ? T.border : 'none' }}>
                 {linhaInteira ? (
                   <button aria-label={`Editar ${nome}${nome === categoria ? '' : `, ${categoria}`}, ${isGasto ? 'gasto' : 'entrada'} de ${fmt(t.valor)}, ${quando}`} onClick={() => onEditar && onEditar(t)} style={{
                     flex: 1, minWidth: 0, minHeight: T.toque, padding: 0, border: 'none', background: 'none', cursor: 'pointer',
@@ -3246,9 +3148,12 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
   const [anuncio, setAnuncio] = React.useState('');
   const mudancaRef = React.useRef(null); // onde os cartões estavam, e onde pôr o foco
   const ordem = ordemDoPainel(ordens[formato], formato);
-  const presentes = naoComecou || (encerrado && !(stats.totalGastos > 0)) ? ['resumo', 'lista'] : ORDEM_PADRAO; // sem "Gasto por dia"
+  const semGrafico = naoComecou || (encerrado && !(stats.totalGastos > 0)) || (curta && semLancamentos); // sem "Gasto por dia"; e uma semana vazia ao lado de uma lista vazia não diz nada
+  const semanaSemNada = encerrado && semanaDoCiclo(state).every(d => !(d.gasto > 0)); // no celular: encerrado, nada mais vai aparecer nela
+  const presentes = semGrafico ? ['resumo', 'lista'] : ORDEM_PADRAO;
   const nomesDosCartoes = { resumo: 'Resumo do ciclo', semana: encerrado ? 'Gasto por dia' : 'Esta semana', lista: 'Últimos lançamentos' };
-  const mover = (id, lado) => moverCartao(ordem, formato, encerrado, presentes, id, lado);
+  const mover = (id, lado) => curta ? moverComPoucos(ordem, encerrado, presentes, id, lado) : moverCartao(ordem, formato, encerrado, presentes, id, lado);
+  const trocar = (id, alvo) => curta ? trocarComPoucos(ordem, encerrado, presentes, id, alvo) : trocarCartoes(ordem, formato, encerrado, presentes, id, alvo);
   const saidasDe = id => LADOS.map(l => l[0]).filter(lado => mover(id, lado));
   const podeOrganizar = computador && presentes.some(id => saidasDe(id).length > 0);
   const organizando = podeOrganizar && modoOrganizar;
@@ -3286,6 +3191,8 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
   // Sem ter o que organizar (celular, por exemplo), ou ao sair do painel, o modo acaba: não sobra nível no histórico
   React.useEffect(() => { if (modoOrganizar && !podeOrganizar) setModoOrganizar(false); }, [modoOrganizar, podeOrganizar]);
   const porNoLugar = (id, nova) => {
+    const par = curta && painelComPoucos(nova, encerrado, presentes)[encerrado ? 'inteiros' : 'lado'];
+    if (par) return mudarOrdem(nova, `[data-cartao="${id}"] [data-alca]`, `${nomesDosCartoes[id]}: ${par.indexOf(id) + 1}º de ${par.length}, ${encerrado ? 'de cima para baixo' : 'da esquerda para a direita'}.`);
     const colunas = colunasDoPainel(nova, formato, encerrado, presentes), c = colunas.findIndex(x => x.includes(id));
     mudarOrdem(nova, `[data-cartao="${id}"] [data-alca]`, `${nomesDosCartoes[id]}: coluna ${c + 1} de ${colunas.length}, ${colunas[c].indexOf(id) + (c === 0 ? 2 : 1)}º cartão.`);
   };
@@ -3298,71 +3205,68 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
     alvo?.focus({ preventScroll: true });
     alvo?.scrollIntoView({ block: 'nearest' });
   }, [ordens]);
-  const { arrasto, pegar, cancelar } = useArrasto(telaRef, id => presentes.filter(alvo => trocarCartoes(ordem, formato, encerrado, presentes, id, alvo)), (id, alvo) => {
-    const nova = alvo && trocarCartoes(ordem, formato, encerrado, presentes, id, alvo);
+  const { arrasto, pegar, cancelar } = useArrasto(telaRef, id => presentes.filter(alvo => trocar(id, alvo)), (id, alvo) => {
+    const nova = alvo && trocar(id, alvo);
     if (nova) porNoLugar(id, nova);
     else { assentar(lugares()); setAnuncio(`${nomesDosCartoes[id]} ficou no mesmo lugar.`); }
   });
-  React.useEffect(() => cancelar, [formato, organizando, encerrado, presentes.join(), ordem.join()]); // os cartões mudaram no meio do arrasto
+  React.useEffect(() => cancelar, [formato, organizando, encerrado, presentes.join(), ordem.join(), curta]); // os cartões mudaram no meio do arrasto
 
   const coluna = { minWidth: 0, display: 'flex', flexDirection: 'column', gap: formato === 'celular' ? 16 : 24 };
   const cartoes = { resumo, semana, lista: <>{movimentos}</> };
-  const pesos = juntas ? { resumo: '2 0 auto', semana: encerrado ? 1 : '1 0 auto', lista: 1 } : {}; // os dos cartões: organizar não muda a altura de nenhum
+  const pesos = !juntas ? {} : curta ? { resumo: '1 0 auto', semana: '1 0 auto', lista: 1 } : { resumo: '2 0 auto', semana: encerrado ? 1 : '1 0 auto', lista: incompleta ? 'none' : 1 }; // os dos cartões: organizar não muda a altura de nenhum
   const naColuna = lista => lista.map(id => (
-    <CartaoMovel key={id} id={id} nome={nomesDosCartoes[id]} barra={id === 'resumo' ? 52 : id === 'lista' && recentes.length === 0 ? 64 : 60} organizando={organizando} flex={pesos[id]}
+    <CartaoMovel key={id} id={id} nome={nomesDosCartoes[id]} barra={T.toque} organizando={organizando} flex={pesos[id]}
       saidas={organizando ? saidasDe(id) : []} onMover={(qual, lado) => porNoLugar(qual, mover(qual, lado))} onPegar={pegar} arrasto={arrasto}>{cartoes[id]}</CartaoMovel>
   ));
+  const arranjo = curta ? painelComPoucos(ordem, encerrado, presentes) : null;
   const [colunaUm, ...outrasColunas] = computador ? colunasDoPainel(ordem, formato, encerrado, presentes) : [[]];
   const listaNoMeio = formato === 'largo' && ordem[0] === 'lista'; // a largura da coluna vai com ela
-  const botaoDaFaixa = { minHeight: T.toque, flexShrink: 0, padding: 0, border: 'none', background: 'none', cursor: 'pointer', fontFamily: T.font, display: 'flex', alignItems: 'center' };
+  const lado = { largo: 36, trilho: 24, celular: 16 }[formato];
+  const botaoDoAlto = { minHeight: T.toque, flexShrink: 0, padding: '0 4px', border: 'none', borderRadius: T.rP, background: 'none', cursor: 'pointer', fontFamily: T.font, fontSize: T.fTexto, fontWeight: 700, color: T.linkNoFundo };
 
   return (
-    <div ref={telaRef} style={{ background: T.bg, minHeight: '100%', ...(organizando && { overflow: 'clip' }) }}>
+    <div ref={telaRef} style={{ minHeight: '100%', ...(organizando && { overflow: 'clip' }) }}>
 
-      {/* A faixa é da marca em qualquer estado. "Editar ciclo" fica em "Conta e ajustes" (a foto; sem login, a engrenagem).
+      {/* O título fica no papel; o gradiente da marca é o cabeçalho da folha do dia. "Editar ciclo" fica em "Conta e ajustes" (a foto; sem login, a engrenagem).
           No computador, a marca e a foto estão no trilho. */}
-      <FaixaDoTopo titulo={formato === 'celular' ? 'Hoje Dá' : 'Hoje'} marca={!computador} computador={computador} sobra={computador ? 84 : 96}
-        larguraMax={larguraDoConteudo(formato, 'painel')}
-        direita={formato === 'celular' ? <>{botaoDaConta}</> : (
-          <>
-            {organizando
-              ? <span style={{ flex: 1, minWidth: 0, fontSize: T.fTexto, fontWeight: 600, lineHeight: 1.4 }}>Arraste os cartões ou use as setas deles.</span>
-              : <><span style={pilulaDaFaixa}>{dataHojeDisplay}</span><span style={pilulaDaFaixa}>{textoDoDiaDoCiclo(stats, state.diasDoMes)}</span></>}
-            {organizando && ordem.some((id, i) => id !== ORDEM_PADRAO[i]) && (
-              <button onClick={() => mudarOrdem(ORDEM_PADRAO, '[data-organizar]', 'Cartões na ordem padrão.')} style={botaoDaFaixa}><span style={pilulaDaFaixa}>Voltar ao padrão</span></button>
-            )}
-            {podeOrganizar && (
-              <button key="organizar" data-organizar onClick={alternarModo} style={{ ...botaoDaFaixa, marginLeft: organizando ? 0 : 'auto' }}>
-                <span style={{ ...pilulaDaFaixa, ...(organizando && { background: '#FFFFFF', color: T.marcaTexto }) }}>{organizando ? 'Pronto' : 'Organizar'}</span>
-              </button>
-            )}
-            <span aria-live="polite" style={SO_PARA_LEITOR}>{anuncio}</span>
-          </>
-        )}
-        abaixo={formato === 'celular' && (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-            <span style={{ fontSize: T.fTexto, fontWeight: 700 }}>{dataHojeDisplay}</span>
-            <span style={pilulaDaFaixa}>
-              <span style={{ width: 8, height: 8, borderRadius: '50%', background: T.acento }} />
-              {textoDoDiaDoCiclo(stats, state.diasDoMes)}
-            </span>
-          </div>
-        )} />
+      <header style={{ padding: `${computador ? 20 : 12}px ${lado}px 12px` }}>
+        <div style={{ minHeight: 44, maxWidth: larguraDoConteudo(formato, 'painel') ?? 'none', margin: '0 auto', display: 'flex', alignItems: 'center', gap: 12 }}>
+          {!computador && <img src="/icons/icon-192.png" alt="" width="36" height="36" style={{ borderRadius: T.rP, flexShrink: 0 }} />}
+          <h1 style={{ flex: computador ? 'none' : 1, minWidth: 0, fontSize: T.fTela, fontWeight: 800, lineHeight: '28px', letterSpacing: '-0.01em', color: T.text }}>{formato === 'celular' ? 'Hoje Dá' : 'Hoje'}</h1>
+          {formato === 'celular' ? <>{botaoDaConta}</> : (
+            <>
+              <span style={{ flex: 1, minWidth: 0, fontSize: T.fTexto, lineHeight: '20px', color: T.secNoFundo }}>{organizando && 'Arraste os cartões ou use as setas deles.'}</span>
+              {organizando && ordem.some((id, i) => id !== ORDEM_PADRAO[i]) && (
+                <button onClick={() => mudarOrdem(ORDEM_PADRAO, '[data-organizar]', 'Cartões na ordem padrão.')} style={botaoDoAlto}>Voltar ao padrão</button>
+              )}
+              {podeOrganizar && (
+                <button key="organizar" data-organizar onClick={alternarModo} style={{ ...botaoDoAlto, ...(organizando && { padding: '0 20px', background: T.marcaTexto, color: '#FFFFFF' }) }}>{organizando ? 'Pronto' : 'Organizar'}</button>
+              )}
+              <span aria-live="polite" style={SO_PARA_LEITOR}>{anuncio}</span>
+            </>
+          )}
+        </div>
+      </header>
 
-      {/* O primeiro bloco sobe sobre a faixa */}
       {formato === 'celular' ? (
-        <div style={{ ...coluna, position: 'relative', marginTop: -80, padding: '0 16px 32px' }}>
-          {avisosDoNumero}{cartaoDoDia}{botoesDoDia}{avisoDeBackup}{!naoComecou && semana}{resumo}{movimentos}
+        <div style={{ ...coluna, position: 'relative', maxWidth: larguraDoConteudo(formato, 'painel'), margin: '0 auto', padding: '0 16px 32px' }}>
+          {avisosDoNumero}{cartaoDoDia}{botoesDoDia}{avisoDeBackup}{!naoComecou && !semLancamentos && !semanaSemNada && semana}{resumo}{movimentos}
         </div>
       ) : (
-        <div style={{ position: 'relative', marginTop: -68, padding: `0 ${formato === 'largo' ? 36 : 24}px calc(32px + env(safe-area-inset-bottom))` }}>
+        <div style={{ position: 'relative', padding: `0 ${lado}px calc(32px + env(safe-area-inset-bottom))` }}>
           <div style={{
             display: 'grid', gap: 24, maxWidth: larguraDoConteudo(formato, 'painel') ?? 'none', margin: '0 auto',
-            gridTemplateColumns: listaNoMeio ? 'clamp(340px, 32%, 400px) min((100% - 48px - clamp(340px, 32%, 400px)) / 2, 520px) minmax(0, 1fr)' : formato === 'largo' ? 'clamp(340px, 32%, 400px) minmax(0, 1fr) min((100% - 48px - clamp(340px, 32%, 400px)) / 2, 520px)' : 'minmax(0, 1fr) minmax(0, 1fr)', alignItems: juntas ? 'stretch' : 'start',
-            ...(juntas && { minHeight: `min(100dvh - ${TOPO_DO_PAINEL + PE_DO_PAINEL}px, ${tetoDoPainel}px)` }),
+            gridTemplateColumns: curta ? 'clamp(340px, 32%, 400px) minmax(0, 1fr)' : listaNoMeio ? 'clamp(340px, 32%, 400px) min((100% - 48px - clamp(340px, 32%, 400px)) / 2, 520px) minmax(0, 1fr)' : formato === 'largo' ? 'clamp(340px, 32%, 400px) minmax(0, 1fr) min((100% - 48px - clamp(340px, 32%, 400px)) / 2, 520px)' : 'minmax(0, 1fr) minmax(0, 1fr)', alignItems: juntas ? 'stretch' : 'start',
+            ...(juntas && (alta || !curta) && { minHeight: `min(100dvh - ${TOPO_DO_PAINEL + PE_DO_PAINEL}px, ${tetoDoPainel}px)` }), // com poucos numa janela mais baixa, só o conteúdo
           }}>
-            <div style={coluna}>{avisosDoNumero}{cartaoDoDia}{avisoDeBackup}{naColuna(colunaUm)}</div>
-            {outrasColunas.map((lista, i) => <div key={i} style={coluna}>{naColuna(lista)}</div>)}
+            <div style={coluna}>{avisosDoNumero}{cartaoDoDia}{avisoDeBackup}{naColuna(arranjo ? arranjo.doDia : colunaUm)}</div>
+            {arranjo ? (
+              <div key="poucos" style={coluna}>
+                {naColuna(arranjo.inteiros)}
+                {arranjo.lado.length > 0 && <div style={{ flex: '0 0 auto', display: 'grid', gridTemplateColumns: `repeat(${arranjo.lado.length}, minmax(0, 1fr))`, gap: 24 }}>{arranjo.lado.map(id => <div key={id} style={coluna}>{naColuna([id])}</div>)}</div>}
+              </div>
+            ) : outrasColunas.map((lista, i) => <div key={i} style={coluna}>{naColuna(lista)}</div>)}
           </div>
         </div>
       )}
@@ -3372,7 +3276,6 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
           stats={stats}
           gastosHoje={gastosHoje}
           entradasHoje={entradasHoje}
-          cor={corDoNumero}
           onClose={onFecharConta}
         />
       )}
@@ -3394,11 +3297,11 @@ function useSegurarSaida(porSalvar) {
 }
 
 const BOTAO_DA_PERGUNTA = {
-  minHeight: T.toque, padding: '0 16px', borderRadius: T.rPilula, border: 'none', color: '#FFFFFF',
+  minHeight: T.toque, padding: '0 16px', borderRadius: T.rP, border: 'none', color: '#FFFFFF',
   fontSize: T.fTexto, fontWeight: 700, fontFamily: T.font, cursor: 'pointer',
 };
 
-const BOTAO_CONTINUAR = { ...BOTAO_DA_PERGUNTA, background: T.card, color: T.marcaTexto, border: `1px solid ${T.marca}` };
+const BOTAO_CONTINUAR = { ...BOTAO_DA_PERGUNTA, background: T.card, color: T.marcaTexto, boxShadow: T.contorno };
 const BOTAO_DESCARTAR = { ...BOTAO_DA_PERGUNTA, background: T.redText };
 
 // "Sair sem salvar?", sob o título do lançamento e do "Editar ciclo"
@@ -3408,7 +3311,7 @@ function PerguntaDeSaida({ texto, emJanela, role, children }) {
   React.useEffect(() => { perguntaRef.current.scrollIntoView({ block: 'nearest' }); }, []);
   return (
     <div ref={perguntaRef} role={role} className="fade-in" style={{
-      background: T.yellowLight, color: T.yellowText, padding: `8px ${emJanela ? 24 : 16}px`, borderBottom: `1px solid ${comAlfa(T.yellow, '66')}`,
+      background: T.yellowLight, color: T.yellowText, padding: `8px ${emJanela ? 28 : 16}px`,
       display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8,
     }}>
       <span style={{ flex: '1 0 auto', fontSize: T.fTexto, fontWeight: 700 }}>{texto}</span>
@@ -3505,13 +3408,16 @@ function TelaEntrada({ state, tipo, onSalvar, onVoltar, voltarRef, initialData =
   const escolher = isGasto ? setCategoria : setIncomeCategoria;
   const semValor = !valor || valor <= 0;
   // Ao lado de "Categoria", numa linha que já existe: aparece e muda sem mover nada
-  const planejado = isGasto && avisoDoPlanejado(state, { id: initialData?.id, categoria, valor, data: dataEditadaISO(initialData?.data, dataLancamento) });
+  // Depois de salvar fica a última conta: o lançamento já está no estado, e somá-lo de novo contaria duas vezes
+  const planejadoRef = React.useRef(null);
+  if (!saved) planejadoRef.current = isGasto && avisoDoPlanejado(state, { id: initialData?.id, categoria, valor, data: dataEditadaISO(initialData?.data, dataLancamento) });
+  const planejado = planejadoRef.current;
   const descricaoDoPlanejado = planejado ? 'planejado-da-categoria' : undefined;
   const cabecaDaCategoria = (
     <div style={{ position: 'relative', display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12 }}>
-      <span id="rotulo-categoria" style={ROTULO_DE_CAMPO}>Categoria</span>
+      <span id="rotulo-categoria" style={{ ...ROTULO_DE_CAMPO, color: T.secNoFundo }}>Categoria</span>
       {planejado && (
-        <span id="planejado-da-categoria" style={{ ...ROTULO_DE_CAMPO, display: 'flex', alignItems: 'center', gap: 8, fontWeight: planejado.acima ? 700 : 600, color: planejado.acima ? T.text : T.marcaTexto }}>
+        <span id="planejado-da-categoria" style={{ ...ROTULO_DE_CAMPO, display: 'flex', alignItems: 'center', gap: 8, fontWeight: planejado.acima ? 700 : 600, color: planejado.acima ? T.text : T.linkNoFundo }}>
           {planejado.acima && <span aria-hidden="true" style={{ width: 8, height: 8, flexShrink: 0, borderRadius: '50%', background: T.acento }} />}
           {planejado.texto}
         </span>
@@ -3521,7 +3427,7 @@ function TelaEntrada({ state, tipo, onSalvar, onVoltar, voltarRef, initialData =
     </div>
   );
 
-  const titulo = isEdit ? 'Editar lançamento' : (isGasto ? 'Quanto você gastou?' : 'Quanto entrou?');
+  const titulo = isEdit ? (isGasto ? 'Editar gasto' : 'Editar entrada') : (isGasto ? 'Quanto você gastou?' : 'Quanto entrou?');
   const oQueFoi = isGasto ? 'O que foi? (opcional)' : 'De onde veio? (opcional)';
 
   const pergunta = confirmSaida && (
@@ -3531,21 +3437,19 @@ function TelaEntrada({ state, tipo, onSalvar, onVoltar, voltarRef, initialData =
     </PerguntaDeSaida>
   );
   const dica = !isGasto && !isEdit && (
-    <div style={{ fontSize: T.fPeq, color: T.textSec, lineHeight: 1.4 }}>
-      Entrada extra durante o ciclo — amplia seu saldo disponível
-    </div>
+    <div style={{ fontSize: T.fPeq, lineHeight: '20px', color: T.textSec }}>Soma ao que está disponível hoje.</div>
   );
   const botoesDasCategorias = categorias.map(c => {
     const sel = escolhida.id === c.id;
     return (
       <button key={c.id} data-escolha aria-pressed={sel} onClick={() => { escolher(c.id); haptic('light'); }} style={{
-        height: emJanela ? 68 : 60, padding: '0 4px', borderRadius: T.rP, border: sel ? `2px solid ${c.cor}` : T.border,
-        background: sel ? comAlfa(c.cor, '1F') : T.card, color: sel ? T.text : T.textSec, cursor: 'pointer',
+        minHeight: 60, padding: 0, borderRadius: T.rP, border: sel ? `2px solid ${T.marcaTexto}` : `1px solid ${T.borda}`,
+        background: sel ? T.marcaClara : T.card, color: T.text, cursor: 'pointer',
         display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4,
-        fontSize: T.fPeq, fontWeight: sel ? 800 : 600, lineHeight: 1.25, fontFamily: T.font,
+        fontSize: T.fPeq, fontWeight: sel ? 700 : 500, lineHeight: 1.25, fontFamily: T.font, minWidth: 0,
       }}>
         <span aria-hidden="true" style={{ fontSize: T.fTela, lineHeight: 1 }}>{c.emoji}</span>
-        {c.label}
+        <span style={{ maxWidth: '100%', overflowWrap: 'anywhere' }}>{c.label}</span>
       </button>
     );
   });
@@ -3561,35 +3465,27 @@ function TelaEntrada({ state, tipo, onSalvar, onVoltar, voltarRef, initialData =
       aria-label={isGasto ? 'Descrição do gasto' : 'Descrição da entrada'}
       {...(emJanela && { placeholder: undefined, 'aria-label': undefined })} // o texto está no rótulo, em cima
       style={{
-        display: 'block', width: '100%', minHeight: 52, padding: '0 16px', borderRadius: T.rP, border: T.border,
+        display: 'block', width: '100%', minHeight: 48, padding: '0 16px', borderRadius: T.rP, border: `1px solid ${T.campo}`,
         background: T.card, color: T.text, fontSize: T.fTexto, fontWeight: 500, fontFamily: T.font,
       }}
     />
   );
   const campoDaData = (
-    <>
-      <NativeDatePicker
-        label="Data do lançamento"
-        value={dataLancamento}
-        onChange={setDataLancamento}
-        minValue={minDate && minDate <= todayStr ? minDate : undefined}
-        maxValue={todayStr}
-        emLinha={emJanela}
-        curto={!emJanela}
-      />
-      {emJanela && outroDia && (
-        <div style={{ textAlign: 'center', marginTop: 8 }}>
-          <span style={{ display: 'inline-block', fontSize: T.fPeq, fontWeight: 700, lineHeight: 1.25, color: T.marcaTexto, background: T.marcaClara, padding: '4px 12px', borderRadius: T.rPilula }}>
-            Outro dia
-          </span>
-        </div>
-      )}
-    </>
+    <NativeDatePicker
+      label="Data"
+      value={dataLancamento}
+      onChange={setDataLancamento}
+      minValue={minDate && minDate <= todayStr ? minDate : undefined}
+      maxValue={todayStr}
+      emLinha={emJanela}
+      curto={!emJanela}
+      nota={outroDia ? 'Outro dia' : null}
+    />
   );
   const estiloDoConfirmar = {
-    borderRadius: T.rPilula, border: 'none', cursor: semValor ? 'default' : 'pointer',
-    background: saved ? T.greenText : semValor ? T.bgAlt : T.gradBotao,
-    color: semValor ? T.textTer : '#FFFFFF', boxShadow: saved || semValor ? 'none' : T.sombraBotao,
+    borderRadius: T.rM, border: 'none', cursor: semValor ? 'default' : 'pointer',
+    background: saved ? T.greenText : semValor ? T.bgAlt : T.marcaTexto,
+    color: semValor ? T.textTer : '#FFFFFF',
     fontSize: T.fForte, fontWeight: 800, fontFamily: T.font,
     display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
   };
@@ -3610,7 +3506,7 @@ function TelaEntrada({ state, tipo, onSalvar, onVoltar, voltarRef, initialData =
   }
   const botaoExcluir = isEdit && onExcluir && !confirmExclusao && (
     <button ref={excluirRef} type="button" disabled={saved} onClick={perguntarSeExclui} style={{
-      minHeight: 48, padding: '0 16px', border: 'none', borderRadius: T.rPilula, background: 'none', color: T.redText,
+      minHeight: T.toque, padding: '0 16px', border: 'none', borderRadius: T.rP, background: 'none', color: T.redText,
       display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: T.fTexto, fontWeight: 700, fontFamily: T.font, cursor: 'pointer',
       ...(emJanela ? { marginLeft: -16, marginRight: 'auto' } : { width: 'fit-content', margin: '0 auto' }),
     }}><Icone nome="lixo" tamanho={20} /> {emJanela ? 'Excluir' : 'Excluir lançamento'}</button>
@@ -3623,46 +3519,43 @@ function TelaEntrada({ state, tipo, onSalvar, onVoltar, voltarRef, initialData =
     }}>
       <span id="pergunta-excluir" style={{ flex: '1 0 auto', fontSize: T.fTexto, fontWeight: 700 }}>Excluir este lançamento?</span>
       <div style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
-        <button type="button" autoFocus onClick={desistirDeExcluir} style={{ ...BOTAO_DA_PERGUNTA, background: T.card, color: T.text, border: T.border }}>Cancelar</button>
+        <button type="button" autoFocus onClick={desistirDeExcluir} style={{ ...BOTAO_CONTINUAR }}>Cancelar</button>
         <button type="button" onClick={onExcluir} style={{ ...BOTAO_DA_PERGUNTA, background: T.redText }}>Excluir</button>
       </div>
     </div>
   );
 
   if (emJanela) return (
-    <Janela titulo={titulo} onFechar={handleBack} onTecla={teclaNaJanela} largura={600} abaixo={pergunta} rodape={
+    <Janela titulo={titulo} onFechar={handleBack} onTecla={teclaNaJanela} largura={680} abaixo={pergunta} rodape={
       perguntaDeExcluir || <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12 }}>
         {botaoExcluir}
         <button onClick={handleBack} style={{
-          height: 52, padding: '0 24px', border: 'none', borderRadius: T.rPilula, background: 'none', color: T.marcaTexto,
+          height: T.toque, padding: '0 16px', border: 'none', borderRadius: T.rP, background: 'none', color: T.marcaTexto,
           fontSize: T.fForte, fontWeight: 700, fontFamily: T.font, cursor: 'pointer',
         }}>Cancelar</button>
-        <button onClick={salvar} disabled={saved || semValor} aria-describedby={descricaoDoPlanejado} style={{ ...estiloDoConfirmar, height: 52, minWidth: 168, padding: '0 24px' }}>{textoDoConfirmar}</button>
+        <button onClick={salvar} disabled={saved || semValor} aria-describedby={descricaoDoPlanejado} style={{ ...estiloDoConfirmar, height: 56, minWidth: 200, padding: '0 24px' }}>{textoDoConfirmar}</button>
       </div>
     }>
       <div ref={formRef} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {dica}
-        <div>
-          <span style={ROTULO_DE_CAMPO}>Valor</span>
-          <CampoDeValor value={valor} onChange={setValor} onConfirmar={salvar} />
-        </div>
+        <CampoDeValor value={valor} gasto={isGasto} onChange={setValor} onConfirmar={salvar} />
         <div role="group" aria-labelledby="rotulo-categoria" aria-describedby={descricaoDoPlanejado}>
           {cabecaDaCategoria}
           <div style={{ display: 'grid', gridTemplateColumns: `repeat(${isGasto ? 6 : 5}, minmax(0, 1fr))`, gap: 8 }}>{botoesDasCategorias}</div>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', gap: 12 }}>
           <div>
             <label htmlFor="campo-descricao" style={ROTULO_DE_CAMPO}>{oQueFoi}</label>
             {campoDaDescricao}
           </div>
           <div>{campoDaData}</div>
         </div>
+        {dica}
       </div>
     </Janela>
   );
 
   return (
-    <div style={{ background: T.bg, minHeight: '100%', display: 'flex', flexDirection: 'column' }} className="screen-enter">
+    <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column' }} className="screen-enter">
       <ScreenHeader
         title={titulo}
         onBack={handleBack}
@@ -3670,8 +3563,7 @@ function TelaEntrada({ state, tipo, onSalvar, onVoltar, voltarRef, initialData =
       />
       <div className="campos" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
 
-        {dica && <div style={{ padding: '16px 16px 0', textAlign: 'center' }}>{dica}</div>}
-        <MoneyInput value={valor} onChange={setValor} onConfirmar={salvar} onVoltar={handleBack} />
+        <div style={{ padding: '4px 16px 0' }}><MoneyInput value={valor} gasto={isGasto} onChange={setValor} onConfirmar={salvar} onVoltar={handleBack} /></div>
 
         <div role="group" aria-labelledby="rotulo-categoria" aria-describedby={descricaoDoPlanejado} style={{ padding: '12px 16px 0' }}>
           {cabecaDaCategoria}
@@ -3685,14 +3577,14 @@ function TelaEntrada({ state, tipo, onSalvar, onVoltar, voltarRef, initialData =
           <div style={{ flex: '999 1 200px', minWidth: 0 }}>{campoDaDescricao}</div>
           <div style={{ flex: '1 0 auto' }}>{campoDaData}</div>
         </div>
+        {dica && <div style={{ padding: '8px 16px 0' }}>{dica}</div>}
 
         {(botaoExcluir || perguntaDeExcluir) && <div style={{ padding: '12px 16px 0' }}>{botaoExcluir || perguntaDeExcluir}</div>}
 
         <div style={{ flex: 1, minHeight: 16 }} />
 
         {/* Preso ao pé da tela, para confirmar sem rolar; em tela baixa tomaria o lugar das teclas */}
-        <div className="pe" style={{ padding: '8px 16px calc(16px + env(safe-area-inset-bottom))', ...(!baixo && { position: 'sticky', bottom: 0, zIndex: 1, background: T.bg }) }}>
-          {!baixo && <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: 1, background: T.sep }} />}
+        <div className="pe" style={{ padding: '12px 16px calc(16px + env(safe-area-inset-bottom))', background: T.card, borderTop: `1px solid ${T.borda}`, ...(!baixo && { position: 'sticky', bottom: 0, zIndex: 1 }) }}>
           <button onClick={salvar} disabled={saved || semValor} aria-describedby={descricaoDoPlanejado} style={{
             ...estiloDoConfirmar, width: '100%', height: 56,
           }}>
@@ -3713,7 +3605,7 @@ function TelaHistorico({ state, onExcluir, onEditar, botaoDaConta = null, memori
   const { formato, largura, altura } = useLayout();
   const computador = formato !== 'celular';
   const largo = formato === 'largo';
-  const aoLado = largo && transacoes.length > 0 && larguraDaGrade(largura) >= 1360; // totais e ciclos anteriores numa coluna, e a tabela com a altura toda
+  const aoLado = largo && transacoes.length > 0 && larguraDaGrade(largura) >= 1190; // de 1342 px de janela em diante: totais e ciclos anteriores numa coluna, e a tabela com a altura toda
   const [expandido, setExpandido] = React.useState(null);
   const [busca, setBusca] = React.useState(memoria.current?.busca ?? '');
   const [confirmandoId, setConfirmandoId] = React.useState(null);
@@ -3776,45 +3668,53 @@ function TelaHistorico({ state, onExcluir, onEditar, botaoDaConta = null, memori
     (achar(alvo.id) || achar(alvo.vizinho) || vazioRef.current)?.focus();
   });
 
+  const categoriaDe = t => t.tipo === 'gasto' ? getCat(t.categoria) : (t.categoria ? getIncomeCat(t.categoria) : null);
+  const nomeDe = t => t.descricao || categoriaDe(t)?.label || 'Recebimento';
   const doLancamento = t => {
-    const isGasto = t.tipo === 'gasto';
-    const cat = isGasto ? getCat(t.categoria) : (t.categoria ? getIncomeCat(t.categoria) : null);
+    const isGasto = t.tipo === 'gasto', cat = categoriaDe(t);
     return {
-      nome: t.descricao || (cat ? cat.label : 'Recebimento'),
-      categoria: cat ? cat.label : 'Entrada', cor: cat ? cat.cor : T.green, emoji: cat ? cat.emoji : '💚',
+      nome: nomeDe(t),
+      categoria: cat ? cat.label : 'Entrada', emoji: cat ? cat.emoji : '💚',
       hora: temHoraReal(t.data) ? fmtTime(t.data) : '',
-      valor: `${isGasto ? '−' : '+'}${fmt(t.valor)}`, corDoValor: isGasto ? T.text : T.greenText,
+      valor: <><span style={SO_PARA_LEITOR}>{isGasto ? 'gasto de' : 'entrada de'}</span><Dinheiro valor={isGasto ? -t.valor : t.valor} /></>,
       fora: !doCiclo.has(t),
     };
   };
-  const emojiDe = ({ cor, emoji }, tamanho) => (
-    <span aria-hidden="true" style={{
-      width: tamanho, height: tamanho, flexShrink: 0, borderRadius: T.rP, background: comAlfa(cor, '28'),
-      display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: tamanho < 40 ? T.fForte : T.fTitulo,
-    }}>{emoji}</span>
-  );
+  const emojiDe = ({ emoji }) => <span aria-hidden="true" style={{ minWidth: 28, flexShrink: 0, textAlign: 'center', fontSize: T.fTela, lineHeight: '28px' }}>{emoji}</span>;
   const umaLinha = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
   const foraDoCiclo = <strong style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>Fora do ciclo</strong>;
+  const numeroDoDia = { flexShrink: 0, minWidth: 28, fontFamily: T.fonteNumero, fontSize: T.nLista, fontWeight: 800, lineHeight: 1, fontKerning: 'none', color: T.text };
+  const lado = { largo: 36, trilho: 24, celular: 16 }[formato];
 
   // ── Blocos da tela ──
 
-  // Lado a lado; com valores que não cabem, um embaixo do outro
+  // A folha principal: o período, quanto saiu e quanto entrou. Valores que não cabem lado a lado ficam um embaixo do outro
+  const { inicioDate } = janelaDoCiclo(state);
+  const fimDate = new Date(inicioDate); fimDate.setDate(fimDate.getDate() + state.diasDoMes - 1);
+  const larguraDosTotais = (aoLado || (largo && ciclosAnteriores.length > 0) ? 340 : computador && ciclosAnteriores.length > 0 ? (larguraDaGrade(largura) - 24) * 5 / 11 : Math.min(largura, 560) - 2 * lado) - 40;
+  const aoLadoDoGasto = larguraDosTotais - 16 - 9 * comSinal(stats.totalEntradas).length;
+  const totaisJuntos = tamanhoDoNumeroGrande(-stats.totalGastos, T.nTotal, aoLadoDoGasto) >= 40;
+  const doPeriodo = larguraDosTotais < 310 ? diaCurto : diaPorExtenso;
+  const periodo = <CabecalhoDaFolha titulo={`${doPeriodo(inicioDate)} a ${doPeriodo(fimDate)}`} direita={textoDoDiaDoCiclo(stats, state.diasDoMes)} />;
+  const rotuloDoTotal = { fontSize: T.fPeq, lineHeight: '18px', color: T.textSec };
   const totais = (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: computador ? 8 : 12 }}>
-      {[['Gasto total', stats.totalGastos, T.text], ['Entradas', stats.totalEntradas, T.greenText]].map(([rotulo, valor, cor]) => (
-        <div key={rotulo} style={{
-          flex: '1 1 0', minWidth: 'max-content', border: T.border,
-          ...(computador ? { padding: '8px 12px', borderRadius: T.rP, background: T.bgSuave } : { padding: 16, borderRadius: T.rM, background: T.card, boxShadow: T.sombraAlta }),
-        }}>
-          <div style={{ fontSize: T.fPeq, fontWeight: 600, lineHeight: 1.4, color: T.textSec }}>{rotulo}</div>
-          <div style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: 1.4, letterSpacing: -0.4, color: cor }}>{fmt(valor)}</div>
+    <section aria-label="Neste ciclo" style={{ borderRadius: T.rG, background: T.card, boxShadow: T.sombraFolha }}>
+      {periodo}
+      <div style={{ padding: '16px 20px', display: 'flex', ...(totaisJuntos ? { flexWrap: 'wrap', justifyContent: 'space-between', gap: '12px 16px' } : { flexDirection: 'column', gap: 12 }) }}>
+        <div style={{ flex: totaisJuntos ? `1 1 ${aoLadoDoGasto}px` : '1 1 auto', minWidth: 0 }}>{/* com letra ampliada, as entradas descem */}
+          <div style={rotuloDoTotal}>Gasto total</div>
+          <NumeroGrande valor={-stats.totalGastos} cor={corDoDinheiro(-stats.totalGastos)} maximo={T.nTotal} largura={totaisJuntos ? aoLadoDoGasto : larguraDosTotais} style={{ marginTop: 12 }} />
         </div>
-      ))}
-    </div>
+        <div style={totaisJuntos ? { display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'right' } : { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
+          <div style={rotuloDoTotal}>Entradas</div>
+          <Dinheiro valor={stats.totalEntradas} style={{ lineHeight: '20px' }} />
+        </div>
+      </div>
+    </section>
   );
 
   const filtros = (
-    <div role="group" aria-label="Filtrar lançamentos" style={{ display: 'flex', flexShrink: 0, ...(computador ? { gap: 4, padding: 4, borderRadius: T.rM, background: T.bgAlt } : { gap: 8 }) }}>
+    <div role="group" aria-label="Filtrar lançamentos" style={{ display: 'flex', flexWrap: 'wrap', ...(computador && { flex: '0 1 320px' }) }}>
       {[
         { id: 'todos',    label: 'Todos'    },
         { id: 'gastos',   label: 'Gastos'   },
@@ -3823,10 +3723,8 @@ function TelaHistorico({ state, onExcluir, onEditar, botaoDaConta = null, memori
         const ativo = filtroTipo === f.id;
         return (
           <button key={f.id} aria-pressed={ativo} onClick={() => { setFiltroTipo(f.id); setExpandido(null); }} style={{
-            height: T.toque, cursor: 'pointer', fontSize: T.fTexto, fontWeight: 700, fontFamily: T.font,
-            ...(computador
-              ? { padding: `0 ${largo ? 24 : 16}px`, border: 'none', borderRadius: T.rM, background: ativo ? T.card : 'none', color: ativo ? T.text : T.textSec, boxShadow: ativo ? T.sombra : 'none' }
-              : { padding: '0 16px', border: ativo ? `1px solid ${T.marcaTexto}` : T.border, borderRadius: T.rPilula, background: ativo ? T.marcaTexto : T.card, color: ativo ? '#FFFFFF' : T.textSec }),
+            flex: 1, minHeight: T.toque, padding: '0 4px', border: 'none', borderBottom: `1px solid ${T.borda}`, background: 'none', cursor: 'pointer', outlineOffset: -3,
+            fontSize: T.fTexto, fontWeight: ativo ? 700 : 500, fontFamily: T.font, color: ativo ? T.marcaTexto : T.textSec, ...(ativo && { borderBottom: `3px solid ${T.marcaTexto}` }),
           }}>{f.label}</button>
         );
       })}
@@ -3835,17 +3733,17 @@ function TelaHistorico({ state, onExcluir, onEditar, botaoDaConta = null, memori
 
   const campoDeBusca = (
     <div className="campo" style={{
-      height: 52, display: 'flex', alignItems: 'center', gap: 12, padding: `0 ${busca ? 4 : 16}px 0 16px`, borderRadius: T.rM, background: T.card,
-      border: busca ? `1px solid ${T.marca}` : T.border, ...(computador && { flex: '0 1 440px', minWidth: 0 }),
+      height: 48, display: 'flex', alignItems: 'center', gap: 12, padding: `0 ${busca ? 0 : 16}px 0 16px`, borderRadius: T.rP, background: T.card, border: `1px solid ${T.campo}`,
+      ...(computador && { flex: '0 1 340px', minWidth: 0 }),
     }}>
-      <span style={{ display: 'flex', flexShrink: 0, color: busca ? T.marcaTexto : T.textSec }}><Icone nome="busca" tamanho={18} /></span>
+      <span style={{ display: 'flex', flexShrink: 0, color: T.textSec }}><Icone nome="busca" tamanho={18} /></span>
       <input
         ref={buscaRef} className="campo-interno"
         value={busca}
         onChange={e => { setBusca(e.target.value); setExpandido(null); }}
         placeholder="Nome, categoria ou valor"
         aria-label="Buscar lançamentos"
-        style={{ flex: 1, minWidth: 0, height: '100%', padding: 0, border: 'none', background: 'none', textOverflow: 'ellipsis', fontSize: T.fTexto, fontWeight: 500, fontFamily: T.font, color: T.text }}
+        style={{ flex: 1, minWidth: 0, height: '100%', padding: 0, border: 'none', background: 'none', textOverflow: 'ellipsis', fontSize: T.fTexto, fontFamily: T.font, color: T.text }}
       />
       {busca && (
         <button onClick={() => { setBusca(''); buscaRef.current.focus(); }} aria-label="Limpar busca" style={{
@@ -3859,162 +3757,189 @@ function TelaHistorico({ state, onExcluir, onEditar, botaoDaConta = null, memori
   // Com busca ou filtro, quanto somam os que aparecem: os totais de cima continuam sendo os do ciclo
   const filtrando = Boolean(query) || filtroTipo !== 'todos';
   const soma = (
-    <p aria-live="polite" style={{ fontSize: T.fTexto, fontWeight: 700, lineHeight: 1.4, color: T.text, ...(filtrando && emOrdem.length > 0 && { padding: computador ? '16px 12px 0' : '12px 4px 0' }) }}>
+    <p aria-live="polite" style={{ fontSize: T.fTexto, fontWeight: 700, lineHeight: '20px', color: T.text, ...(filtrando && emOrdem.length > 0 && { padding: `12px 0 ${computador ? 0 : 4}px` }) }}>
       {filtrando && emOrdem.length > 0 && textoDaSoma(somaDaLista(emOrdem))}
     </p>
   );
 
   const aviso = (icone, titulo, texto, flutua) => {
-    const desenho = <div style={{ width: 48, height: 48, margin: '0 auto 12px', borderRadius: '50%', background: T.marcaClara, color: T.marcaTexto, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icone nome={icone} /></div>;
+    const desenho = <div style={{ margin: '0 auto 12px', color: T.marcaTexto, display: 'flex', justifyContent: 'center' }}><Icone nome={icone} tamanho={32} /></div>;
     return (
     <div ref={vazioRef} tabIndex={-1} data-lista-vazia style={{ textAlign: 'center', padding: '40px 20px' }}>
       {flutua ? <Flutua chave="histórico vazio">{desenho}</Flutua> : desenho}
-      <div style={{ fontSize: T.fForte, fontWeight: 800, color: T.text }}>{titulo}</div>
-      <div style={{ fontSize: T.fTexto, lineHeight: 1.5, color: T.textSec, marginTop: 4 }}>{texto}</div>
+      <div style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: '24px', color: T.text }}>{titulo}</div>
+      <div style={{ fontSize: T.fTexto, lineHeight: '20px', color: T.textSec, marginTop: 4 }}>{texto}</div>
     </div>
     );
   };
-  const semMovimentos = <Card>{aviso('carteira', 'Nenhum lançamento ainda', <>Use os botões na tela principal<br/>para registrar gastos ou entradas.</>, true)}</Card>;
+  const semMovimentos = <section aria-label="Neste ciclo" style={{ borderRadius: T.rG, background: T.card, boxShadow: T.sombraFolha }}>{periodo}<div style={{ padding: 20 }}>{aviso('carteira', 'Nenhum lançamento ainda', <>Use os botões na tela principal<br/>para registrar gastos ou entradas.</>, true)}</div></section>;
   const nadaEncontrado = aviso('busca', 'Nada encontrado', 'Tente outro nome, categoria ou valor.');
 
-  // Ciclos arquivados, do mais novo para o mais antigo. Não abrem nada.
-  const blocosDosCiclos = [...ciclosAnteriores].reverse().map((c, i) => {
-    const positivo = (c.saldoFinal || 0) >= 0;
-    return (
-      <div key={i} style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: computador ? 8 : 16, border: T.border, lineHeight: 1.4,
-        ...(computador
-          ? { flex: aoLado ? 'none' : '1 0 auto', maxWidth: 440, padding: '8px 12px', borderRadius: T.rP, background: T.bgSuave, whiteSpace: 'nowrap' }
-          : { padding: '12px 16px', borderRadius: T.rM, background: T.card }),
-      }}>
-        <div>
-          <div style={{ fontSize: computador ? T.fPeq : T.fTexto, fontWeight: 800, color: T.text }}>{c.dataInicio ? diaCurto(inicioDoCiclo(c.dataInicio)) : '?'} – {c.dataFim ? diaCurto(c.dataFim, true) : '?'}</div>
-          <div style={{ fontSize: T.fPeq, fontWeight: 500, color: T.textSec }}>
-            {contar(gastosDoArquivado(c), 'gasto', 'gastos')} · {fmt(c.valorMensal / Math.max(1, c.diasDoMes))}/dia
-          </div>
-        </div>
-        <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-          <div style={{ fontSize: T.fTexto, fontWeight: 800, color: positivo ? T.greenText : T.redText }}>{positivo ? '+' : '−'}{fmt(Math.abs(c.saldoFinal || 0))}</div>
-          <div style={{ fontSize: T.fPeq, fontWeight: 500, color: T.textSec }}>saldo final</div>
-        </div>
+  // Ciclos arquivados, do mais novo para o mais antigo. Não abrem nada. No computador sem a coluna ao lado, ficam em fila e rolam para o lado
+  const emFila = computador && !aoLado;
+  // Na fila cabe um número inteiro de ciclos (de 270 px ou mais): nenhum aparece cortado no meio do valor
+  const larguraDaFila = (transacoes.length === 0 ? larguraDaGrade(largura) : largo ? larguraDaGrade(largura) - 364 : (larguraDaGrade(largura) - 24) * 6 / 11) - 40;
+  const porVez = Math.max(1, Math.min(ciclosAnteriores.length, Math.floor((larguraDaFila + 41) / (270 + 41))));
+  const doAnoAtual = d => new Date(d).getFullYear() === hojeDoApp().getFullYear();
+  const ciclos = ciclosAnteriores.length > 0 && (
+    <Card style={{ padding: '16px 20px 4px', ...(emFila && { display: 'flex', flexDirection: 'column' }) }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: '0 12px', marginBottom: 4 }}>
+        <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: '24px', color: T.text }}>Ciclos anteriores</h2>
+        {emFila && ciclosAnteriores.length > porVez && <span style={{ fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}>{ciclosAnteriores.length} ciclos, role para o lado</span>}
       </div>
-    );
-  });
+      <div role="region" aria-label="Ciclos anteriores" tabIndex={emFila ? 0 : undefined} style={{ display: 'flex', ...(emFila ? { flex: 1, overflowX: 'auto', scrollbarWidth: 'thin', paddingBottom: 8 } : { flexDirection: 'column' }) }}>
+        {[...ciclosAnteriores].reverse().map((c, i) => (
+          <React.Fragment key={i}>
+          {emFila && i > 0 && <div aria-hidden="true" style={{ flexShrink: 0, width: 1, margin: '0 20px', background: T.borda }} />}
+          <div style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 64, padding: '8px 0',
+            ...(emFila ? { flex: `0 0 calc((100% - ${(porVez - 1) * 41}px) / ${porVez})` } : i > 0 && { borderTop: T.border }),
+          }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: T.fTexto, fontWeight: 700, lineHeight: '20px', letterSpacing: '-0.01em', color: T.text }}>{c.dataInicio ? diaCurto(inicioDoCiclo(c.dataInicio)) : '?'} a {c.dataFim ? diaCurto(c.dataFim, !doAnoAtual(c.dataFim)) : '?'}</div>
+              <div style={{ fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}>{contar(gastosDoArquivado(c), 'gasto', 'gastos')}, cota de {fmt(c.valorMensal / Math.max(1, c.diasDoMes))}</div>
+            </div>
+            <span style={{ flexShrink: 0, textAlign: 'right' }}>
+              <Dinheiro valor={c.saldoFinal || 0} style={{ display: 'block', lineHeight: '20px' }} />
+              <span style={{ display: 'block', fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}>{verboDoResultado(c.saldoFinal || 0).toLowerCase() || 'sem sobra'}</span>
+            </span>
+          </div>
+          </React.Fragment>
+        ))}
+      </div>
+    </Card>
+  );
 
-  // ── Celular: um cartão por dia ──
+  // Embaixo dos totais, na coluna ao lado da tabela: de onde vem o gasto total, em tantas linhas quantas couberem até o pé da janela (ou da tabela, se ela for curta)
+  const categorias = gastosPorCategoria(lancamentosDoCiclo(state));
+  const linhasDoTotal = linhasNaColuna({ altura, lancamentos: transacoes.length, ciclos: ciclosAnteriores.length, categorias: categorias.length });
+  const paraOndeFoi = aoLado && linhasDoTotal.quantas > 0 && (
+    <Card style={{ padding: '16px 20px 4px' }}>
+      <h2 style={{ marginBottom: 4, fontSize: T.fTitulo, fontWeight: 800, lineHeight: '24px', color: T.text }}>Para onde foi</h2>
+      {categoriasDoFechamento(categorias, linhasDoTotal.quantas - 1).map((c, i) => (
+        <div key={c.id} style={{ minHeight: linhasDoTotal.cada, display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, borderTop: i > 0 ? T.border : 'none', fontSize: T.fTexto, lineHeight: '20px', color: T.text }}>
+          <span style={{ display: 'flex', alignItems: 'center' }}><span aria-hidden="true" style={{ minWidth: 28, flexShrink: 0 }}>{c.emoji}</span>{c.label}</span>
+          <strong style={{ ...VALOR_EM_COLUNA, marginLeft: 'auto', fontWeight: 700 }}>{fmt(c.total)}</strong>
+        </div>
+      ))}
+    </Card>
+  );
+
+  const picote = <div aria-hidden="true" style={{ height: 6, margin: '4px -4px', background: T.picoteDaLista }} />;
+
+  // ── Celular: os dias numa folha só, com o picote entre eles ──
   const botaoDaLinha = {
-    flex: 1, minWidth: 0, minHeight: T.toque, padding: '0 8px', borderRadius: T.rP, border: `1px solid ${T.marcaMedia}`, background: T.card, color: T.marcaTexto, cursor: 'pointer',
+    flex: 1, minWidth: 0, minHeight: T.toque, padding: '0 8px', borderRadius: T.rP, border: 'none', boxShadow: T.contorno, background: T.card, color: T.marcaTexto, cursor: 'pointer',
     fontSize: T.fTexto, fontWeight: 700, fontFamily: T.font, lineHeight: 1.25, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
   };
-  const listaPorDia = () => dias.map(([key, items]) => {
+  const listaPorDia = () => dias.map(([key, items], n) => {
     const { gastos, entradas } = somaDaLista(items);
+    const { numero, nome } = diaDaLista(items[0].data);
     return (
     <section key={key}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: '0 12px', margin: '16px 4px 8px', fontSize: T.fTexto, fontWeight: 700, lineHeight: 1.4, color: T.textSec }}>
-        <h2 style={{ fontSize: T.fTexto, fontWeight: 700 }}>{fmtDateLabel(items[0].data)}</h2>
-        <span style={{ display: 'flex', gap: 12, whiteSpace: 'nowrap' }}>
-          {entradas > 0 && <span style={{ color: T.greenText }}>+{fmt(entradas)}</span>}
-          {gastos > 0 && <span>−{fmt(gastos)}</span>}
+      {n > 0 && picote}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: T.toque }}>
+        <h2 style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, fontSize: T.fTexto, fontWeight: 800, lineHeight: '20px', color: T.text }}>
+          <span style={{ ...numeroDoDia, textAlign: 'center' }}>{numero}</span> {nome}
+        </h2>
+        <span style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '0 12px', fontSize: T.fPeq, lineHeight: '18px' }}>
+          {entradas > 0 && <Dinheiro valor={entradas} style={{ fontWeight: 600 }} />}
+          {gastos > 0 && <Dinheiro valor={-gastos} style={{ fontWeight: 600 }} />}
         </span>
       </div>
-      <Card style={{ borderRadius: T.rM, padding: '0 16px', boxShadow: 'none' }}>
-        {items.map((t, i) => {
+      {items.map(t => {
           const l = doLancamento(t);
           const aberto = expandido === t.id;
-          const colado = i === 0 || aberto || expandido === items[i - 1].id; // sem traço junto da linha aberta
           return (
-            <div key={t.id}>
-              <div style={{ height: 1, background: colado ? 'transparent' : T.sep }} />
-              <div style={{ margin: aberto ? '4px -8px' : '0 -8px', borderRadius: T.rM, background: aberto ? T.marcaClara : 'none', boxShadow: aberto ? `0 0 0 1px ${T.marcaMedia}` : 'none' }}>
+              <div key={t.id} style={{ margin: aberto ? '4px -12px' : '0 -12px', borderRadius: T.rP, ...(aberto && { background: T.marcaClara }) }}>
                 <button data-lancamento={t.id} aria-expanded={aberto}
                   onClick={() => { haptic('light'); setExpandido(aberto ? null : t.id); setConfirmandoId(null); }}
                   style={{
-                    width: '100%', minHeight: 52, padding: '8px', border: 'none', borderRadius: T.rM, background: 'none', cursor: 'pointer', outlineOffset: -3,
-                    fontFamily: T.font, textAlign: 'left', display: 'flex', alignItems: 'center', gap: 12,
+                    width: '100%', minHeight: 52, padding: '4px 12px', border: 'none', borderRadius: T.rP, background: 'none', cursor: 'pointer', outlineOffset: -3,
+                    fontFamily: T.font, textAlign: 'left', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 8px',
                   }}>
-                  {emojiDe(l, 36)}
-                  <span style={{ flex: 1, minWidth: 0, lineHeight: 1.4 }}>
-                    <span style={{ ...umaLinha, display: 'block', fontSize: T.fTexto, fontWeight: 700, color: T.text }}>{l.nome}</span>
-                    <span style={{ display: 'block', fontSize: T.fPeq, fontWeight: 500, color: T.textSec }}>{l.categoria}{l.hora && <> <span style={{ whiteSpace: 'nowrap' }}>· {l.hora}</span></>}{l.fora && <> · {foraDoCiclo}</>}</span>
+                  {emojiDe(l)}
+                  <span style={{ flex: '1 1 0', minWidth: '34%' }}>{/* com letra ampliada o valor desce, e o nome aparece */}
+                    <span style={{ ...umaLinha, display: 'block', fontSize: T.fTexto, lineHeight: '20px', color: T.text }}>{l.nome}</span>
+                    <span style={{ display: 'block', fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}>{l.categoria}{l.hora && <>, <span style={{ whiteSpace: 'nowrap' }}>{l.hora}</span></>}{l.fora && <> · {foraDoCiclo}</>}</span>
                   </span>
-                  <span style={{ flexShrink: 0, fontSize: T.fTexto, fontWeight: 800, whiteSpace: 'nowrap', color: l.corDoValor }}>{l.valor}</span>
-                  <span style={{ display: 'flex', flexShrink: 0, color: aberto ? T.marcaTexto : T.textSec }}><Icone nome={aberto ? 'cima' : 'baixo'} tamanho={18} /></span>
+                  <span style={{ flexShrink: 0, marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, fontSize: T.fTexto }}>{l.valor}<span style={{ display: 'flex', marginRight: -4, color: T.textSec }}><Icone nome={aberto ? 'cima' : 'baixo'} tamanho={16} /></span></span>
                 </button>
                 {aberto && (
-                  <div className="fade-in" style={{ display: 'flex', gap: 8, padding: '0 8px 8px' }}>
+                  <div className="fade-in" style={{ display: 'flex', gap: 8, padding: '4px 12px 12px' }}>
                     {confirmandoId !== t.id ? (
                       <>
                         <button onClick={() => { haptic('light'); acoesRef.current.onEditar(t); }} style={botaoDaLinha}><Icone nome="lapis" tamanho={18} /> Editar</button>
-                        <button onClick={() => { haptic('light'); setConfirmandoId(t.id); }} style={{ ...botaoDaLinha, color: T.redText }}><Icone nome="lixo" tamanho={18} /> Excluir</button>
+                        <button onClick={() => { haptic('light'); setConfirmandoId(t.id); }} style={{ ...botaoDaLinha, boxShadow: 'none', border: `2px solid ${T.redText}`, color: T.redText }}><Icone nome="lixo" tamanho={18} /> Excluir</button>
                       </>
                     ) : (
                       <>
-                        <button onClick={() => { haptic('light'); setConfirmandoId(null); }} style={{ ...botaoDaLinha, color: T.textSec }}>Cancelar</button>
-                        <button onClick={() => apagar(t)} style={{ ...botaoDaLinha, flex: 2, border: 'none', background: T.redText, color: '#FFFFFF' }}><Icone nome="lixo" tamanho={18} /> Confirmar exclusão</button>
+                        <button onClick={() => { haptic('light'); setConfirmandoId(null); }} style={botaoDaLinha}>Cancelar</button>
+                        <button onClick={() => apagar(t)} style={{ ...botaoDaLinha, flex: 2, boxShadow: 'none', background: T.redText, color: '#FFFFFF' }}><Icone nome="lixo" tamanho={18} /> Confirmar exclusão</button>
                       </>
                     )}
                   </div>
                 )}
               </div>
-            </div>
           );
-        })}
-      </Card>
+      })}
     </section>
     );
   });
 
-  // ── Computador: uma tabela só. No `trilho`, a hora e a categoria ficam na segunda linha ──
-  const titulo = { height: 40, padding: '0 12px', textAlign: 'left', fontSize: T.fPeq, fontWeight: 700, color: T.textSec, borderBottom: T.border };
-  const celula = { height: 52, padding: '4px 12px', fontSize: T.fTexto, fontWeight: 500, lineHeight: 1.4, color: T.text, borderBottom: T.border };
-  const segundaLinha = { ...umaLinha, display: 'block', fontSize: T.fPeq, fontWeight: 500, color: T.textSec };
+  // ── Computador: uma tabela só, com o dia escrito na primeira linha dele. No `trilho`, a hora e a categoria ficam na segunda linha ──
+  const titulo = { height: 36, padding: 0, textAlign: 'left', fontSize: T.fPeq, fontWeight: 600, color: T.textSec, borderBottom: `1px solid ${T.borda}` };
+  const celula = { height: largo ? 48 : 56, padding: 0, fontSize: T.fTexto, lineHeight: '20px', color: T.text };
   const botaoDaTabela = { width: T.toque, height: T.toque, padding: 0, border: 'none', borderRadius: T.rP, color: T.textSec, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', verticalAlign: 'middle' };
-  const nomes = transacoes.map(t => doLancamento(t).nome);
+  const nomes = largo ? transacoes.map(nomeDe) : [];
   const larguraDaColuna = aoLado ? descricaoNaTabelaLarga(nomes, larguraDaGrade(largura) - 340 - 24 - 48) : largo ? larguraDaDescricao(nomes) : undefined; // de todos: a busca não a move
   const tabela = () => (
-    <table aria-label="Lançamentos do ciclo" className="tabela" style={{ width: '100%', marginTop: 12, tableLayout: 'fixed', borderCollapse: 'collapse' }}>
+    <table aria-label="Lançamentos do ciclo" className="tabela" style={{ width: '100%', marginTop: 8, tableLayout: 'fixed', borderCollapse: 'collapse' }}>
       <thead>
         <tr>
-          <th scope="col" style={{ ...titulo, width: largo ? 200 : 132 }}>Data</th>
+          <th scope="col" style={{ ...titulo, width: 148 }}>Data</th>
+          {largo && <th scope="col" style={{ ...titulo, width: 80 }}>Hora</th>}
           <th scope="col" style={{ ...titulo, width: larguraDaColuna }}>Descrição</th>
           {largo && <th scope="col" style={titulo}>Categoria</th>}
-          <th scope="col" style={{ ...titulo, width: largo ? 168 : 128, textAlign: 'right' }}>Valor</th>
+          <th scope="col" style={{ ...titulo, width: largo ? 140 : 124, textAlign: 'right' }}>Valor</th>
           <th scope="col" style={{ ...titulo, width: 104, textAlign: 'right' }}>Ações</th>
         </tr>
       </thead>
       <tbody>
-        {emOrdem.map(t => {
-          const l = doLancamento(t);
-          const { nome } = l;
-          const dia = <strong style={{ fontWeight: 700 }}>{fmtDateLabel(t.data)}</strong>;
+        {dias.map(([key, items], n) => {
+          const dia = diaDaLista(items[0].data);
           return (
+          <React.Fragment key={key}>
+            {n > 0 && <tr aria-hidden="true"><td colSpan={largo ? 6 : 4} style={{ padding: 0 }}>{picote}</td></tr>}
+            {items.map((t, i) => {
+              const l = doLancamento(t);
+              const { nome } = l;
+              return (
             <tr key={t.id} data-lancamento={t.id} tabIndex={-1}>
               <td style={{ ...celula, whiteSpace: 'nowrap' }}>
-                {largo ? <>{dia}{l.hora && <span style={{ color: T.textSec }}> · {l.hora}</span>}</> : <>{dia}{l.hora && <span style={segundaLinha}>{l.hora}</span>}</>}
+                {i === 0 ? <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}><span style={numeroDoDia}>{dia.numero}</span> <strong style={{ fontWeight: 700 }}>{dia.nome}</strong></span>
+                  : <span style={SO_PARA_LEITOR}>{dia.numero} {dia.nome}</span>}
               </td>
-              <td style={celula}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  {emojiDe(l, 32)}
+              {largo && <td style={{ ...celula, color: T.textSec }}>{l.hora}</td>}
+              <td style={{ ...celula, paddingRight: 12 }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  {emojiDe(l)}
                   <span style={{ flex: 1, minWidth: 0 }}>
-                    <span style={{ ...umaLinha, display: 'block', fontWeight: 700 }}>{nome}</span>
-                    {(!largo || l.fora) && <span style={segundaLinha}>{!largo && l.categoria}{!largo && l.fora && ' · '}{l.fora && foraDoCiclo}</span>}
+                    <span style={{ ...umaLinha, display: 'block' }}>{nome}</span>
+                    {(!largo || l.fora) && <span style={{ ...umaLinha, display: 'block', fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}>{!largo && <>{l.categoria}{l.hora && `, ${l.hora}`}</>}{!largo && l.fora && ' · '}{l.fora && foraDoCiclo}</span>}
                   </span>
-                </div>
+                </span>
               </td>
-              {largo && (
-                <td style={celula}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ width: 8, height: 8, flexShrink: 0, background: l.cor }} />
-                    <span style={umaLinha}>{l.categoria}</span>
-                  </span>
-                </td>
-              )}
-              <td style={{ ...celula, paddingLeft: 0, textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 800, color: l.corDoValor }}>{l.valor}</td>
-              <td style={{ ...celula, padding: '0 8px', whiteSpace: 'nowrap' }}>
+              {largo && <td style={{ ...celula, ...umaLinha, paddingRight: 12, color: T.textSec }}>{l.categoria}</td>}
+              <td style={{ ...celula, textAlign: 'right', whiteSpace: 'nowrap' }}>{l.valor}</td>
+              <td style={{ ...celula, textAlign: 'right', whiteSpace: 'nowrap' }}>
                 <button aria-label={`Editar ${nome}`} onClick={() => { haptic('light'); acoesRef.current.onEditar(t); }} style={botaoDaTabela}><Icone nome="lapis" tamanho={18} /></button>
-                <button aria-label={`Excluir ${nome}`} onClick={() => apagar(t)} style={botaoDaTabela}><Icone nome="lixo" tamanho={18} /></button>
+                <button aria-label={`Excluir ${nome}`} onClick={() => apagar(t)} style={{ ...botaoDaTabela, marginRight: -12 }}><Icone nome="lixo" tamanho={18} /></button>
               </td>
             </tr>
+              );
+            })}
+          </React.Fragment>
           );
         })}
       </tbody>
@@ -4026,60 +3951,43 @@ function TelaHistorico({ state, onExcluir, onEditar, botaoDaConta = null, memori
   const temMovimentos = transacoes.length > 0;
   const temCiclos = ciclosAnteriores.length > 0;
 
+  // No celular e no `trilho`, o fim da tela sobra embaixo do aviso de baixo
   return (
-    <div ref={telaRef} style={{ background: T.bg, minHeight: '100%' }}>
-      <FaixaDoTopo titulo="Histórico" computador={computador} sobra={computador ? 84 : 64} larguraMax={larguraDoConteudo(formato, 'historico')}
-        direita={computador ? <PilulasDoCiclo state={state} stats={stats} /> : <>{botaoDaConta}</>} abaixo={!computador && <PilulasDoCiclo state={state} stats={stats} emLinha />} />
-
-      {/* O primeiro bloco sobe sobre a faixa. No celular e no `trilho`, o fim da tela sobra embaixo do aviso de baixo. */}
-      {!computador ? (
-        <div style={{ position: 'relative', marginTop: -48, padding: '0 16px 80px' }}>
-          {temMovimentos ? (
-            <>
-              {totais}
-              <div style={{ margin: '16px 0 12px' }}>{filtros}</div>
-              {campoDeBusca}
-              {soma}{emOrdem.length ? lista : nadaEncontrado}
-            </>
-          ) : semMovimentos}
-          {temCiclos && (
-            <section>
-              <h2 style={{ margin: '28px 4px 8px', fontSize: T.fTexto, fontWeight: 700, lineHeight: 1.4, color: T.textSec }}>Ciclos anteriores</h2>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{blocosDosCiclos}</div>
-            </section>
+    <div ref={telaRef} style={{ minHeight: '100%' }}>
+      <div style={{ maxWidth: largo ? larguraDoConteudo(formato, 'historico') + 2 * lado : 'none', margin: '0 auto', padding: `0 ${lado}px calc(${largo ? 32 : 80}px + env(safe-area-inset-bottom))` }}>
+          <TituloNoPapel titulo="Histórico" direita={!computador && botaoDaConta} />
+          {!computador ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {temMovimentos ? (
+                <>
+                  {totais}
+                  <Card style={{ padding: '8px 20px' }}>
+                    {filtros}
+                    <div style={{ margin: '12px 0 8px' }}>{campoDeBusca}</div>
+                    {soma}{emOrdem.length ? lista : nadaEncontrado}
+                  </Card>
+                </>
+              ) : semMovimentos}
+              {ciclos}
+            </div>
+          ) : (
+            <div style={{ gap: 24, ...(aoLado ? { display: 'grid', gridTemplateColumns: '340px minmax(0, 1fr)', alignItems: 'start' } : { display: 'flex', flexDirection: 'column' }) }}>
+              {(temMovimentos || temCiclos) && (
+                <div style={{ display: 'grid', gap: 24, ...(aoLado && ciclosAnteriores.length * 64 <= altura - 300 && { position: 'sticky', top: 24 }), gridTemplateColumns: aoLado || !temMovimentos || !temCiclos ? 'minmax(0, 1fr)' : largo ? '340px minmax(0, 1fr)' : 'minmax(0, 5fr) minmax(0, 6fr)' }}>
+                  {temMovimentos && totais}
+                  {paraOndeFoi}
+                  {ciclos}
+                </div>
+              )}
+              {temMovimentos ? (
+                <Card style={{ padding: `16px ${largo ? 24 : 20}px` }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 24 }}>{filtros}{campoDeBusca}</div>
+                  {soma}{emOrdem.length ? lista : nadaEncontrado}
+                </Card>
+              ) : semMovimentos}
+            </div>
           )}
-        </div>
-      ) : (
-        <div style={{ position: 'relative', marginTop: -68, padding: `0 ${largo ? 36 : 24}px calc(${largo ? 32 : 80}px + env(safe-area-inset-bottom))` }}>
-          <div style={{
-            maxWidth: larguraDoConteudo(formato, 'historico') ?? 'none', margin: '0 auto', gap: 24,
-            ...(aoLado ? { display: 'grid', gridTemplateColumns: '340px minmax(0, 1fr)', alignItems: 'start' } : { display: 'flex', flexDirection: 'column' }),
-          }}>
-            {(temMovimentos || temCiclos) && (
-              <div style={{ display: 'grid', gap: 24, ...(aoLado && ciclosAnteriores.length * 64 <= altura - 300 && { position: 'sticky', top: 24 }), gridTemplateColumns: aoLado || !temMovimentos || !temCiclos ? 'minmax(0, 1fr)' : largo ? '340px minmax(0, 1fr)' : 'minmax(0, 5fr) minmax(0, 6fr)' }}>
-                {temMovimentos && (
-                  <Card style={{ padding: '16px 20px 20px' }}>
-                    <h2 style={{ marginBottom: 12, fontSize: T.fTitulo, fontWeight: 800, lineHeight: 1.25, color: T.text }}>Neste ciclo</h2>
-                    {totais}
-                  </Card>
-                )}
-                {temCiclos && (
-                  <Card style={{ padding: '16px 20px 12px' }}>
-                    <h2 style={{ marginBottom: 12, fontSize: T.fTitulo, fontWeight: 800, lineHeight: 1.25, color: T.text }}>Ciclos anteriores</h2>
-                    <div role="region" aria-label="Ciclos anteriores" tabIndex={aoLado ? undefined : 0} style={{ display: 'flex', gap: 8, paddingBottom: 8, ...(aoLado ? { flexDirection: 'column' } : { overflowX: 'auto', scrollbarWidth: 'thin' }) }}>{blocosDosCiclos}</div>
-                  </Card>
-                )}
-              </div>
-            )}
-            {temMovimentos ? (
-              <Card style={{ padding: largo ? '24px 24px 20px' : '16px 16px 8px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>{filtros}{campoDeBusca}</div>
-                {soma}{emOrdem.length ? lista : nadaEncontrado}
-              </Card>
-            ) : semMovimentos}
-          </div>
-        </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -4087,11 +3995,13 @@ function TelaHistorico({ state, onExcluir, onEditar, botaoDaConta = null, memori
 // ═══════════════════════════════════════════════════════════════
 // TELA 6 — Análise (previsão, ritmo, gasto por dia e por categoria, próximos dias)
 // ═══════════════════════════════════════════════════════════════
-function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia }) {
+function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia, onRegistrarGasto }) {
   const hojeKey = fmtDateKey(hojeDoApp());
   const stats = React.useMemo(() => calcStats(state), [state, hojeKey]);
-  const categorias = React.useMemo(() => gastosPorCategoria(lancamentosDoCiclo(state)), [state, hojeKey]);
-  const grupos = React.useMemo(() => gastosPorGrupo(lancamentosDoCiclo(state), state), [state, hojeKey]);
+  const doCiclo = React.useMemo(() => lancamentosDoCiclo(state), [state, hojeKey]); // uma leitura das datas para a tela toda
+  const categorias = React.useMemo(() => gastosPorCategoria(doCiclo), [doCiclo]);
+  const grupos = React.useMemo(() => gastosPorGrupo(doCiclo, state), [doCiclo]);
+  const maiores = React.useMemo(() => maioresGastos(doCiclo), [doCiclo]);
   const { formato, largura, altura, baixo } = useLayout();
   const computador = formato !== 'celular';
   const largo = formato === 'largo';
@@ -4115,6 +4025,7 @@ function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia }) {
   const temDados = temPrevisao(stats);
   const naoComecou = stats.diasParaComecar > 0;
   const fim = fimDoCiclo(stats);
+  const encerrado = stats.cicloEncerrado;
 
   // ── Próximos dias: margem prevista daqui a até 7 dias (limitado ao fim do ciclo) ──
   const diasParaProjetar = Math.min(7, Math.max(0, stats.diasRestantes));
@@ -4129,125 +4040,161 @@ function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia }) {
     const artigo = diasParaProjetar === 7 ? (masculino ? 'no próximo' : 'na próxima') : (masculino ? 'no' : 'na');
     return `${artigo} ${semana} (${fmtDate(d)})`;
   })();
+  // No último dia e com o ciclo encerrado não há próximos dias; sem ritmo ainda, a folha do resultado já diz o que falta
+  const proximosDias = !encerrado && !naoComecou && temDados && diasParaProjetar > 0 && (
+    <>Mantendo o ritmo, {diaPrevisto} sua margem deve estar em <strong style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{semMais(margemPrevista)}</strong>.</>
+  );
 
-  // ── Os cartões. No celular ficam numa coluna só; no computador, em duas ──
+  // ── Os cartões. No celular ficam numa coluna só; no computador largo, em duas ──
 
-  const { projecaoDiff } = stats;
-  const projecaoPos = projecaoDiff >= 0;
-  const previsao = `${projecaoPos ? '+' : '−'}${fmt(Math.abs(projecaoDiff))}`;
-  const corDaPrevisao = textoCor(corSaldo(projecaoDiff, stats.valorDiarioBase).cor);
-  // A largura do cartão, menos o respiro dele e a borda
-  const larguraDoValor = (largo ? larguraDaGrade(largura) - 24 - Math.min((larguraDaGrade(largura) - 24) * 0.4, 600) : computador ? colunaDoDia(formato, largura) : Math.min(largura, 560) - 32) - 42;
-  // Um ciclo encerrado não tem próximos dias
-  const proximosDias = !stats.cicloEncerrado && !naoComecou && (
-    <div style={computador ? { alignSelf: 'center', paddingLeft: 24, borderLeft: T.border } : { marginTop: 16, paddingTop: 16, borderTop: T.border }}>
-      <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: 1.25, color: T.text }}>Próximos dias</h2>
-      <div style={{ marginTop: 8, fontSize: T.fTexto, fontWeight: 500, lineHeight: 1.5, color: T.text }}>
-        {diasParaProjetar === 0 ? 'Hoje é o último dia do ciclo.'
-          : semGastoNoCiclo(stats) ? 'Ainda não há ritmo para prever sua margem.'
-          : !temDados ? 'Com mais alguns dias de registros, o app mostra quanto de margem você deve ter na próxima semana.'
-          : (
-            <>
-              Mantendo o ritmo atual, {diaPrevisto} sua margem deve estar em{' '}
-              <strong style={{ fontSize: T.fForte, fontWeight: 800, whiteSpace: 'nowrap', color: textoCor(corSaldo(margemPrevista, stats.valorDiarioBase).cor) }}>{fmt(margemPrevista)}</strong>.
-            </>
-          )}
-      </div>
+  const lado = { largo: 36, trilho: 24, celular: 16 }[formato];
+  const grade = larguraDaGrade(largura);
+  const esquerda = (grade - 24) * 0.4, direita = (grade - 24) * 0.6; // as duas colunas do computador largo
+
+  // A folha do resultado: como o ciclo termina e a conta que leva até ele. Sem ritmo ao lado, ela ocupa a linha toda
+  const vazia = categorias.length === 0 && !temDados; // nada a mostrar além dela: uma folha do tamanho do conteúdo, com a ação
+  const convida = vazia && !encerrado && !naoComecou;
+  const estreita = computador && vazia && grupos.length === 0;
+  const larguraDaFolha = (!computador ? Math.min(largura, 560) - 32 : estreita ? Math.min(grade, 720) : largo ? esquerda : grade) - 40;
+  const { inicioDate } = janelaDoCiclo(state);
+  const fimDate = new Date(inicioDate); fimDate.setDate(fimDate.getDate() + state.diasDoMes - 1);
+  const doPeriodo = larguraDaFolha < 310 ? diaCurto : diaPorExtenso;
+  const parcelas = parcelasDoResultado(state, stats).map(([nome, valor]) => nome === 'Planejado' ? [nome, fmt(valor), T.text] : [nome, comSinal(valor), corDoDinheiro(valor)]);
+  const empilhadas = Math.max(...parcelas.map(p => p[1].length)) * 8.4 + 28 > larguraDaFolha / parcelas.length;
+  const conta = (
+    <div style={empilhadas ? { display: 'grid', gap: 8 } : { display: 'grid', gridTemplateColumns: `repeat(${parcelas.length}, minmax(0, 1fr))` }}>
+      {parcelas.map(([nome, valor, cor], i) => (
+        <div key={nome} style={empilhadas ? { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: '0 12px' } : { minWidth: 0, ...(i > 0 && { paddingLeft: 16, borderLeft: T.border }) }}>
+          <div style={{ fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}>{nome}</div>
+          <div style={{ ...VALOR_EM_COLUNA, textAlign: 'left', marginTop: 2, fontSize: T.fTexto, fontWeight: 700, lineHeight: '20px', color: cor }}>{valor}</div>
+        </div>
+      ))}
     </div>
   );
-  const colunas = largo ? 'minmax(0, 1fr) minmax(0, min((100% - 24px) * 0.4, 600px))' : 'minmax(0, 1fr) minmax(0, 1fr)';
-  // A resposta da tela, no alto: como termina e, ao lado (embaixo, no celular), a margem dos próximos dias
   const comoTermina = (
-    <Card style={{ padding: 20, boxShadow: T.sombraAlta, ...(computador && (proximosDias ? { display: 'grid', gap: 24, gridTemplateColumns: colunas } : { display: 'flex', flexDirection: 'column', justifyContent: 'center' })) }}>
-      <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: T.fTexto, fontWeight: 600, lineHeight: 1.4, color: T.textSec }}>{fim ? fim.rotulo : 'Como o ciclo vai terminar'}</div>
+    <section aria-label="Resultado do ciclo" style={{ borderRadius: T.rG, background: T.card, boxShadow: T.sombraFolha, display: 'flex', flexDirection: 'column' }}>
+      <CabecalhoDaFolha titulo={`${doPeriodo(inicioDate)} a ${doPeriodo(fimDate)}`} direita={encerrado ? 'Encerrado' : textoDoDiaDoCiclo(stats, state.diasDoMes)} falta={Boolean(fim) && emCentavos(stats.projecaoDiff) < 0}>
         {fim ? (
           <>
-            <div style={{ fontSize: tamanhoDoNumero(previsao, T.fNumero, larguraDoValor), fontWeight: 800, lineHeight: 1.125, letterSpacing: '-0.03em', whiteSpace: 'nowrap', color: corDaPrevisao }}>{previsao}</div>
-            <div style={{ display: 'flex', gap: 8, marginTop: 8, fontSize: T.fTexto, fontWeight: 500, lineHeight: 1.4, color: T.textSec }}>
-              <span style={{ display: 'flex', flexShrink: 0, height: 20, alignItems: 'center', color: corDaPrevisao, transform: projecaoPos ? 'none' : 'scaleY(-1)' }}><Icone nome="tendencia" tamanho={18} /></span>
-              {fim.frase}
-            </div>
+            <h2 style={{ fontSize: T.fTexto, fontWeight: 400, lineHeight: '20px' }}>{fim.rotulo}</h2>
+            <NumeroGrande valor={stats.projecaoDiff} comMais cor="inherit" maximo={computador ? T.nPrevisaoLargo : T.nPrevisao} largura={larguraDaFolha} style={{ marginTop: computador ? 12 : 16, marginBottom: 4 }} />
           </>
         ) : (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginTop: 12 }}>
-            <span style={{ width: 48, height: 48, flexShrink: 0, borderRadius: '50%', background: T.marcaClara, color: T.marcaTexto, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icone nome="grafico" /></span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: T.fTexto, fontWeight: 600, lineHeight: 1.5, color: T.text }}>{naoComecou ? `O ciclo começa em ${janelaDoCiclo(state).inicioDate.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}. A previsão aparece depois dos primeiros dias.` : semGastoNoCiclo(stats) ? 'Nenhum gasto registrado neste ciclo.' : 'Continue registrando por pelo menos 3 dias para uma projeção confiável.'}</div>
-              <div style={{ marginTop: 4, fontSize: T.fPeq, fontWeight: 500, color: T.textSec }}>{textoDoDiaDoCiclo(stats, state.diasDoMes)}</div>
-            </div>
-          </div>
+          <>
+            <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: '24px' }}>{naoComecou ? `O ciclo começa em ${diaPorExtenso(inicioDate)}` : convida ? 'Registre o primeiro gasto' : semGastoNoCiclo(stats) ? 'Nenhum gasto registrado neste ciclo.' : 'Ainda é cedo para prever'}</h2>
+            <div style={{ marginTop: 4, fontSize: T.fTexto, lineHeight: '20px' }}>{naoComecou ? 'A previsão aparece depois dos primeiros dias.' : convida ? 'O gasto por dia e para onde foi o dinheiro aparecem aqui na hora. A previsão, depois de 3 dias.' : semGastoNoCiclo(stats) ? 'A previsão aparece a partir do terceiro dia com gastos.' : 'Continue registrando por pelo menos 3 dias para uma projeção confiável.'}</div>
+          </>
         )}
+      </CabecalhoDaFolha>
+      <div style={{ flex: 1, padding: '16px 20px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+        {!computador && proximosDias ? (
+          <div>
+            <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: '24px', color: T.text }}>Próximos dias</h2>
+            <div style={{ marginTop: 4, fontSize: T.fTexto, lineHeight: '20px', color: T.text }}>{proximosDias}</div>
+          </div>
+        ) : conta}
+        {convida && <div style={{ display: 'flex', marginTop: 16 }}><BotaoDeJanela principal onClick={onRegistrarGasto}>Registrar gasto</BotaoDeJanela></div>}
       </div>
-      {proximosDias}
-    </Card>
+    </section>
   );
 
-  // No computador, com poucas categorias o ritmo fica em cima delas, e o gráfico sozinho ao lado; com muitas, elas já enchem a coluna.
-  // As duas colunas terminam juntas: o gráfico cresce até a altura das categorias, e as linhas delas, até a do gráfico
-  const poucas = categorias.length < 5;
-  const encerrado = stats.cicloEncerrado;
-  const alturaDaLinha = largo && !baixo ? 68 : 60;
-  const alturaDoGrafico = largo && !baixo ? 240 : computador && !baixo ? 200 : 140;
-  const ritmo = temDados && <SpendingGauge stats={stats} largo={largo && poucas && !encerrado} />;
-
-  const porDia = !naoComecou && <GraficoPorDia state={state} stats={stats} altura={alturaDoGrafico} largo={largo} cresce={computador} onVerDia={onVerDia} />;
+  const anterior = computador && (largo ? grade >= 1180 : grade >= 800) ? cicloAnteriorResumido(state.ciclosAnteriores) : null;
+  const ritmo = temDados && <SpendingGauge stats={stats} aoLado={largo || grade >= 800} anterior={anterior} margem={computador ? proximosDias : null} />;
 
   const totalCat = categorias.reduce((s, c) => s + c.total, 0);
+  const quantosGastos = categorias.reduce((s, c) => s + c.lancamentos.length, 0);
+  const alturaDoGrafico = largo && !baixo ? 160 : computador && !baixo ? 200 : 140;
+  const doGrafico = React.useMemo(() => encerrado ? gastosPorDia(state, stats).gastos : null, [state, stats]);
+  const porDia = !naoComecou && totalCat > 0 && <GraficoPorDia state={state} stats={stats} altura={alturaDoGrafico} largo={largo} cresce={largo} onVerDia={onVerDia}
+    apoio={doGrafico && conclusaoDosDias(doGrafico, stats.valorDiarioBase, quantosGastos, temGastoForaDosDias(state, doGrafico.length))} />;
+
   // No começo do ciclo a parte de cada um muda a cada gasto: só os valores
-  const cedo = totalCat === 0 || cedoParaComparar(lancamentosDoCiclo(state), stats);
+  const cedo = totalCat === 0 || cedoParaComparar(doCiclo, stats);
+  // "Outros" não tem grupo: vazado, para não parecer um tom de Desejos
+  const doGrupo = { essencial: { background: T.marca }, desejos: { background: T.marcaMedia } };
+  const semGrupo = { background: T.card, boxShadow: T.contornoDaBarra };
   const comGasto = grupos.filter(g => g.total > 0);
   const partes = porcentagensDosGrupos(comGasto.map(g => g.total));
   const sozinhaNoGrupo = new Map(comGasto.flatMap((g, i) => { const [c, outra] = g.categorias.filter(c => c.total > 0); return outra ? [] : [[c.id, partes[i]]]; })); // a mesma porcentagem nos dois
-  const linhaDaCategoria = c => {
+  const comBarra = !cedo && comGasto.length > 1; // um grupo só seria uma barra inteira, sem nada a comparar
+  const quadrado = g => <span aria-hidden="true" style={{ width: 12, height: 12, flexShrink: 0, borderRadius: T.rQuadro, ...(doGrupo[g.id] ?? semGrupo) }} />;
+
+  // As colunas da lista: a barra fica entre o nome e o valor, ou embaixo deles, sem largura para ela
+  const maiorNome = Math.max(0, ...grupos.flatMap(g => g.categorias.map(c => c.label.length))) * 8.6;
+  const maiorValor = Math.max(80, ...grupos.flatMap(g => [fmt(g.total), ...g.categorias.map(c => c.planejado > 0 ? `de ${fmt(c.planejado)}` : '')]).map(t => t.length * 8.4));
+  const larguraDaLista = (!computador ? Math.min(largura, 560) - 32 : largo ? (porDia ? esquerda : temDados ? (grade - 48) / 2 : direita) : grade) - 40;
+  const justa = largo && altura < 800; // 1366×768: um pouco menos em cada bloco, para rolar menos
+  const emLinha = computador && larguraDaLista - maiorNome - maiorValor - 132 >= 72;
+  const poucas = categorias.length < 5;
+  const emPe = poucas && temDados; // "Maiores gastos" embaixo das categorias, uma compra por linha
+  const linha = { display: 'flex', alignItems: 'center', gap: 12 };
+  const colunaDoValor = { ...VALOR_EM_COLUNA, minWidth: emLinha ? maiorValor : 72, flexShrink: 0, fontWeight: 700 };
+  const colunaDaParte = { minWidth: 36, flexShrink: 0, textAlign: 'right', fontSize: T.fPeq, color: T.textSec };
+
+  const linhaDaCategoria = (c, grupo) => {
     const aberta = catExpandida === c.id;
     const conta = contaDoPlanejado(c.total, c.planejado);
     const abre = c.lancamentos.length > 0; // só com planejado, não há o que abrir
+    const soNome = !grupo.id && comBarra; // "Outros" é grupo e categoria ao mesmo tempo: uma linha só, com o quadrado dele
     const estilo = {
-      width: 'calc(100% + 16px)', minHeight: alturaDaLinha, flex: catExpandida ? 'none' : '1 0 auto', margin: '0 -8px', padding: 8, border: 'none', borderRadius: T.rP, background: 'none', outlineOffset: -3,
-      fontFamily: T.font, textAlign: 'left', display: 'flex', alignItems: 'center', gap: 12,
+      ...linha, ...(!emLinha && { flexWrap: 'wrap', rowGap: 0 }), width: 'calc(100% + 16px)', minHeight: emLinha ? T.toque : 56, flex: catExpandida ? 'none' : '1 0 auto', margin: '0 -8px', padding: emLinha && !conta ? '0 8px' : 8, border: 'none', borderRadius: T.rP, background: 'none', outlineOffset: -3,
+      fontFamily: T.font, fontSize: T.fTexto, lineHeight: '20px', textAlign: 'left', color: T.text,
     };
+    // A parte do gasto é uma barra solta, do tamanho da porcentagem ao lado dela; a do planejado enche um trilho e tem a marca do limite, que fica para trás quando ele passa
+    const barra = (conta || (!cedo && !soNome)) && (
+      <span style={{ position: 'relative', display: 'block' }}>
+        <span style={{ display: 'flex', height: 8, borderRadius: T.rColuna, overflow: 'hidden', ...(conta && { background: T.trilhoDaBarra }) }}>
+          {!conta ? <span style={{ width: '100%', flexShrink: 0, ...parteDaBarra(c.total / totalCat), background: T.marca }} />
+            : conta.acima > 0 ? <><span style={{ width: `${100 / conta.uso}%`, background: T.marca }} /><span style={{ flex: 1, background: T.acento }} /></>
+            : c.total > 0 && <span style={{ width: '100%', flexShrink: 0, ...parteDaBarra(conta.uso), background: T.marca }} />}
+        </span>
+        {conta && <span data-limite style={{ position: 'absolute', top: -3, bottom: -3, left: `calc(${100 / Math.max(1, conta.uso)}% - 2px)`, width: 3, borderRadius: T.rPilula, background: T.tinta }} />}
+      </span>
+    );
+    const doPlano = conta && <span style={{ display: 'block', fontSize: T.fPeq, fontWeight: conta.acima > 0 ? 700 : 400, lineHeight: '18px', color: conta.acima > 0 ? T.text : T.textSec }}>{textoDoPlanejado(conta, encerrado)}</span>;
+    const planejado = conta && <span style={{ fontSize: T.fPeq, fontWeight: 400, lineHeight: '18px', color: T.textSec }}>de {fmt(conta.planejado)}</span>;
+    const parte = !cedo && !conta && <span style={colunaDaParte}>{sozinhaNoGrupo.get(c.id) ?? porcentagem(c.total, totalCat)}</span>;
+    const simbolo = soNome ? quadrado(grupo) : <span aria-hidden="true" style={{ minWidth: 28, flexShrink: 0, textAlign: 'center', fontSize: T.fTela, lineHeight: '28px' }}>{c.emoji}</span>;
+    const seta = <span style={{ display: 'flex', flexShrink: 0, width: 18, color: aberta ? T.marcaTexto : T.textSec, transition: 'transform 0.2s', transform: aberta ? 'rotate(90deg)' : 'none' }}>{abre && <Icone nome="dir" tamanho={18} />}</span>;
+    // Embaixo do nome, a barra. Com a letra do sistema ampliada, o símbolo sobe para a linha dele
     const miolo = (
       <>
-        <span aria-hidden="true" style={{ width: 40, height: 40, flexShrink: 0, borderRadius: T.rP, background: comAlfa(c.cor, '28'), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: T.fTitulo }}>{c.emoji}</span>
-        <span style={{ flex: 1, minWidth: 0 }}>
-          <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8, fontSize: T.fTexto, lineHeight: 1.4, color: T.text }}>
-            <span style={{ marginRight: 'auto', fontWeight: 700 }}>{c.label}</span>
-            <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'baseline', gap: 8, whiteSpace: 'nowrap' }}>
-              {!conta && !cedo && <span style={{ fontSize: T.fPeq, fontWeight: 600, color: T.textSec }}>{sozinhaNoGrupo.get(c.id) ?? porcentagem(c.total, totalCat)}</span>}
-              <span style={{ fontWeight: 800 }}>{fmt(c.total)}{conta && <span style={{ fontSize: T.fPeq, fontWeight: 600, color: T.textSec }}> de {fmt(conta.planejado)}</span>}</span>
+        {simbolo}
+        {emLinha ? (
+          <>
+            <span style={{ minWidth: soNome ? 0 : maiorNome, flexShrink: 0, ...(soNome && { flex: 1, fontWeight: 800 }) }}>{c.label}</span>
+            {barra && <span style={{ flex: 1, minWidth: 0 }}>{barra}{doPlano && <span style={{ display: 'block', marginTop: 4 }}>{doPlano}</span>}</span>}
+            {!barra && !soNome && <span style={{ flex: 1 }} />}
+            {parte}
+            <span style={colunaDoValor}>{fmt(c.total)}{planejado && <span style={{ display: 'block' }}>{planejado}</span>}</span>
+          </>
+        ) : (
+          <span style={{ ...linha, flex: '1 1 196px', minWidth: 0 }}><span style={{ flex: 1, minWidth: 0 }}>
+            <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 12 }}>
+              <span style={{ marginRight: 'auto', ...(soNome && { fontWeight: 800 }) }}>{c.label}</span>
+              <span style={{ marginLeft: 'auto', display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'baseline', columnGap: 12 }}>{parte}<span style={colunaDoValor}>{fmt(c.total)}</span></span>
             </span>
-          </span>
-          {(conta || !cedo) && (
-            // A parte do gasto é uma barra solta; a do planejado enche um trilho e tem a marca do limite, que fica para trás quando ele passa
-            <span style={{ position: 'relative', display: 'block', marginTop: 4 }}>
-            <span style={{ display: 'flex', height: 8, borderRadius: T.rPilula, overflow: 'hidden', ...(conta && { background: T.trilhoDaBarra }) }}>
-              {!conta ? <span style={{ width: '100%', flexShrink: 0, ...parteDaBarra(c.total / totalCat), background: T.marca }} />
-                : conta.acima > 0 ? <><span style={{ width: `${100 / conta.uso}%`, background: T.marca }} /><span style={{ flex: 1, background: T.acento }} /></>
-                : c.total > 0 && <span style={{ width: '100%', flexShrink: 0, ...parteDaBarra(conta.uso), background: T.marca }} />}
-            </span>
-            {conta && <span data-limite style={{ position: 'absolute', top: -3, bottom: -3, left: `calc(${100 / Math.max(1, conta.uso)}% - 2px)`, width: 3, borderRadius: T.rPilula, background: T.tinta }} />}
-            </span>
-          )}
-          {conta && <span style={{ display: 'block', marginTop: 4, fontSize: T.fPeq, fontWeight: conta.acima > 0 ? 700 : 500, lineHeight: 1.4, color: conta.acima > 0 ? T.text : T.textSec }}>{textoDoPlanejado(conta, encerrado)}</span>}
-        </span>
-        <span style={{ display: 'flex', flexShrink: 0, width: 18, color: aberta ? T.marcaTexto : T.textSec, transition: 'transform 0.2s', transform: aberta ? 'rotate(90deg)' : 'none' }}>{abre && <Icone nome="dir" tamanho={18} />}</span>
+            {barra && <span style={{ display: 'block', marginTop: 8 }}>{barra}</span>}
+            {conta && <span style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 12, marginTop: 4 }}>{doPlano}{planejado}</span>}
+          </span>{seta}</span>
+        )}
+        {emLinha && seta}
       </>
     );
     return (
-      <div key={c.id} style={{ display: 'flex', flexDirection: 'column', ...(computador && { flex: catExpandida ? 'none' : '1 0 auto', maxHeight: aberta ? 'none' : 100 }) }}>
+      <div key={c.id} style={{ display: 'flex', flexDirection: 'column', ...(largo && { flex: catExpandida ? 'none' : '1 0 auto', maxHeight: aberta ? 'none' : poucas ? 80 : 64 }) }}>
         {/* O contorno do foco fica por dentro: o cartão corta o que passa dele. Com uma categoria aberta nenhuma linha estica,
             senão as do outro grupo se espalhariam até o fim da lista */}
         {abre ? <button aria-expanded={aberta} onClick={() => { haptic('light'); setCatExpandida(aberta ? null : c.id); }} style={{ ...estilo, cursor: 'pointer' }}>{miolo}</button> : <div style={estilo}>{miolo}</div>}
         {aberta && (
           <div ref={abertaRef} className="fade-in" style={{ margin: '4px 0 8px', padding: '4px 16px', borderRadius: T.rP, background: T.bgSuave, border: T.border }}>
             {c.lancamentos.map((t, i) => (
-              <div key={t.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '8px 0', borderTop: i > 0 ? T.border : 'none', lineHeight: 1.4 }}>
+              <div key={t.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '8px 0', borderTop: i > 0 ? T.border : 'none' }}>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: T.fTexto, fontWeight: 600, color: T.text }}>{t.descricao || c.label}</div>
-                  <div style={{ fontSize: T.fPeq, fontWeight: 500, color: T.textSec }}>{new Date(t.data).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}</div>
+                  <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: T.fTexto, lineHeight: '20px', color: T.text }}>{t.descricao || c.label}</div>
+                  <div style={{ fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}>{new Date(t.data).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })}</div>
                 </div>
-                <span style={{ flexShrink: 0, fontSize: T.fTexto, fontWeight: 800, color: T.text }}>{fmt(t.valor)}</span>
+                <Dinheiro valor={-t.valor} style={{ fontSize: T.fTexto }} />
               </div>
             ))}
           </div>
@@ -4255,109 +4202,115 @@ function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia }) {
       </div>
     );
   };
-  // "Outros" não tem grupo: vazado, para não parecer um tom de Desejos
-  const doGrupo = { essencial: { background: T.marca }, desejos: { background: T.marcaMedia } };
-  const semGrupo = { background: T.card, border: `2px solid ${T.marca}` };
-  const comNome = grupos.filter(g => g.id);
-  const maisLinhas = Math.max(...comNome.map(g => g.categorias.length));
   const porCategoria = grupos.length > 0 && (
-    <Card style={{ padding: '20px 20px 16px', ...(computador && { flex: 1, display: 'flex', flexDirection: 'column', gridColumn: largo ? undefined : '1 / -1' }) }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
-        <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: 1.25, color: T.text }}>Para onde foi</h2>
+    <Card style={{ padding: '20px 20px 8px', ...(largo && { flex: temDados ? '1 0 auto' : 'none', display: 'flex', flexDirection: 'column' }) }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: '24px', color: T.text }}>Para onde foi</h2>
         <button onClick={onPlanejar} style={LINK_DE_CARTAO}>Planejar</button>
       </div>
-      <div style={{ marginTop: 4, fontSize: T.fPeq, fontWeight: 500, lineHeight: 1.4, color: T.textSec }}>
-        {cedo && !encerrado && 'Ainda é cedo para comparar. '}{categorias.length > 0 && <>{computador ? 'Clique' : 'Toque'} em uma categoria para ver os lançamentos</>}
+      <div style={{ marginTop: 2, fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}>
+        <strong style={{ fontWeight: 700, color: T.text }}>{fmt(totalCat)}</strong> {encerrado ? 'no ciclo' : 'até hoje'}{cedo && !encerrado && totalCat > 0 && '. Ainda é cedo para comparar.'}
       </div>
-      {/* Uma barra só com a parte de cada grupo; o nome e a porcentagem estão escritos embaixo, na mesma ordem */}
-      {!cedo && comNome.length > 0 && (
-        <>
-          <div aria-hidden="true" style={{ display: 'flex', gap: 2, height: 16, marginTop: 16, borderRadius: T.rPilula, overflow: 'hidden' }}>
-            {comGasto.map((g, i) => <div key={g.id} style={{ width: `${g.total / totalCat * 100}%`, minWidth: 4, borderRadius: i === comGasto.length - 1 ? `0 ${T.rPilula}px ${T.rPilula}px 0` : 0, ...(doGrupo[g.id] ?? semGrupo) }} />)}
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', marginTop: 8, fontSize: T.fPeq, fontWeight: 600, lineHeight: 1.4, color: T.textSec }}>
-            {comGasto.map((g, i) => (
-              <span key={g.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: '50%', ...(doGrupo[g.id] ?? semGrupo) }} />
-                <span>{g.label} <strong style={{ fontWeight: 800, color: T.text }}>{partes[i]}</strong></span>
-              </span>
-            ))}
-          </div>
-        </>
+      {/* Uma barra só com a parte de cada grupo; o quadrado ao lado do nome, na lista, diz qual é */}
+      {comBarra && (
+        <div aria-hidden="true" style={{ display: 'flex', flexShrink: 0, gap: 2, height: 14, margin: '12px 0 4px' }}>
+          {comGasto.map((g, i) => <div key={g.id} style={{ width: `${g.total / totalCat * 100}%`, minWidth: 8, borderRadius: cantosDaParte(i, comGasto.length), ...(doGrupo[g.id] ?? semGrupo) }} />)}
+        </div>
       )}
-      <div style={{ display: 'grid', columnGap: 32, ...(computador && { flex: 1, gridTemplateColumns: `repeat(${Math.max(1, comNome.length)}, minmax(0, 1fr))` }) }}>
-        {comNome.map(g => (
-          <section key={g.id} aria-label={g.label} style={{ minWidth: 0, marginTop: 20, display: 'flex', flexDirection: 'column' }}>
-            <h3 style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginBottom: 4, paddingBottom: 8, borderBottom: T.border, fontSize: T.fForte, fontWeight: 800, lineHeight: 1.25, color: T.text }}>
-              <span><span aria-hidden="true">{g.emoji} </span>{g.label}</span>
-              <span style={{ whiteSpace: 'nowrap' }}>{fmt(g.total)}</span>
-            </h3>
-            {g.categorias.map(linhaDaCategoria)}
-            {/* No grupo menor, o lugar das linhas que o outro tem a mais: as dos dois crescem juntas */}
-            {computador && g.categorias.length < maisLinhas && <div style={{ flex: `${maisLinhas - g.categorias.length} 0 ${(maisLinhas - g.categorias.length) * alturaDaLinha}px` }} />}
-          </section>
-        ))}
+      <div style={{ ...(!comBarra && { marginTop: 8 }), ...(largo && !porDia && temDados ? { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0 48px' } : largo && { flex: 1, display: 'flex', flexDirection: 'column' }) }}>
+      {grupos.map(g => g.id ? (
+        <section key={g.id} aria-label={g.label} style={{ minWidth: 0, display: 'flex', flexDirection: 'column', ...(largo && { flex: catExpandida ? 'none' : `${g.categorias.length} 0 auto` }) }}>
+          <h3 style={{ ...linha, flexWrap: 'wrap', gap: computador ? '0 12px' : '0 8px', flexShrink: 0, minHeight: 36, borderBottom: `1px solid ${T.borda}`, fontSize: T.fForte, fontWeight: 800, lineHeight: '20px', color: T.text }}>
+            {comBarra && quadrado(g)}
+            <span style={{ flex: '1 0 auto' }}>{g.label}</span>
+            {comBarra && g.total > 0 && <span style={{ ...colunaDaParte, fontWeight: 400 }}>{partes[comGasto.indexOf(g)]}</span>}
+            <span style={colunaDoValor}>{fmt(g.total)}</span>
+            <span aria-hidden="true" style={{ width: 18, flexShrink: 0 }} />
+          </h3>
+          {g.categorias.map(c => linhaDaCategoria(c, g))}
+        </section>
+      ) : g.categorias.map(c => linhaDaCategoria(c, g)))}
       </div>
-      {grupos.filter(g => !g.id).map(g => <div key="outros" style={{ marginTop: 8, ...(comNome.length > 0 && { paddingTop: 4, borderTop: T.border }) }}>{g.categorias.map(linhaDaCategoria)}</div>)}
-      {!cedo && <p style={{ marginTop: 12, fontSize: T.fPeq, fontWeight: 500, lineHeight: 1.4, color: T.textSec }}>Porcentagens do que você gastou, não do salário.</p>}
     </Card>
   );
 
-  const coluna = { minWidth: 0, display: 'flex', flexDirection: 'column', gap: computador ? 24 : 16 };
-  const colunaDoGrafico = { ...coluna, ...(!largo && { gridColumn: '1 / -1' }), ...(catExpandida !== null && alturaPresa && { alignSelf: 'start', minHeight: alturaPresa }) };
+  // As maiores compras. Com poucas categorias, embaixo delas, para as duas colunas terminarem juntas; com muitas, embaixo do gráfico
+  const maioresCompras = largo && maiores.length > 0 && (
+    <Card style={{ padding: '20px 20px 12px', ...(emPe && { flex: '1 0 auto', display: 'flex', flexDirection: 'column' }) }}>
+      <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: '24px', color: T.text }}>Maiores gastos</h2>
+      <div style={{ marginTop: 4, ...(emPe ? { flex: 1, display: 'flex', flexDirection: 'column' } : { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 16 }) }}>
+        {maiores.map((t, i) => {
+          const c = getCat(t.categoria), nome = t.descricao || c.label;
+          return (
+            <button key={t.id} onClick={() => onVerDia(t.id)} aria-label={`Ver ${nome} no Histórico, gasto de ${fmt(t.valor)} em ${diaPorExtenso(t.data)}`} style={{ ...linha, minWidth: 0, minHeight: emPe ? 48 : 56, ...(emPe && { flex: '1 0 auto', maxHeight: 80, ...(i > 0 && { borderTop: T.border }) }), padding: 0, border: 'none', borderRadius: emPe ? 0 : T.rP, background: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: T.font, color: T.text }}>
+              <span aria-hidden="true" style={{ minWidth: 28, flexShrink: 0, textAlign: 'center', fontSize: T.fTela, lineHeight: '28px' }}>{c.emoji}</span>
+              <span style={{ minWidth: 0 }}>
+                <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: T.fTexto, fontWeight: 700, lineHeight: '20px' }}>{nome}</span>
+                <span style={{ display: 'block', fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}><Dinheiro valor={-t.valor} /> em {(emPe || direita >= 900 ? diaPorExtenso : diaCurto)(t.data).replace('.', '')}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </Card>
+  );
+
+  const coluna = { minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 };
+  // Com muitas categorias, as duas de baixo crescem com a janela, até o que as linhas enchem
+  const cresceAte = largo && temDados && !poucas && catExpandida === null ? 370 + 36 * grupos.length + 68 * categorias.length : 0;
 
   return (
-    <div style={{ background: T.bg, minHeight: '100%' }}>
-      <FaixaDoTopo titulo="Análise" computador={computador} sobra={computador ? 84 : 64} larguraMax={larguraDoConteudo(formato, 'analise')}
-        direita={computador ? <PilulasDoCiclo state={state} stats={stats} /> : <>{botaoDaConta}</>} abaixo={!computador && <PilulasDoCiclo state={state} stats={stats} emLinha />} />
-
-      {/* O primeiro cartão sobe sobre a faixa */}
-      {!computador ? (
-        <div style={{ ...coluna, position: 'relative', marginTop: -48, padding: '0 16px 32px' }}>
-          {comoTermina}{ritmo}{porDia}{porCategoria}
-        </div>
-      ) : (
-        <div style={{ position: 'relative', marginTop: -68, padding: `0 ${largo ? 36 : 24}px calc(32px + env(safe-area-inset-bottom))` }}>
-          <div style={{
-            display: 'grid', gap: 24, maxWidth: larguraDoConteudo(formato, 'analise') ?? 'none', margin: '0 auto', gridTemplateColumns: colunas,
-            // Com categorias para encher a coluna, os cartões de baixo vão até o pé da janela; com poucas, ficam do tamanho delas
-            ...(largo && categorias.length >= 4 && { gridTemplateRows: 'auto minmax(0, 1fr)', minHeight: `calc(100dvh - ${TOPO_DO_PAINEL + PE_DO_PAINEL}px)` }),
-          }}>
-            {/* Encerrado, não há próximos dias: ao lado de como terminou fica o ritmo ou, sem nenhum gasto, o gráfico */}
-            {encerrado ? <>{comoTermina}{ritmo}{porCategoria}<div ref={graficoRef} style={colunaDoGrafico}>{porDia}</div></> : (
-              <>
-                <div style={{ gridColumn: '1 / -1' }}>{comoTermina}</div>
-                {porCategoria && <div style={{ ...coluna, ...(!largo && { gridColumn: '1 / -1' }) }}>{poucas && ritmo}{porCategoria}</div>}
-                <div ref={graficoRef} style={{ ...colunaDoGrafico, ...(!porCategoria && { gridColumn: '1 / -1' }) }}>{!poucas && ritmo}{porDia}</div>
-              </>
-            )}
+    <div style={{ minHeight: '100%' }}>
+      <div style={{ maxWidth: larguraDoConteudo(formato, 'analise') ? larguraDoConteudo(formato, 'analise') + (computador ? 2 * lado : 0) : 'none', margin: '0 auto', padding: `0 ${lado}px calc(${computador ? PE_DO_PAINEL : 24}px + env(safe-area-inset-bottom))` }}>
+        <TituloNoPapel titulo="Análise" direita={botaoDaConta} />
+        {estreita ? (
+          <div style={{ maxWidth: 720, margin: `${Math.max(0, Math.round((altura - 480) / 4))}px auto 0` }}>{comoTermina}</div>
+        ) : largo && !temDados ? ( // sem o ritmo ao lado, cada coluna fica do tamanho do conteúdo dela
+          <div style={{ display: 'grid', gap: 24, gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 3fr)' }}>
+            <div style={{ ...coluna, gap: 24 }}>{comoTermina}{porDia && porCategoria}</div>
+            <div style={{ ...coluna, gap: 24 }}>{porDia || porCategoria}{porDia && maioresCompras}</div>
           </div>
-        </div>
-      )}
+        ) : !largo ? (
+          <div style={coluna}>{!computador ? <>{comoTermina}{ritmo}{porDia}{porCategoria}</> : <>{comoTermina}{ritmo}{porCategoria}{porDia}</>}</div>
+        ) : (
+          <div style={{ display: 'grid', columnGap: 24, rowGap: justa ? 12 : 16, gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 3fr)', gridTemplateRows: 'auto minmax(0, 1fr)', ...(cresceAte && { minHeight: `min(100dvh - ${TOPO_DO_PAINEL + PE_DO_PAINEL}px, ${cresceAte}px)` }) }}>
+            {comoTermina}{ritmo}
+            {porCategoria && <div style={{ ...coluna, ...(!porDia && { gridColumn: '1 / -1' }) }}>{porCategoria}{emPe && maioresCompras}</div>}
+            {porDia && <div ref={graficoRef} style={{ ...coluna, ...(catExpandida !== null && alturaPresa && { alignSelf: 'start', minHeight: alturaPresa }) }}>{porDia}{!emPe && maioresCompras}</div>}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
 // ─── GraficoPorDia — uma barra por dia do ciclo, só na família da marca ───────
 // Mesma escala e mesmas cores de "Esta semana". Com o ciclo encerrado, nenhum dia é hoje.
-// `cresce`: `altura` é a menor, e o gráfico ocupa o que sobrar no cartão. `conclusao`: no lugar do título e do dia; `children`: embaixo da legenda. `suave`: como em `BarraDoDia`.
-function GraficoPorDia({ state, stats, altura: minima, largo, cresce = false, conclusao = null, suave = false, onVerDia, children }) {
+// `cresce`: `altura` é a menor, e o gráfico ocupa o que sobrar no cartão. `conclusao`: no lugar do título; `apoio`: a linha embaixo dele; `children`: embaixo da legenda.
+// Com largura, "Cota" e "Média" ficam escritas ao lado das barras, depois do último dia.
+function GraficoPorDia({ state, stats, altura: minima, largo, cresce = false, conclusao, apoio = null, onVerDia, children }) {
   const livre = useAlturaLivre(cresce, minima + 24); // 24: os dias escritos embaixo
   const altura = livre.altura - 24;
-  const [ref, largura] = useLarguraNaTela(316);
+  const [caixaRef, larguraToda] = useLarguraNaTela(316);
+  const ref = React.useRef(null);
   const { valorDiarioBase: cota, mediaGastoPorDia: media, cicloEncerrado } = stats;
+  const semCentavos = v => fmt(v).replace(/,00$/, '');
+  const nomes = { cota: `Cota ${semCentavos(cota)}`, media: `Média ${semCentavos(media)}` };
+  const paraOsNomes = Math.max(112, Math.max(nomes.cota.length, nomes.media.length) * 7.4 + 8);
+  const aoLado = cota > 0 && larguraToda - paraOsNomes >= 440;
+  const largura = larguraToda - (aoLado ? paraOsNomes : 0);
   const { dias, hoje, gastos, linha, alturas, yMedia, rotulos, eixo } = React.useMemo(() => {
     const { dias, hoje, gastos } = gastosPorDia(state, stats);
     const { linha, alturas } = escalaDaSemana([...gastos, media], cota, altura);
     const yMedia = alturas.pop();
-    const semCentavos = v => fmt(v).replace(/,00$/, '');
-    const linhas = [...(cota > 0 ? [{ id: 'cota', texto: `Cota ${semCentavos(cota)}`, y: linha }] : []), ...(media > 0 ? [{ id: 'media', texto: `Média ${semCentavos(media)}`, y: yMedia }] : [])];
+    const linhas = [...(cota > 0 ? [{ id: 'cota', texto: nomes.cota, y: linha }] : []), ...(media > 0 ? [{ id: 'media', texto: nomes.media, y: yMedia }] : [])];
     return {
       dias, hoje, gastos, linha, alturas, yMedia, eixo: eixoDosDias(dias, hoje, cicloEncerrado, largura),
-      rotulos: rotulosDasLinhas(linhas, { alturas: alturas.map((h, i) => gastos[i] > 0 ? Math.max(h, 4) : 0), linha, dias, largura, altura }),
+      rotulos: aoLado ? [] : rotulosDasLinhas(linhas, { alturas: alturas.map((h, i) => gastos[i] > 0 ? Math.max(h, 4) : 0), linha, dias, largura, altura }),
     };
   }, [state, stats, largura, altura]);
 
+  const doLado = rotulosAoLado(linha, yMedia), juntas = aoLado && doLado.juntas;
   const passo = largura / dias;
   const vao = passo >= 24 ? 8 : passo >= 10 ? 4 : passo >= 5 ? 2 : passo >= 2 ? 1 : 0;
   const passa = v => passouDaCota(v, cota);
@@ -4366,10 +4319,9 @@ function GraficoPorDia({ state, stats, altura: minima, largo, cresce = false, co
   const acima = gastos.filter(passa).length;
   const maior = Math.max(...gastos);
   const resumo = `${fmt(cota)} de cota e ${fmt(media)} de média. ${acima} ${acima === 1 ? 'dia' : 'dias'} acima da cota.${maior > 0 ? ` O maior gasto foi ${fmt(maior)}, no dia ${gastos.indexOf(maior) + 1}.` : ''}`;
-  const legenda = [ // "Hoje", a cota e a média já estão escritos no gráfico
+  const legenda = [ // "Hoje", a cota e a média já estão escritos no gráfico, e o que falta é o chão pontilhado
     ...(cicloEncerrado || hoje > 1 ? [['Dias anteriores', { background: T.marcaMedia }]] : []),
-    ...(acima ? [['Acima da cota', { background: suave ? comAlfa(T.acento, '80') : T.acento }]] : []),
-    ...(hoje < dias ? [['Dias que faltam', { borderTop: `2px dotted ${T.textTer}` }]] : []),
+    ...(acima ? [['Acima da cota', { background: T.acento }]] : []),
   ];
 
   // O dia escolhido, nunca um que falta: o resumo no balão, por extenso para o leitor de tela
@@ -4386,17 +4338,13 @@ function GraficoPorDia({ state, stats, altura: minima, largo, cresce = false, co
 
   return (
     <Card style={{ padding: 20, ...(cresce && { flex: 1, display: 'flex', flexDirection: 'column' }) }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
-        {conclusao ? <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: 1.25, color: T.text }}>{conclusao}</h2> : <>
-          <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: 1.25, color: T.text }}>Gasto por dia</h2>
-          <span style={{ flexShrink: 0, fontSize: T.fPeq, fontWeight: 700, color: T.textSec }}>dia {stats.diaAtual} de {state.diasDoMes}</span>
-        </>}
-      </div>
-      <div style={{ marginTop: 4, fontSize: T.fPeq, fontWeight: 500, lineHeight: 1.4, color: T.textSec }}>{conclusao ? 'Gasto de cada dia, comparado à sua cota' : 'Comparado à sua cota diária'}</div>
+      <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: '24px', color: T.text }}>{conclusao ?? 'Gasto por dia'}</h2>
+      <div style={{ marginTop: 2, fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}>{apoio ?? (conclusao !== undefined ? `Média de ${fmt(media)} por dia, para uma cota de ${fmt(cota)}` : 'Comparado à sua cota diária')}</div>
 
       {/* O alvo é o gráfico inteiro, e vale o dia mais perto: 30 barras não teriam 44 de largura. Arrastar de lado troca o dia; para cima e para baixo a tela rola */}
       <div ref={livre.ref} style={{ marginTop: 24, ...livre.estilo }}>
-        <div ref={ref} style={{ position: 'relative', cursor: doDia?.ultimo && onVerDia ? 'pointer' : 'default', touchAction: 'pan-y pinch-zoom' }}
+        <div ref={caixaRef}>
+        <div ref={ref} style={{ position: 'relative', width: aoLado ? largura : 'auto', cursor: doDia?.ultimo && onVerDia ? 'pointer' : 'default', touchAction: 'pan-y pinch-zoom' }}
           onPointerDown={descer} onPointerMove={mover} onPointerCancel={cancelar} onPointerLeave={sair} onClick={e => abrir(clicar(e))}>
           <div role="img" aria-label={`Gasto por dia, do dia 1 ao dia ${hoje} de ${dias}: ${resumo}`}>
             <div style={{ position: 'relative', height: altura, display: 'flex', alignItems: 'flex-end' }}>
@@ -4405,26 +4353,29 @@ function GraficoPorDia({ state, stats, altura: minima, largo, cresce = false, co
                 const h = alturaDe(i);
                 return (
                   <div key={i} style={{ width: passo, flexShrink: 0, padding: `0 ${vao / 2}px` }}>
-                    {h > 0 && <BarraDoDia h={h} altura={altura} linha={linha} cor={ehHoje(i) ? T.marca : T.marcaMedia} passou={passa(v)} escolhida={dia === i + 1} suave={suave} />}
+                    {h > 0 && <BarraDoDia h={h} altura={altura} linha={linha} cor={ehHoje(i) ? T.marcaTexto : T.marcaMedia} passou={passa(v)} escolhida={dia === i + 1} maxima={dias > 15 ? 18 : 40} />}
                   </div>
                 );
               })}
               {/* O chão: cheio até hoje, pontilhado nos dias que faltam */}
-              <div style={{ position: 'absolute', left: 0, top: '100%', width: hoje * passo, borderTop: `1px solid ${T.textTer}` }} />
-              {hoje < dias && <div style={{ position: 'absolute', left: hoje * passo, right: 0, top: '100%', borderTop: `2px dotted ${T.textTer}` }} />}
-              {media > 0 && <div style={{ position: 'absolute', left: 0, right: 0, bottom: yMedia, borderTop: `2px solid ${T.marcaTexto}` }} />}
-              {cota > 0 && <div style={{ position: 'absolute', left: 0, right: 0, bottom: linha, borderTop: `1px dashed ${T.textTer}` }} />}
+              <div style={{ position: 'absolute', left: 0, top: '100%', width: hoje * passo, borderTop: `1px solid ${T.campo}` }} />
+              {hoje < dias && <div style={{ position: 'absolute', left: hoje * passo, right: 0, top: '100%', borderTop: `2px dotted ${T.campo}` }} />}
+              {media > 0 && !juntas && <div style={{ position: 'absolute', left: 0, right: aoLado ? -paraOsNomes : 0, bottom: yMedia, borderTop: `2px solid ${T.marcaTexto}` }} />}
+              {cota > 0 && <div style={{ position: 'absolute', left: 0, right: aoLado ? -paraOsNomes : 0, bottom: linha, borderTop: `1px dashed ${T.textTer}` }} />}
+              {aoLado && ['cota', ...(media > 0 ? ['media'] : [])].map(id => (
+                <span key={id} data-rotulo className="no-grafico" style={{ position: 'absolute', bottom: doLado[id], right: -paraOsNomes, fontSize: T.fPeq, fontWeight: id === 'media' ? 700 : 400, lineHeight: '18px', whiteSpace: 'nowrap', color: id === 'media' ? T.marcaTexto : T.textSec }}>{nomes[id]}</span>
+              ))}
               {rotulos.map(r => (
-                <span key={r.id} data-rotulo style={{
+                <span key={r.id} data-rotulo className="no-grafico" style={{
                   position: 'absolute', bottom: r.y, ...(r.x + r.w > largura - 1 ? { right: 0 } : { left: r.x }), padding: '0 4px', borderRadius: T.rP, background: T.card,
-                  fontSize: T.fPeq, fontWeight: 700, lineHeight: '15px', whiteSpace: 'nowrap', color: r.id === 'cota' ? T.textTer : T.marcaTexto,
+                  fontSize: T.fPeq, fontWeight: r.id === 'cota' ? 400 : 700, lineHeight: '15px', whiteSpace: 'nowrap', color: r.id === 'cota' ? T.textTer : T.marcaTexto,
                 }}>{r.texto}</span>
               ))}
             </div>
-            <div style={{ position: 'relative', height: 16, marginTop: 8, fontSize: T.fPeq, lineHeight: '16px' }}>
+            <div style={{ position: 'relative', height: 16, marginTop: 8, fontSize: T.fPeq, lineHeight: '16px' }} className="no-grafico">
               {eixo.map(r => (
                 <span key={r.dia} style={{
-                  position: 'absolute', whiteSpace: 'nowrap', fontWeight: r.texto === 'Hoje' ? 800 : 600, color: r.texto === 'Hoje' ? T.marcaTexto : T.textTer,
+                  position: 'absolute', whiteSpace: 'nowrap', fontWeight: r.texto === 'Hoje' ? 700 : 400, color: r.texto === 'Hoje' ? T.marcaTexto : T.textTer,
                   ...(r.x === 0 ? { left: 0 } : r.x + r.w > largura - 1 ? { right: 0 } : { left: r.x + r.w / 2, transform: 'translateX(-50%)' }),
                 }}>{r.texto}</span>
               ))}
@@ -4438,9 +4389,10 @@ function GraficoPorDia({ state, stats, altura: minima, largo, cresce = false, co
             style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: altura, margin: 0, pointerEvents: 'none' }} />
           {doDia && <BalaoDoDia areaRef={ref} centro={(dia - 0.5) * passo} coluna={Math.max(passo, 8)} acima={Math.max(0, ...rotulos.map(r => r.y + 15 - altura))} resumo={doDia} dica={onVerDia && DICA_DO_BALAO[como]} />}
         </div>
+        </div>
       </div>
 
-      <LegendaDoGrafico itens={legenda} emLinha={largo} />
+      <LegendaDoGrafico itens={legenda} />
       {children}
     </Card>
   );
@@ -4448,22 +4400,21 @@ function GraficoPorDia({ state, stats, altura: minima, largo, cresce = false, co
 
 // ─── Diálogo reiniciar (v4 — com opção de carregar saldo) ────────────────────
 function DialogReiniciar({ onConfirmar, onCancelar, saldoRestante }) {
+  const { largura } = useLayout();
   const temSaldo = saldoRestante !== 0;
   const saldoPos = saldoRestante > 0;
-
-  const cor = textoCor(saldoPos ? T.green : T.red);
 
   return (
     <Janela titulo="Novo ciclo" onFechar={onCancelar} rodape={<>
       {temSaldo && (
-        <BotaoDeJanela fundo={cor} onClick={() => onConfirmar({ carregarSaldo: true })}>
+        <BotaoDeJanela principal onClick={() => onConfirmar({ carregarSaldo: true })}>
           {saldoPos ? `Levar ${fmt(saldoRestante)} para o próximo ciclo` : `Assumir dívida de ${fmt(Math.abs(saldoRestante))}`}
           <span style={{ display: 'block', fontSize: T.fPeq, fontWeight: 500, marginTop: 2 }}>
             {saldoPos ? 'Saldo será adicionado ao novo ciclo' : 'Débito será descontado do novo ciclo'}
           </span>
         </BotaoDeJanela>
       )}
-      <BotaoDeJanela fundo={T.bgAlt} cor={T.text} onClick={() => onConfirmar({ carregarSaldo: false })}>
+      <BotaoDeJanela principal={!temSaldo} secundario={temSaldo} onClick={() => onConfirmar({ carregarSaldo: false })}>
         {temSaldo ? 'Começar do zero' : 'Sim, iniciar novo ciclo'}
       </BotaoDeJanela>
       <BotaoDeJanela data-foco-inicial onClick={onCancelar}>Cancelar</BotaoDeJanela>
@@ -4474,16 +4425,9 @@ function DialogReiniciar({ onConfirmar, onCancelar, saldoRestante }) {
 
       {/* Saldo atual */}
       {temSaldo && (
-        <div style={{
-          background: saldoPos ? T.greenLight : T.redLight, color: cor,
-          borderRadius: T.rP, padding: '12px 16px', marginTop: 16,
-          display: 'flex', alignItems: 'center', gap: 12,
-        }}>
-          <Icone nome={saldoPos ? 'carteira' : 'info'} />
-          <div>
-            <div style={{ fontSize: T.fPeq, fontWeight: 600, marginBottom: 2 }}>{saldoPos ? 'Saldo disponível' : 'Saldo negativo'}</div>
-            <div style={{ fontSize: T.fTitulo, fontWeight: 800 }}>{fmt(Math.abs(saldoRestante))}</div>
-          </div>
+        <div style={{ marginTop: 16 }}>
+          <div style={{ fontSize: T.fTexto, lineHeight: '20px' }}>{saldoPos ? 'Saldo disponível' : 'Saldo negativo'}</div>
+          <NumeroGrande valor={saldoRestante} maximo={T.nTotal} largura={Math.min(largura, 480) - 56} style={{ margin: '8px 0' }} />
         </div>
       )}
     </Janela>
@@ -4491,69 +4435,86 @@ function DialogReiniciar({ onConfirmar, onCancelar, saldoRestante }) {
 }
 
 
+// O dia de exemplo das telas de entrada: a cota de hoje mais o que sobrou de ontem é o número grande. No celular é a folha do dia,
+// como no painel; `painel`: solto sobre a metade de cor da janela, em tamanho maior.
+function ExemploDoDia({ painel = false }) {
+  const { altura, largura } = useLayout();
+  const baixa = altura < 720; // tudo mais junto, para o exemplo inteiro aparecer acima do botão
+  const valor = 1500, dias = 30, sobrouOntem = 20;
+  const doDia = `Dia 2 de ${dias}`, conta = 'R$ 1.500 em 30 dias dão R$ 50 por dia.';
+  const numero = (maximo, larguraUtil, style) => <NumeroGrande valor={valor / dias + sobrouOntem} cor="inherit" maximo={maximo} largura={larguraUtil} style={style} />;
+  const uso = (
+    <div style={{ padding: baixa && !painel ? '0 20px 12px' : '0 20px 20px', color: T.text, fontSize: T.fTexto, lineHeight: '20px' }}>
+      <div style={{ marginBottom: baixa && !painel ? 8 : 16 }}><FaixaDaFolha><strong style={{ fontWeight: 700 }}>{fmt(sobrouOntem)}</strong> sobraram de ontem</FaixaDaFolha></div>
+      <UsoDoDiaBar base={valor / dias} accBufferStart={sobrouOntem} gastosHoje={0} />
+    </div>
+  );
+  if (painel) return (
+    <section aria-label="Exemplo" style={{ fontSize: T.fTitulo, lineHeight: '24px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginBottom: 32, paddingBottom: 12, boxShadow: T.linhaNaCor, fontSize: T.fTexto, fontWeight: 700 }}>Exemplo<span>{doDia}</span></div>
+      Disponível hoje
+      {numero(T.nPainel, Math.min(largura / 2 - 96, 560), { marginTop: 24, marginBottom: 24 })}
+      {conta}
+      <Card style={{ marginTop: 32 }}>{uso}</Card>
+    </section>
+  );
+  return (
+    <section aria-label="Exemplo" style={{ borderRadius: T.rG, background: T.card, boxShadow: T.sombraFolha }}>
+      <CabecalhoDaFolha titulo="Exemplo" direita={doDia} respiro={baixa ? '8px 20px 12px' : '16px 20px'}>
+        Disponível hoje
+        {numero(baixa ? T.nJanela : T.nFechamento, Math.min(largura, 560) - 72, { marginTop: baixa ? 8 : 16, marginBottom: baixa ? 4 : 12 })}
+        <div style={baixa ? { fontSize: T.fPeq } : undefined}>{conta}</div>
+      </CabecalhoDaFolha>
+      {uso}
+    </section>
+  );
+}
+
 function OnboardingScreen({ onComecar }) {
   const { altura, largura } = useLayout();
   const duas = emDuasPartes(largura); // a mensagem e o botão de um lado, o exemplo do outro
-  const baixa = altura < 720; // tudo mais junto, para o exemplo inteiro aparecer acima do botão
-  const valor = 1500, dias = 30;
+  const baixa = altura < 720;
 
   const mensagem = (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: duas ? 'flex-start' : 'center', gap: 12, marginBottom: baixa ? 8 : 24 }}>
-        <img src="/icons/icon-192.png" width="44" height="44" alt="" style={{ display: 'block', borderRadius: T.rP }} />
-        <span style={{ fontSize: T.fTitulo, fontWeight: 800, letterSpacing: -0.4 }}>Hoje Dá</span>
-        <span style={{ ...VIDRO_ESCURO, padding: '0 8px', borderRadius: T.rPilula, fontSize: T.fPeq, fontWeight: 600, lineHeight: '20px' }}>Beta</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: baixa ? 8 : 24 }}>
+        <img src="/icons/icon-192.png" width={baixa ? 36 : 44} height={baixa ? 36 : 44} alt="" style={{ display: 'block', borderRadius: T.rP }} />
+        <span style={{ fontSize: T.fTitulo, fontWeight: 800 }}>Hoje Dá</span>
+        <span style={{ padding: '0 8px', borderRadius: T.rPilula, background: T.marcaClara, color: T.marcaTexto, fontSize: T.fPeq, fontWeight: 700, lineHeight: '24px' }}>Beta</span>
       </div>
-      <h1 style={{ fontSize: duas ? T.fNumero : T.fTela, fontWeight: 800, lineHeight: duas ? 1.125 : 1.25, letterSpacing: duas ? -1.5 : -0.6, textWrap: 'balance' }}>Quanto ainda dá hoje?</h1>
-      <p style={{ marginTop: duas ? 16 : baixa ? 4 : 8, fontSize: T.fForte, fontWeight: 500, textWrap: 'balance' }}>Diga quanto tem para o ciclo. O app divide pelos dias e mostra quanto dá para gastar.</p>
+      <h1 style={{ fontSize: duas ? T.fMensagem : T.fTela, fontWeight: 800, lineHeight: duas ? 1.05 : '28px', letterSpacing: '-0.01em', textWrap: 'balance' }}>Quanto ainda dá hoje?</h1>
+      <p style={{ marginTop: duas ? 24 : 4 }}>Diga quanto tem para o ciclo. O app divide pelos dias e mostra quanto dá para gastar.</p>
     </div>
   );
-  // O cartão do dia, como no painel
-  const exemplo = (
-    <div style={{ padding: baixa ? '16px 20px' : 24, borderRadius: T.rG, background: T.card, color: T.text, boxShadow: T.sombraAlta, textAlign: 'left' }}>
-      <PilulaDeEstado cor={T.marca}>Exemplo</PilulaDeEstado>
-      <div style={{ marginTop: baixa ? 8 : 12, fontWeight: 600, color: T.textSec }}>Disponível hoje</div>
-      <div style={{ fontSize: T.fNumero, fontWeight: 800, lineHeight: 1.125, letterSpacing: -1.5, whiteSpace: 'nowrap' }}>{fmt(valor / dias)}</div>
-      <div style={{ marginTop: 4, fontWeight: 500, color: T.textSec, textWrap: 'balance' }}>R$ 1.500 em 30 dias dão R$ 50 por dia.</div>
-      <div style={{ height: 1, background: T.sep, margin: baixa ? '8px 0' : '16px 0' }} />
-      <UsoDoDiaBar base={valor / dias} accBufferStart={0} gastosHoje={0} />
-    </div>
-  );
-  const depois = <p style={{ fontWeight: 500, textWrap: 'balance' }}>Anote o que gastar e o que receber. O que sobrar de um dia fica como margem para os próximos.</p>;
-  const botao = <BotaoSobreGradiente onClick={onComecar}>Entendi, vamos lá</BotaoSobreGradiente>;
+  const depois = <p>Anote o que gastar e o que receber. O que sobrar de um dia fica como margem para os próximos.</p>;
+  const botao = <BotaoDeJanela principal onClick={onComecar}>Entendi, vamos lá</BotaoDeJanela>;
 
   if (duas) return (
-    <div className="screen-enter fundo-escuro" style={{
-      minHeight: '100%', maxWidth: 1200, margin: '0 auto', padding: '24px 48px', display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 64, alignItems: 'center',
-      fontFamily: T.font, fontSize: T.fForte, lineHeight: 1.4, color: '#FFFFFF',
-    }}>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+    <EmDuasPartes T={T} painel={<ExemploDoDia painel />}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, fontSize: T.fTitulo, lineHeight: 1.45 }}>
         {mensagem}
         {depois}
-        <div style={{ display: 'flex', maxWidth: 360, marginTop: 8 }}>{botao}</div>
+        <div style={{ display: 'flex', maxWidth: 360, marginTop: 16 }}>{botao}</div>
       </div>
-      <div style={{ fontSize: T.fTexto }}>{exemplo}</div>
-    </div>
+    </EmDuasPartes>
   );
 
   return (
-    <div className="screen-enter fundo-escuro" style={{
-      minHeight: '100%', padding: baixa ? '12px 20px 24px' : '24px 20px', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: baixa ? 16 : 24,
-      fontFamily: T.font, fontSize: T.fTexto, lineHeight: 1.4, textAlign: 'center', color: '#FFFFFF',
+    <div className="screen-enter" style={{
+      minHeight: '100%', padding: baixa ? '12px 16px 0' : '24px 16px', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: baixa ? 12 : 20,
+      fontFamily: T.font, fontSize: T.fTexto, lineHeight: '22px', color: T.text,
     }}>
       {mensagem}
-      {exemplo}
+      <ExemploDoDia />
       {depois}
 
-      {/* Numa tela baixa fica preso ao pé: o resto rola por trás, e o botão não sai da vista */}
-      <div style={{ display: 'flex', flexShrink: 0, ...(baixa && { position: 'sticky', bottom: 0, margin: '0 -20px -24px', padding: '12px 20px 16px', background: T.tinta }) }}>
+      <div style={{ display: 'flex', flexShrink: 0, ...(baixa && { position: 'sticky', bottom: 0, margin: '0 -16px', padding: '12px 16px', background: T.card, borderTop: T.border }) }}>
         {botao}
       </div>
     </div>
   );
 }
 
-// ─── Notificações locais ─────────────────────────────────────────────────────
 const SK_NOTIF = 'hd_notif';
 
 function getNotifConfig() {
@@ -4646,7 +4607,7 @@ function DialogNotificacoes({ onFechar }) {
       )}
 
       {suportado && (
-        <div style={{ background: T.bg, borderRadius: T.rP, padding: '8px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <div style={{ padding: '8px 0', borderTop: T.border, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <div>
             <div style={{ fontSize: T.fTexto, fontWeight: 700, color: T.text }}>Ativar lembretes</div>
             <div style={{ fontSize: T.fPeq, color: T.textSec, marginTop: 2 }}>{cfg.ativo ? 'Lembrete ativo' : 'Desativado'}</div>
@@ -4662,7 +4623,7 @@ function DialogNotificacoes({ onFechar }) {
       )}
 
       {cfg.ativo && (
-        <div className="fade-in" style={{ background: T.bg, borderRadius: T.rP, padding: '12px 16px', marginTop: 12 }}>
+        <div className="fade-in" style={{ padding: '12px 0', borderTop: T.border }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
             <div style={{ fontSize: T.fTexto, fontWeight: 700, color: T.text }}>Horário do lembrete</div>
             <input
@@ -4670,8 +4631,8 @@ function DialogNotificacoes({ onFechar }) {
               value={cfg.hora || '21:00'}
               onChange={handleHora}
               style={{
-                minHeight: T.toque, border: `1.5px solid ${T.marca}`, borderRadius: T.rP, padding: '4px 12px',
-                fontSize: T.fForte, fontWeight: 700, color: T.marcaTexto, background: T.marcaClara,
+                minHeight: 48, border: `1px solid ${T.campo}`, borderRadius: T.rP, padding: '4px 12px',
+                fontSize: T.fForte, fontWeight: 700, color: T.text, background: T.card,
                 fontFamily: T.font, cursor: 'pointer',
               }}
             />
@@ -4725,7 +4686,7 @@ function Snackbar({ message: texto, action, onAction, distancia, topo, naDireita
       {message && action && (
         <button onClick={() => { tocouRef.current = { id: onAction() }; }} style={{
           background: 'none', border: 'none', cursor: 'pointer', flexShrink: 0,
-          fontSize: T.fTexto, fontWeight: 800, color: T.marcaMedia, fontFamily: T.font, padding: '0 4px',
+          fontSize: T.fTexto, fontWeight: 800, color: T.margem, fontFamily: T.font, padding: '0 4px',
           minWidth: 44, minHeight: 44,
         }}>{action}</button>
       )}
@@ -4753,21 +4714,26 @@ class ErrorBoundary extends React.Component {
     this.state = { error: null };
   }
   static getDerivedStateFromError(error) { return { error }; }
+  // Um minuto sem erro depois de recarregar: o próximo é outro, e volta a pedir para recarregar primeiro
+  componentDidMount() { this.semErro = setTimeout(() => { if (!this.state.error) try { sessionStorage.removeItem('hd_recarregou'); } catch {} }, 60000); }
+  componentWillUnmount() { clearTimeout(this.semErro); }
   render() {
     const { chave, uid } = this.props;
     if (this.state.error) {
-      const botao = { width: '100%', minHeight: 52, padding: '8px 20px', border: 'none', borderRadius: T.rPilula, cursor: 'pointer', fontFamily: T.font, fontSize: T.fTexto, fontWeight: 700 };
+      // Apagar só aparece se o erro voltou depois de recarregar: uma falha do desenho não pode levar alguém a perder os dados
+      const jaRecarregou = (() => { try { return sessionStorage.getItem('hd_recarregou') === '1'; } catch { return true; } })();
+      const botao = { width: '100%', minHeight: T.toque, padding: '8px 20px', border: 'none', borderRadius: T.rP, cursor: 'pointer', fontFamily: T.font, fontSize: T.fTexto, fontWeight: 700 };
       return (
-        <div style={{ minHeight: '100dvh', width: '100%', padding: '32px 20px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', fontFamily: T.font, background: T.bg }}>
+        <div style={{ minHeight: '100dvh', width: '100%', padding: '32px 20px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', fontFamily: T.font, background: T.fundoCheio }}>
           <div style={{ marginBottom: 12, fontSize: T.fNumero, lineHeight: 1.25 }}>😕</div>
           <h1 style={{ marginBottom: 8, fontSize: T.fTela, fontWeight: 800, letterSpacing: -0.6, lineHeight: 1.25, color: T.text }}>Algo não funcionou</h1>
           <p style={{ maxWidth: 340, marginBottom: 24, fontSize: T.fTexto, color: T.textSec, lineHeight: 1.5 }}>
-            Aconteceu um erro inesperado. Seus dados estão seguros — tente recarregar o app.
+            Seus lançamentos continuam guardados. Recarregue o app: quase sempre isso resolve.
           </p>
           <div style={{ width: '100%', maxWidth: 340, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <button onClick={() => window.location.reload()} style={{ ...botao, minHeight: 60, background: T.gradBotao, color: '#FFFFFF', boxShadow: T.sombraBotao, fontSize: T.fForte, fontWeight: 800 }}>Tentar novamente</button>
-            {chave && <button onClick={() => baixarBackupDeEmergencia(chave)} style={{ ...botao, background: T.marcaClara, color: T.marcaTexto }}>Guardar uma cópia</button>}
-            {chave && <button onClick={() => {
+            <button onClick={() => { try { sessionStorage.setItem('hd_recarregou', '1'); } catch {} window.location.reload(); }} style={{ ...botao, minHeight: 56, borderRadius: T.rM, background: T.marcaTexto, color: '#FFFFFF', fontSize: T.fForte, fontWeight: 800 }}>Recarregar</button>
+            {chave && <button onClick={() => baixarBackupDeEmergencia(chave)} style={{ ...botao, background: T.card, boxShadow: T.contorno, color: T.marcaTexto }}>Guardar uma cópia</button>}
+            {chave && jaRecarregou && <button onClick={() => {
               const ok = window.confirm(uid ? AVISO_APAGAR_COM_CONTA : AVISO_APAGAR);
               if (!ok) return;
               try { if (uid) apagarCopia(localStorage, uid); localStorage.removeItem(chave); if (chave === SK) localStorage.removeItem(SK_LEGACY); } catch {}
@@ -4787,21 +4753,21 @@ const ABAS = [
   { id: 'historico', rotulo: 'Histórico', icone: 'relogio' },
   { id: 'analise', rotulo: 'Análise', icone: 'grafico' },
 ];
-const ALTURA_DA_BARRA = 64;
+const ALTURA_DA_BARRA = 68;
 
 function TabBar({ tela, onChange }) {
   return (
     <nav aria-label="Navegação principal" style={{
       height: `calc(${ALTURA_DA_BARRA}px + env(safe-area-inset-bottom))`, flexShrink: 0, display: 'flex',
-      background: T.card, borderTop: T.border, padding: '4px 16px calc(4px + env(safe-area-inset-bottom))',
+      background: T.card, borderTop: `1px solid ${T.borda}`, padding: '8px 16px calc(8px + env(safe-area-inset-bottom))',
     }}>
       {ABAS.map(aba => {
         const active = tela === aba.id;
         return (
           <button key={aba.id} onClick={() => onChange(aba.id)} aria-current={active ? 'page' : undefined} style={{
-            flex: 1, minHeight: 48, border: 'none', borderRadius: T.rP, background: 'none', cursor: 'pointer', fontFamily: T.font,
+            flex: 1, minHeight: 51, border: 'none', borderRadius: T.rP, background: 'none', cursor: 'pointer', fontFamily: T.font,
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4,
-            fontSize: T.fNav, lineHeight: 1.2, fontWeight: active ? 700 : 500, color: active ? T.marcaTexto : T.textTer,
+            fontSize: T.fNav, lineHeight: '14px', fontWeight: active ? 700 : 600, color: active ? T.marcaTexto : T.textTer,
           }}>
             <Icone nome={aba.icone} />
             {aba.rotulo}
@@ -4824,15 +4790,15 @@ function Trilho({ tela, onChange, onLancar, onConta, contaAberta, pessoa, baixo 
   return (
     <div style={{
       width: 'calc(80px + env(safe-area-inset-left))', height: '100%', flexShrink: 0, overflowY: 'auto',
-      display: 'flex', flexDirection: 'column', alignItems: 'center', background: T.card, borderRight: T.border, borderTop: `env(safe-area-inset-top) solid ${T.tinta}`,
+      display: 'flex', flexDirection: 'column', alignItems: 'center', background: T.card, borderRight: `1px solid ${T.borda}`, borderTop: `env(safe-area-inset-top) solid ${T.card}`,
       padding: `${baixo ? 8 : 16}px 0 calc(${baixo ? 8 : 12}px + env(safe-area-inset-bottom)) env(safe-area-inset-left)`,
     }}>
-      {!baixo && <img src="/icons/icon-192.png" alt="" width="40" height="40" style={{ borderRadius: T.rP, flexShrink: 0, marginBottom: 12 }} />}
+      {!baixo && <img src="/icons/icon-192.png" alt="" width="36" height="36" style={{ borderRadius: T.rP, flexShrink: 0, margin: '4px 0 16px' }} />}
       <nav aria-label="Navegação principal" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, flexShrink: 0 }}>
         {onLancar && (
           <button onClick={onLancar} style={{ ...item, height: baixo ? 60 : 76, marginBottom: 4, fontWeight: 700, color: T.marcaTexto }}>
             <span style={{
-              width: circulo, height: circulo, borderRadius: '50%', background: T.gradLancar, color: T.lancarTexto, boxShadow: T.sombraLancar,
+              width: circulo, height: circulo, borderRadius: T.rM, background: T.lancar, color: T.lancarTexto, boxShadow: T.sombraLancar,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
             }}><Icone nome="mais" /></span>
             Lançar
@@ -4855,7 +4821,7 @@ function Trilho({ tela, onChange, onLancar, onConta, contaAberta, pessoa, baixo 
       <div style={{ flex: 1 }} />
       {/* <label>: clicar no nome também aciona o botão */}
       <label style={{ ...item, height: baixo ? 44 : 60, gap: 0, ...(contaAberta && { background: T.marcaClara, color: T.marcaTexto, fontWeight: 700 }) }}>
-        <BotaoDaConta pessoa={pessoa} onAbrir={onConta} tamanho={38} />
+        <BotaoDaConta pessoa={pessoa} onAbrir={onConta} tamanho={36} cor={T.textSec} />
         {!baixo && (pessoa ? 'Conta' : 'Ajustes')}
       </label>
     </div>
@@ -4876,7 +4842,7 @@ function JanelaRecusa({ envio, antesDeSeguir, onTentar, onDescartar, onFechar })
   );
   return (
     <Janela titulo="Não foi possível enviar" onFechar={onFechar} rodape={<>
-      <BotaoDeJanela data-foco-inicial fundo={T.marcaTexto} onClick={onTentar}>Tentar de novo</BotaoDeJanela>
+      <BotaoDeJanela data-foco-inicial principal onClick={onTentar}>Tentar de novo</BotaoDeJanela>
       <BotaoDeJanela fundo={T.redLight} cor={T.redText} onClick={() => onDescartar(envio.bloqueada)} aria-describedby="recusa-consequencia">{botao}</BotaoDeJanela>
       <p id="recusa-consequencia" style={{ fontSize: T.fPeq, color: T.textSec, lineHeight: 1.45, textAlign: 'center' }}>{consequencia}</p>
       <BotaoDeJanela onClick={onFechar}>Fechar</BotaoDeJanela>
@@ -4897,7 +4863,7 @@ function JanelaRecusa({ envio, antesDeSeguir, onTentar, onDescartar, onFechar })
 function JanelaTerminarDeTrazer({ texto, onTerminar, onFechar }) {
   return (
     <Janela titulo="Falta trazer parte dos dados" onFechar={onFechar} rodape={<>
-      <BotaoDeJanela data-foco-inicial fundo={T.marcaTexto} onClick={onTerminar} aria-describedby="terminar-texto">Terminar agora</BotaoDeJanela>
+      <BotaoDeJanela data-foco-inicial principal onClick={onTerminar} aria-describedby="terminar-texto">Terminar agora</BotaoDeJanela>
       <BotaoDeJanela onClick={onFechar}>Fechar</BotaoDeJanela>
     </>}>
       <p id="terminar-texto" style={{ fontSize: T.fTexto, color: T.textSec, lineHeight: 1.55 }}>{texto}</p>
@@ -4919,7 +4885,7 @@ function useSaida(sinc, onSair) {
 function JanelaSair({ onSair, onFechar }) {
   return (
     <Janela titulo="Sair agora?" onFechar={onFechar} rodape={<>
-      <BotaoDeJanela fundo={T.marcaTexto} onClick={() => { onFechar(); onSair(); }}>Sair mesmo assim</BotaoDeJanela>
+      <BotaoDeJanela principal onClick={() => { onFechar(); onSair(); }}>Sair mesmo assim</BotaoDeJanela>
       <BotaoDeJanela data-foco-inicial onClick={onFechar}>Cancelar</BotaoDeJanela>
     </>}>
       <p style={{ fontSize: T.fTexto, color: T.textSec, lineHeight: 1.55 }}>
@@ -5172,20 +5138,32 @@ function porcentagensDosGrupos(totais) {
 }
 
 // As porcentagens das categorias do fechamento, em inteiros que somam 100. A categoria sozinha num grupo tem a do grupo.
-function porcentagensDoFechamento(itens, grupos) {
+// `alvo` e `soma`: quando os itens são só uma parte da lista, quanto eles somam juntos e o gasto total.
+function porcentagensDoFechamento(itens, grupos, alvo = 100, soma = itens.reduce((s, c) => s + emCentavos(c.total), 0)) {
   const partes = porcentagensDosGrupos(grupos.map(g => g.total));
-  const soma = itens.reduce((s, c) => s + emCentavos(c.total), 0);
   const lista = itens.map(c => {
     const i = grupos.findIndex(g => g.categorias.filter(x => x.total > 0).length === 1 && g.categorias.some(x => x.id === c.id && x.total > 0));
     const exata = emCentavos(c.total) * 100 / soma;
     return { texto: partes[i], exata, n: i < 0 ? Math.max(1, Math.floor(exata)) : parseInt(partes[i], 10) || 1 }; // "<1%" conta 1
   });
   const livres = lista.filter(x => !x.texto && x.exata >= 1);
-  for (let falta = 100 - lista.reduce((s, x) => s + x.n, 0); falta && livres.length; falta -= Math.sign(falta)) {
+  for (let falta = alvo - lista.reduce((s, x) => s + x.n, 0); falta; falta -= Math.sign(falta)) {
+    const podem = falta > 0 ? livres : livres.filter(x => x.n > 1);
+    if (!podem.length) break;
     const peso = x => falta > 0 ? x.exata - x.n : x.n;
-    livres.reduce((a, b) => peso(b) > peso(a) ? b : a).n += Math.sign(falta);
+    podem.reduce((a, b) => peso(b) > peso(a) ? b : a).n += Math.sign(falta);
   }
   return lista.map(x => x.texto ?? (x.exata < 1 ? '<1%' : `${x.n}%`));
+}
+
+// As mesmas, com mais ou menos categorias à vista: as quatro maiores não mudam de porcentagem com o tamanho da janela, e as de
+// "Outras categorias" dividem a dela
+function porcentagensDaLista(categorias, quantas, grupos) {
+  const quatro = categoriasDoFechamento(categorias), lista = categoriasDoFechamento(categorias, quantas), partes = porcentagensDoFechamento(quatro, grupos);
+  const numero = t => parseInt(t, 10) || 1; // "<1%" conta 1
+  if (lista.length < quatro.length) return [...partes.slice(0, quantas), `${partes.slice(quantas).reduce((s, t) => s + numero(t), 0)}%`];
+  if (lista.length === quatro.length) return partes;
+  return [...partes.slice(0, 4), ...porcentagensDoFechamento(lista.slice(4), grupos, numero(partes[4]), categorias.reduce((s, c) => s + emCentavos(c.total), 0))];
 }
 
 // O que se digita num campo do planejado: o texto que fica nele e o valor. Null acima do limite, e o campo não muda.
@@ -5398,10 +5376,11 @@ function duracaoDoCiclo({ diaAtual, diasRestantes }) {
   return { antesDoFim, texto: antesDoFim ? `${diaAtual} de ${total}` : total };
 }
 
-// As quatro maiores, e o resto numa linha só: a soma continua sendo o gasto total.
-function categoriasDoFechamento(categorias) {
-  const resto = categorias.slice(4).reduce((soma, c) => soma + c.total, 0);
-  return [...categorias.slice(0, 4), ...(resto > 0 ? [{ id: 'resto', emoji: '🗂️', label: 'Outras categorias', total: resto }] : [])];
+// As quatro maiores, e o resto numa linha só: a soma continua sendo o gasto total. Um resto de uma categoria só aparece com o nome dela.
+function categoriasDoFechamento(categorias, quantas = 4) {
+  if (categorias.length <= quantas + 1) return categorias;
+  const resto = categorias.slice(quantas).reduce((soma, c) => soma + c.total, 0);
+  return [...categorias.slice(0, quantas), ...(resto > 0 ? [{ id: 'resto', emoji: '🗂️', label: 'Outras categorias', total: resto }] : [])];
 }
 
 // ── Fechamento ── Cada conclusão só é escrita quando os dados a provam; senão, null, e o bloco usa um título neutro.
@@ -5536,9 +5515,12 @@ function descricaoNaTabelaLarga(nomes, livre) {
   return Math.round(Math.min(Math.max(larguraDaDescricao(nomes), livre * 0.32), livre - 622));
 }
 
-// Tamanho do número principal: o maior que cabe em `larguraUtil`, com cerca de 0,56 do tamanho por caractere.
-function tamanhoDoNumero(texto, maximo, larguraUtil) {
-  return Math.max(24, Math.min(maximo, Math.floor(larguraUtil / (0.56 * texto.length))));
+// Tamanho de NumeroGrande: o maior que cabe em `larguraUtil`, na letra estreita e medida: em partes do tamanho, um algarismo ocupa 0,478, um ponto 0,234, a vírgula
+// com os respiros 0,309, "R$" 0,488 e o sinal 0,205. Pela conta do algarismo médio, o tamanho não pula quando só o valor muda.
+function tamanhoDoNumeroGrande(valor, maximo, larguraUtil) {
+  const centavos = emCentavos(valor), inteiro = String(Math.floor(Math.abs(centavos) / 100));
+  const partes = 0.478 * inteiro.length + 0.234 * Math.floor((inteiro.length - 1) / 3) + 0.734 + 0.488 + (centavos < 0 ? 0.205 : 0);
+  return Math.max(24, Math.min(maximo, Math.floor(larguraUtil / (partes - 0.03)))); // 0,03: o que o começo e o fim passam da caixa
 }
 
 // Alturas do gráfico da semana, em px. A linha da cota fica entre 1/3 e 2/3 de `altura`; um dia muito acima
@@ -5593,7 +5575,7 @@ function rotulosDasLinhas(linhas, { alturas, linha, dias, largura, altura }) {
         const custo = Math.max(y - alvo - 3, alvo - y - ALTO, 0) + Math.min(20, (largura - x - w) * 0.25)
           + (sobreDiasQueFaltam && y < linha ? 30 : 0)
           + (y < chao ? 200 : 0)
-          + (linhas.some(l => l.y > y - 3 && l.y < y + ALTO) ? 200 : 0)
+          + (linhas.some(l => l.y > y - 3 && l.y < y + ALTO + 3) ? 200 : 0)
           + (postos.some(p => x < p.x + p.w + 4 && p.x < x + w + 4 && y < p.y + ALTO + 1) ? 1000 : 0);
         if (!melhor || custo < melhor.custo) melhor = { id, texto, x, y, w, custo };
       }
@@ -5643,6 +5625,38 @@ function colunasDoPainel(ordem, formato, encerrado, presentes = ORDEM_PADRAO) {
   if (formato === 'trilho') return [[graficos[0]], lista.filter(id => id !== graficos[0])];
   const doDia = encerrado ? graficos.slice(1) : [], doMeio = encerrado ? graficos.slice(0, 1) : graficos;
   return ordem[0] === 'lista' ? [doDia, ['lista'], doMeio] : [doDia, doMeio, ['lista']];
+}
+
+// Poucos lançamentos para uma coluna inteira: sobraria um vazio embaixo.
+// No arranjo de poucos cabem `linhasComPoucos`: nenhum lançamento some, e um a mais não troca a tela toda de lugar antes da hora.
+function poucosNoPainel(quantos, altura) {
+  return quantos <= linhasComPoucos(altura);
+}
+function linhasComPoucos(altura) {
+  return altura < 820 ? 4 : altura < 910 ? 5 : altura < 960 ? 6 : 7; // numa janela baixa, uma linha a menos em vez de rolar
+}
+
+// O `largo` com poucos lançamentos: o resumo na largura toda e, embaixo, a semana e a lista, do lado em que a ordem guardada a põe.
+// O resumo não troca com a semana: é o mais alto, e ao lado dele a lista sobraria vazia. Encerrado, a lista vai para baixo do
+// cartão do dia, que é curto, e os dois gráficos seguem a ordem. `lado`: lado a lado.
+function painelComPoucos(ordem, encerrado, presentes = ORDEM_PADRAO) {
+  const lista = ordem.filter(id => presentes.includes(id));
+  if (encerrado) return { doDia: ['lista'], inteiros: lista.filter(id => id !== 'lista'), lado: [] };
+  return { doDia: [], inteiros: ['resumo'], lado: lista.filter(id => id !== 'resumo') };
+}
+
+// Com poucos, só trocam os que estão lado a lado (ou, encerrado, os dois gráficos, um em cima do outro): o resto não muda de lugar.
+function trocarComPoucos(ordem, encerrado, presentes, id, alvo) {
+  const { inteiros, lado } = painelComPoucos(ordem, encerrado, presentes), par = encerrado ? inteiros : lado;
+  if (id === alvo || par.length < 2 || !par.includes(id) || !par.includes(alvo)) return null;
+  if (encerrado) return ordem.map(x => x === id ? alvo : x === alvo ? id : x);
+  const graficos = ordem.filter(x => x !== 'lista');
+  return ordem[0] === 'lista' ? [...graficos, 'lista'] : ['lista', ...graficos];
+}
+function moverComPoucos(ordem, encerrado, presentes, id, lado) {
+  const { inteiros, lado: lados } = painelComPoucos(ordem, encerrado, presentes), par = encerrado ? inteiros : lados;
+  const passo = { [encerrado ? 'cima' : 'esq']: -1, [encerrado ? 'baixo' : 'dir']: 1 }[lado];
+  return passo && par.includes(id) ? trocarComPoucos(ordem, encerrado, presentes, id, par[par.indexOf(id) + passo]) : null;
 }
 
 // A ordem guardada neste aparelho, conferida: um nome desconhecido ou repetido sai, um cartão que falta entra depois do que
@@ -5739,16 +5753,53 @@ function porcentagem(parte, total) {
   return parte > 0 && n === 0 ? '<1%' : `${n}%`;
 }
 
-// O nome e a frase da previsão, ou `null` quando ainda não dá para prever. Do último dia em diante o resultado já
-// é conhecido, com ou sem gasto; encerrado o ciclo, é passado.
+// Os cantos de cada parte de uma barra dividida em `n`: redondos nas pontas, quase retos nas emendas.
+function cantosDaParte(i, n) {
+  const ponta = [i === 0, i === n - 1, i === n - 1, i === 0];
+  return ponta.map(p => `${p ? T.rBarra : T.rEmenda}px`).join(' ');
+}
+
+// A conta do resultado da Análise, com sinal: planejado + entradas − gasto é o número da tela. Antes do fim do ciclo o
+// gasto é o previsto; sem previsão ainda, o de até hoje. "Entradas" só aparece quando houve.
+function parcelasDoResultado(state, stats) {
+  const planejado = emCentavos(state.valorMensal), entradas = emCentavos(stats.totalEntradas);
+  const previsto = stats.diasRestantes > 0 && temPrevisao(stats) && !stats.cicloEncerrado;
+  const gasto = previsto ? planejado + entradas - emCentavos(stats.projecaoDiff) : emCentavos(stats.totalGastos);
+  const nome = previsto ? 'Gasto previsto' : stats.cicloEncerrado ? 'Gasto' : 'Gasto até hoje';
+  return [['Planejado', planejado / 100], ...(entradas > 0 ? [['Entradas', entradas / 100]] : []), [nome, -gasto / 100]];
+}
+
+// Quantas linhas de categoria cabem na coluna do Histórico, e a altura de cada uma. Com menos de três não há cartão.
+// Descontados: o título e o respiro (100), os totais (196), os ciclos anteriores e o cabeçalho do próprio cartão (48).
+function linhasNaColuna({ altura, lancamentos, ciclos, categorias }) {
+  const livre = Math.min(altura - 100, 128 + 48 * lancamentos) - 196 - (ciclos > 0 ? 76 + 64 * ciclos : 0) - 48;
+  const quantas = Math.min(categorias, Math.floor(livre / 44));
+  return quantas < 3 ? { quantas: 0, cada: 0 } : { quantas, cada: Math.min(64, Math.floor(livre / quantas)) };
+}
+
+// As três maiores compras do ciclo, da maior para a menor; com menos de cinco gastos a lista já diz tudo, e não há destaque.
+function maioresGastos(transacoes) {
+  const gastos = transacoes.filter(t => t.tipo === 'gasto' && emCentavos(t.valor) > 0);
+  return gastos.length < 5 ? [] : gastos.sort((a, b) => emCentavos(b.valor) - emCentavos(a.valor) || new Date(b.data) - new Date(a.data)).slice(0, 3);
+}
+
+// Onde escrever "Cota" e "Média" ao lado do gráfico, cada uma junto da própria linha: `y` é a base do texto (18 de altura).
+// Com as linhas a menos de 4 px, `juntas`: só a da cota é desenhada, com um nome de cada lado, na ordem dos valores.
+function rotulosAoLado(cota, media) {
+  const d = media - cota, longe = Math.abs(d) >= 26;
+  if (Math.abs(d) < 4) return d > 0 ? { cota: cota - 22, media: cota + 4, juntas: true } : { cota: cota + 4, media: cota - 22, juntas: true };
+  return d > 0 ? { cota: longe ? cota + 4 : cota - 22, media: media + 4, juntas: false } : { cota: cota + 4, media: longe ? media + 4 : media - 22, juntas: false };
+}
+
+// O que vem antes do número da previsão, ou `null` quando ainda não dá para prever. Do último dia em diante o resultado já
+// é conhecido, com ou sem gasto, e tem uma `frase`; encerrado o ciclo, é passado.
 function fimDoCiclo(stats) {
   const { cicloEncerrado, diasRestantes, projecaoDiff } = stats;
   const positivo = projecaoDiff >= 0;
-  if (cicloEncerrado) return { rotulo: 'Como o ciclo terminou', frase: positivo ? 'Você terminou o ciclo dentro do plano.' : 'Você saiu do plano neste ciclo.' };
-  const rotulo = 'Como o ciclo vai terminar';
-  if (diasRestantes === 0) return { rotulo, frase: positivo ? 'Hoje é o último dia, e o ciclo está dentro do plano.' : 'Hoje é o último dia, e você saiu do plano.' };
+  if (cicloEncerrado) return { rotulo: 'O ciclo terminou com', frase: positivo ? 'Você terminou o ciclo dentro do plano.' : 'Você saiu do plano neste ciclo.' };
+  if (diasRestantes === 0) return { rotulo: 'Hoje é o último dia, e o ciclo está com', frase: positivo ? 'Hoje é o último dia, e o ciclo está dentro do plano.' : 'Hoje é o último dia, e você saiu do plano.' };
   if (!temPrevisao(stats)) return null;
-  return { rotulo, frase: positivo ? 'No ritmo atual, você deve terminar no positivo.' : 'No ritmo atual, você sai do plano. Ainda dá tempo de ajustar.' };
+  return { rotulo: 'No ritmo atual, o ciclo termina com' };
 }
 
 // Gastos do ciclo por categoria, da maior para a menor, com os lançamentos de cada uma (o mais novo primeiro).
@@ -5766,12 +5817,12 @@ function gastosPorCategoria(transacoes) {
   return lista;
 }
 
-// No painel do computador os cartões começam 108 px abaixo do alto da janela, por cima da faixa, e param a 32 do pé.
-const TOPO_DO_PAINEL = 108, PE_DO_PAINEL = 32;
+// No painel do computador os cartões começam 76 px abaixo do alto da janela e param a 32 do pé.
+const TOPO_DO_PAINEL = 76, PE_DO_PAINEL = 32;
 
 // Quantos lançamentos cabem na terceira coluna do painel: 76 são o título e as margens do cartão, e 61 cada linha.
 function linhasDoPainel(altura) {
-  return Math.max(10, Math.floor((altura - TOPO_DO_PAINEL - PE_DO_PAINEL - 76) / 61));
+  return Math.max(altura < 800 ? 9 : 10, Math.floor((altura - TOPO_DO_PAINEL - PE_DO_PAINEL - 76) / 61));
 }
 
 // Largura da coluna do cartão do dia no computador: a mesma conta do gridTemplateColumns do painel.
@@ -6403,7 +6454,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
       case TELAS.gasto:     return <TelaEntrada state={state} emJanela={formEmJanela} voltarRef={voltarDoFormularioRef} tipo="gasto"  minDate={state.dataInicio ? fmtDateKey(inicioDoCiclo(state.dataInicio)) : null} onSalvar={v => handleEntrada('gasto', v)}  onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setTela(editReturnTela); }} />;
       case TELAS.extra:     return <TelaEntrada state={state} emJanela={formEmJanela} voltarRef={voltarDoFormularioRef} tipo="extra"  minDate={state.dataInicio ? fmtDateKey(inicioDoCiclo(state.dataInicio)) : null} onSalvar={v => handleEntrada('extra', v)}  onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setTela(editReturnTela); }} />;
       case TELAS.historico: return <TelaHistorico state={state} onExcluir={handleExcluir} onEditar={handleEditar} botaoDaConta={botaoDaConta} memoria={filtrosDoHistoricoRef} />;
-      case TELAS.analise:    return <TelaAnalise state={state} onVerDia={abrirDia} botaoDaConta={botaoDaConta} onPlanejar={abrirPlanejar} />;
+      case TELAS.analise:    return <TelaAnalise state={state} onRegistrarGasto={() => abrirLancamento('gasto')} onVerDia={abrirDia} botaoDaConta={botaoDaConta} onPlanejar={abrirPlanejar} />;
       case TELAS.editar:    return <TelaEntrada state={state} emJanela={formEmJanela} voltarRef={voltarDoFormularioRef} tipo={editandoItem?.tipo || 'gasto'} initialData={editandoItem} minDate={state.dataInicio ? fmtDateKey(inicioDoCiclo(state.dataInicio)) : null} onSalvar={handleSalvarEdicao} onExcluir={handleExcluirNaEdicao} onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setEditandoItem(null); setTela(editReturnTela); }} />;
       default: return null;
     }
@@ -6542,8 +6593,6 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   const telaMostrada = sinc && !state.configurado ? TELAS.config : tela;
   const noFormulario = ['gasto', 'extra', 'editar'].includes(telaMostrada);
   const editandoCiclo = telaMostrada === TELAS.config && state.configurado && Boolean(prevStateRef.current);
-  // O gradiente cobre a largura toda; na configuração em duas partes, a esquerda põe o fundo claro por cima
-  const telaCheia = !onboardingVisto || (telaMostrada === TELAS.config && !editandoCiclo && emDuasPartes(layout.largura));
   // A tela de baixo: o formulário e "Editar ciclo" abrem em janela sobre ela. No celular eles ocupam a tela, e não há nenhuma (null).
   const fundo = noFormulario ? (layout.formato === 'celular' ? null : editReturnTela) : editandoCiclo ? (layout.formato === 'celular' ? null : telaDoCiclo) : telaMostrada;
   const formEmJanela = noFormulario && fundo !== null;
@@ -6611,18 +6660,20 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   }, [comCabecalho]);
 
   // Com trilho, a foto fica no rodapé dele
-  const botaoDaConta = layout.formato === 'celular' ? <BotaoDaConta pessoa={pessoa} onAbrir={() => setShowMenu(true)} sobreFaixa /> : null;
+  const botaoDaConta = layout.formato === 'celular' ? <BotaoDaConta pessoa={pessoa} onAbrir={() => setShowMenu(true)} /> : null;
 
   const showTabBar = ['painel', 'historico', 'analise'].includes(fundo ?? tela);
   const comNavegacao = onboardingVisto && showTabBar;
   const comBarra = comNavegacao && layout.formato === 'celular';
   const comTrilho = comNavegacao && layout.formato !== 'celular';
-  const comFaixa = comNavegacao || (onboardingVisto && telaMostrada === TELAS.fechamento); // o gradiente dela sobe até a borda; sem ela, o alto veste a cor da barra do sistema
 
+  const fundoDaTela = onboardingVisto ? T.fundo : T.fundoCheio;
   const appContent = (
-    <div style={{ flex: 1, minWidth: 0, height: '100dvh', display: 'flex', flexDirection: 'column', position: 'relative', isolation: 'isolate', fontFamily: T.font, background: telaCheia ? T.gradTopo : T.bg, borderTop: comFaixa || telaCheia ? 'none' : `env(safe-area-inset-top) solid ${T.tinta}` }}>
-          {telaCheia && <Brilho T={T} />}{/* fora do que rola */}
-          <main ref={scrollRef} style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', ...(telaCheia && { padding: 'env(safe-area-inset-top) 0 env(safe-area-inset-bottom)' }) }}>
+    <div style={{ flex: 1, minWidth: 0, height: '100dvh', display: 'flex', flexDirection: 'column', position: 'relative', isolation: 'isolate', fontFamily: T.font, background: T.ceu, borderTop: `env(safe-area-inset-top) solid ${T.ceu}` }}>
+          {/* O fundo: no <main>, sem rolar, era pintado de novo a cada quadro da rolagem. No computador ele rola com as abas (`fundo-que-rola`),
+              e a letra continua nítida, porque é pintada sobre algo opaco; no celular fica parado, numa camada só dele. */}
+          {layout.formato === 'celular' && <div aria-hidden="true" style={{ position: 'absolute', inset: 0, zIndex: -1, pointerEvents: 'none', willChange: 'transform', background: fundoDaTela }} />}
+          <main ref={scrollRef} className={comTrilho ? 'fundo-que-rola' : undefined} style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', ...(layout.formato === 'celular' ? { willChange: 'scroll-position' } : { background: fundoDaTela }), ...(!onboardingVisto && { paddingBottom: 'env(safe-area-inset-bottom)' }) }}>
             {/* sempre presente: se este <div> sumisse ao redimensionar a janela, a tela seria remontada */}
             <div style={{ height: '100%', paddingRight: comTrilho ? 'env(safe-area-inset-right)' : 0, margin: '0 auto', maxWidth: larguraDoConteudo(layout.formato, onboardingVisto ? fundo ?? telaMostrada : 'boasVindas', layout.largura) === 560 ? 560 : 'none' }}>
               {!onboardingVisto ? (
@@ -6669,13 +6720,10 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
                   ].map((item, i) => (
                     <button key={i} onClick={item.action} data-foco-inicial={i === 0 || undefined} {...('ligada' in item && { role: 'switch', 'aria-checked': item.ligada, 'aria-label': item.label })} style={{
                       width: '100%', minHeight: 56, padding: '8px 0', border: 'none', borderTop: i > 0 || pessoa ? T.border : 'none', background: 'none',
-                      ...(item.danger && { marginTop: 16, padding: '8px 12px', borderTop: 'none', borderRadius: T.rM, background: T.redLight }), // apaga tudo: longe dos outros
+                      ...(item.danger && { marginTop: 24, borderTop: `1px solid ${T.campo}` }), // apaga tudo: longe dos outros
                       cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 12, fontFamily: T.font, textAlign: 'left',
                     }}>
-                      <span style={{
-                        width: 40, height: 40, flexShrink: 0, borderRadius: T.rP, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        background: item.danger ? T.card : T.marcaClara, color: item.danger ? T.redText : T.marcaTexto,
-                      }}><Icone nome={item.icone} tamanho={20} /></span>
+                      <span style={{ width: 28, flexShrink: 0, display: 'flex', justifyContent: 'center', color: item.danger ? T.redText : T.marcaTexto }}><Icone nome={item.icone} tamanho={22} /></span>
                       <span style={{ flex: 1, minWidth: 0, lineHeight: 1.4 }}>
                         <span style={{ display: 'block', fontSize: T.fTexto, fontWeight: 700, color: item.danger ? T.redText : T.text }}>{item.label}</span>
                         <span style={{ display: 'block', fontSize: T.fPeq, color: T.textSec }}>{item.sub}</span>
@@ -6692,8 +6740,8 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
                 distancia={comBarra ? ALTURA_DA_BARRA + 16 : 24}
                 topo={noFormulario ? alturaDoCabecalho + 8 : undefined}
                 atrasDeJanela={algoAberto}
-                {...(telaMostrada === TELAS.config && { topo: 64 })} /* embaixo cobriria "Salvar alterações" */
-                {...(telaMostrada === TELAS.config && !editandoCiclo && emDuasPartes(layout.largura) && { topo: 16, naDireita: true })} /* em duas partes, sobre o gradiente: à esquerda cobriria o título */
+                {...(telaMostrada === TELAS.config && { topo: 76 })} /* embaixo cobriria "Salvar alterações" */
+                {...(telaMostrada === TELAS.config && !editandoCiclo && emDuasPartes(layout.largura) && { topo: 16, naDireita: true })} /* em duas partes: à esquerda cobriria o título */
                 {...(telaMostrada === TELAS.fechamento && { topo: 64 })} /* embaixo cobriria "Iniciar próximo ciclo" */
                 {...(formEmJanela && { atrasDeJanela: true })} /* fora de `aberto`: abrir o formulário não apaga o aviso */
                 {...(cicloEmJanela && { atrasDeJanela: true })}
@@ -6712,7 +6760,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
                       Todos os seus lançamentos e o histórico serão apagados permanentemente{sinc ? ', neste aparelho e na sua conta' : ''}. Essa ação não pode ser desfeita.
                     </p>
                     {numCiclos > 0 && (
-                      <div style={{ background: T.redLight, color: T.redText, border: `1px solid ${comAlfa(T.red, '33')}`, borderRadius: T.rP, padding: '12px 16px', marginTop: 12, display: 'flex', alignItems: 'center', gap: 12, fontSize: T.fPeq, fontWeight: 600, lineHeight: 1.4 }}>
+                      <div style={{ background: T.redLight, color: T.redText, borderRadius: T.rP, padding: '12px 16px', marginTop: 12, display: 'flex', alignItems: 'center', gap: 12, fontSize: T.fPeq, fontWeight: 600, lineHeight: 1.4 }}>
                         <span style={{ display: 'flex', flexShrink: 0 }}><Icone nome="info" tamanho={20} /></span>
                         <span>
                           Isso também vai apagar {numCiclos} ciclo{numCiclos > 1 ? 's' : ''} anterior{numCiclos > 1 ? 'es' : ''} arquivado{numCiclos > 1 ? 's' : ''}. Se quiser, guarde uma cópia antes.
@@ -6727,13 +6775,13 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
               {janelaSair}
               {importPending && (
                 <Janela titulo="Recuperar esta cópia?" onFechar={() => setImportPending(null)} rodape={<>
-                  <BotaoDeJanela fundo={T.greenText} onClick={handleConfirmarImport}>Recuperar a cópia</BotaoDeJanela>
+                  <BotaoDeJanela principal onClick={handleConfirmarImport}>Recuperar a cópia</BotaoDeJanela>
                   <BotaoDeJanela data-foco-inicial onClick={() => setImportPending(null)}>Cancelar</BotaoDeJanela>
                 </>}>
                   <p style={{ fontSize: T.fTexto, color: T.textSec, lineHeight: 1.55 }}>
                     Os dados atuais serão substituídos pelos da cópia{sinc ? ', também os que estão na sua conta, em todos os aparelhos' : ''}. Se quiser ficar com o histórico atual, guarde uma cópia dele antes.
                   </p>
-                  <div style={{ background: T.marcaClara, color: T.marcaTexto, border: `1px solid ${comAlfa(T.marca, '33')}`, borderRadius: T.rP, padding: '12px 16px', marginTop: 12, display: 'flex', alignItems: 'center', gap: 12, fontSize: T.fPeq, fontWeight: 600, lineHeight: 1.4 }}>
+                  <div style={{ background: T.marcaClara, color: T.marcaTexto, borderRadius: T.rP, padding: '12px 16px', marginTop: 12, display: 'flex', alignItems: 'center', gap: 12, fontSize: T.fPeq, fontWeight: 600, lineHeight: 1.4 }}>
                     <Icone nome="pasta" tamanho={20} />
                     <span>{contar((importPending.transacoes || []).length, 'lançamento', 'lançamentos')} · {contar((importPending.ciclosAnteriores || []).length, 'ciclo anterior', 'ciclos anteriores')}</span>
                   </div>
@@ -6747,7 +6795,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
 
   if (faltaConta) return <TelaEspera T={T} onTentar={() => window.location.reload()} />;
   return (
-    <div style={{ display: 'flex', height: '100dvh', background: T.bg }}>
+    <div style={{ display: 'flex', height: '100dvh', background: T.ceu }}>
       {comTrilho && <Trilho tela={fundo ?? tela} onChange={setTela} onLancar={calcStats(state).cicloEncerrado ? undefined : () => abrirLancamento('gasto')} onConta={() => setShowMenu(true)} contaAberta={showMenu} pessoa={pessoa} baixo={layout.baixo} />}
       <AvisoAtual.Provider value={{ message: showRecusa ? undefined : snackbar?.message, action: snackbar?.action, onAction: snackbar?.onAction }}>
         {appContent}
@@ -6768,7 +6816,7 @@ const travaEntreAbas = nome => fn => navigator.locks ? navigator.locks.request(n
 // `aoFalhar`: a oferta precisa ser lida de novo, porque a conta pode ter recebido uma parte.
 // `onFim(refazer)`: `refazer` se a conta recebeu só uma parte e precisa ser baixada de novo.
 // `aoSaberSeDesiste`: depois de uma falha, se a tela passou a oferecer "Desistir de trazer".
-function TrazerDados({ api, sinc, uid, email, oferta, reaberta, aoRecusar, aoFalhar, aoSaberSeDesiste, onFim, onSair }) {
+function TrazerDados({ painel, api, sinc, uid, email, oferta, reaberta, aoRecusar, aoFalhar, aoSaberSeDesiste, onFim, onSair }) {
   const [ocupado, setOcupado]     = React.useState(false);
   const [falha, setFalha]         = React.useState(null); // { erro, bloqueada }
   const { pedirSaida, janelaSair } = useSaida(sinc, onSair);
@@ -6808,7 +6856,7 @@ function TrazerDados({ api, sinc, uid, email, oferta, reaberta, aoRecusar, aoFal
   React.useEffect(() => { if (falha) aoSaberSeDesiste(daParaDesistir); }, [falha, daParaDesistir]);
 
   return <>
-    <TelaTrazerDados T={T} email={email} resumo={oferta.resumo} contaTemDados={Boolean(conta?.configurado || conta?.ciclosAnteriores.length)} encerraAtual={cicloAtualSeraEncerrado(oferta.estado, conta, uid)}
+    <TelaTrazerDados T={T} painel={painel} email={email} resumo={oferta.resumo} contaTemDados={Boolean(conta?.configurado || conta?.ciclosAnteriores.length)} encerraAtual={cicloAtualSeraEncerrado(oferta.estado, conta, uid)}
       pelaMetade={oferta.interrompida} semCiclo={!temCiclo} reaberta={reaberta} ocupado={ocupado} erro={falha && textoDoErro(falha.erro, falha.bloqueada, daParaDesistir)} resultado={resultado}
       onDesistir={daParaDesistir ? desistir : undefined}
       onTrazer={trazer} onPular={() => onFim(pularImportacao(localStorage, uid))} onContinuar={() => onFim(false)} onSair={pedirSaida} />
@@ -6836,6 +6884,7 @@ function PortaoDeSessao() {
   const noAppRef = React.useRef(null); // uid de quem já viu o app desde que a página abriu
   const [tentativa, setTentativa]           = React.useState(0);
   const uid = usuario?.id;
+  const painel = emDuasPartes(useLayout().largura) ? <ExemploDoDia painel /> : null; // no computador, ao lado das telas de entrada
   const chave = uid && chaveEstado(uid);
   const [verRecusa, setVerRecusa]           = React.useState(false);
   const conferirDeNovo = () => setTentativa(n => n + 1);
@@ -6927,14 +6976,14 @@ function PortaoDeSessao() {
   React.useEffect(() => { if (tela === 'app') noAppRef.current = uid; if (tela === 'trazer') trazendoRef.current = uid; }, [tela, uid]);
 
   switch (tela) {
-    case 'login':       return <TelaLogin T={T} onEntrar={() => entrarComGoogle(supabase)} falhouAoVoltar={falhouAoVoltar} />;
-    case 'negado':      return <TelaLogin T={T} naoAutorizado email={usuario.email} onSair={aoSair} />;
+    case 'login':       return <TelaLogin T={T} painel={painel} onEntrar={() => entrarComGoogle(supabase)} falhouAoVoltar={falhouAoVoltar} />;
+    case 'negado':      return <TelaLogin T={T} painel={painel} naoAutorizado email={usuario.email} onSair={aoSair} />;
     case 'app':         return <ErrorBoundary key={chave} chave={chave} uid={uid}><App chave={chave} uid={uid} pessoa={usuario && { ...dadosDaConta(usuario), email: usuario.email }} sinc={sinc} onSair={aoSair} onFaltaConta={recomecar} trocandoCicloRef={trocandoCicloRef} modo={modo} onModoDeUso={pedir('modo')} onTrazerDados={oferta && pedir('trazer')} onTerminarDeTrazer={oferta?.interrompida ? pedir('trazer') : undefined} avisoTrocarCiclo={avisoAntesDeTrocarCiclo(oferta)} avisoImportarBackup={avisoAntesDeImportarBackup(oferta, podeDesistirDe === uid)} /></ErrorBoundary>;
-    case 'trazer':      return <TrazerDados key={uid} api={api} sinc={sinc} uid={uid} email={usuario.email} oferta={oferta} reaberta={reaberta === 'trazer'} aoRecusar={conferirDeNovo} aoFalhar={() => setRespostas(n => n + 1)} aoSaberSeDesiste={sim => setPodeDesistirDe(sim ? uid : null)} onFim={aoTerminarDeTrazer} onSair={aoSair} />;
-    case 'modo':        return <ModoDeUso key={uid} sinc={sinc} email={usuario.email} onSair={aoSair} modoAtual={modo === 'nenhum' || modo === 'desconhecido' ? null : modo} onEscolher={aoEscolherModo} onVoltar={reaberta === 'modo' ? () => setPedida({}) : undefined} />;
+    case 'trazer':      return <TrazerDados key={uid} painel={painel} api={api} sinc={sinc} uid={uid} email={usuario.email} oferta={oferta} reaberta={reaberta === 'trazer'} aoRecusar={conferirDeNovo} aoFalhar={() => setRespostas(n => n + 1)} aoSaberSeDesiste={sim => setPodeDesistirDe(sim ? uid : null)} onFim={aoTerminarDeTrazer} onSair={aoSair} />;
+    case 'modo':        return <ModoDeUso key={uid} painel={painel} sinc={sinc} email={usuario.email} onSair={aoSair} modoAtual={modo === 'nenhum' || modo === 'desconhecido' ? null : modo} onEscolher={aoEscolherModo} onVoltar={reaberta === 'modo' ? () => setPedida({}) : undefined} />;
     case 'semServidor': return (
       <>
-        <TelaSemAcessoAoServidor T={T} semRede={situacao === 'semRede' && !temCache} onTentar={recomecar} onVerRecusa={envio.bloqueada && (() => setVerRecusa(true))} onSair={aoSair} />
+        <TelaSemAcessoAoServidor T={T} painel={painel} semRede={situacao === 'semRede' && !temCache} onTentar={recomecar} onVerRecusa={envio.bloqueada && (() => setVerRecusa(true))} onSair={aoSair} />
         {verRecusa && envio.bloqueada && <JanelaRecusa envio={envio} onTentar={recomecar} onDescartar={aoDescartar} onFechar={() => setVerRecusa(false)} />}
       </>
     );

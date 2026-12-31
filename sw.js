@@ -6,6 +6,7 @@ const PRECACHE = [
   '/',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
+  '/papel.webp',
 ];
 
 // Lista gerada no build pelo vite-plugin-pwa: index.html, JS/CSS com hash, manifest e ícones.

@@ -1,7 +1,15 @@
 /* Estilos globais (antes ficavam dentro do index.html) */
+/* Até a Sofia Sans chegar, a letra do aparelho com as medidas dela: o texto troca de desenho sem mudar de lugar */
+@font-face { font-family: 'Sofia Reserva'; font-weight: 100 500; src: local('Roboto'), local('Arial'), local('Helvetica Neue'); size-adjust: 94.5%; ascent-override: 95.2%; descent-override: 31.7%; line-gap-override: 0%; }
+@font-face { font-family: 'Sofia Reserva'; font-weight: 600 900; src: local('Roboto Bold'), local('Arial Bold'), local('Helvetica Neue Bold'); size-adjust: 91%; ascent-override: 98.9%; descent-override: 33%; line-gap-override: 0%; }
+@font-face { font-family: 'Sofia Reserva Condensed'; font-weight: 800; src: local('Roboto Bold'), local('Arial Bold'), local('Helvetica Neue Bold'); size-adjust: 85%; ascent-override: 105.9%; descent-override: 35.3%; line-gap-override: 0%; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
+/* O começo do fundo (T.fundo): no celular, a cor da barra do sistema, que some aos poucos */
+:root { --alto: linear-gradient(180deg, #C3C6F6 0, rgba(195,198,246,0) 72px); }
+@media (min-width: 768px) { :root { --alto: linear-gradient(transparent, transparent); } }
+.fundo-que-rola { background-attachment: local !important; } /* o fundo vem no `style` do <main> */
 html, body { height: 100%; overflow-x: hidden; max-width: 100%; }
-body { font-family: 'DM Sans', system-ui, sans-serif; background: #F5F5F8; }
+body { font-family: 'Sofia Sans', 'Sofia Reserva', system-ui, sans-serif; background: #C3C6F6; }
 #root { width: 100%; min-height: 100dvh; display: flex; flex-direction: column; }
 @media (max-width: 767px) {
   ::-webkit-scrollbar { width: 0; height: 0; }
@@ -50,7 +58,7 @@ button:active { transform: scale(0.97); transition: transform 0.08s; }
 /* Tabela do Histórico: a linha sob o mouse ou com o foco do teclado; os botões dela ficam brancos */
 .tabela tbody button { background: none; }
 @media (hover: hover) {
-  .tabela tbody tr:hover { background: #EEF0FF; }
+  .tabela tbody tr[data-lancamento]:hover { background: #EEF0FF; }
   .tabela tbody tr:hover button { background: #fff; }
 }
 .tabela tbody tr:is(:focus-visible, :has(:focus-visible)) { background: #EEF0FF; }
@@ -63,8 +71,8 @@ button:active { transform: scale(0.97); transition: transform 0.08s; }
 .linha-do-painel:is(:focus-visible, :has(:focus-visible))::before { background: #EEF0FF; }
 /* Toda sobreposição (componente Janela): o elemento ocupa a tela e é transparente; o painel fica dentro dele */
 dialog.janela { padding: 0; border: 0; margin: 0; background: transparent; width: 100%; height: 100%; max-width: 100%; max-height: 100%; overflow: hidden; }
-dialog.janela::backdrop { background: rgba(18,16,48,0.5); }
-dialog.janela-leve::backdrop { background: rgba(18,16,48,0.24); }
+dialog.janela::backdrop { background: rgba(30,26,48,0.52); }
+dialog.janela-leve::backdrop { background: rgba(30,26,48,0.24); }
 /* O trilho fica claro: a janela sai da foto, que está nele. Clicar nele continua fechando (o <dialog> cobre a tela toda) */
 dialog.janela-leve::backdrop { clip-path: inset(0 0 0 calc(80px + env(safe-area-inset-left))); }
 /* O contorno de foco cabe inteiro quando o conteúdo da janela rola até o elemento */
@@ -72,7 +80,7 @@ dialog.janela :is(button, input, [role="button"]) { scroll-margin: 8px 0; }
 .boot {
   min-height: 100vh; min-height: 100dvh;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
-  font-family: 'DM Sans', system-ui, sans-serif; font-size: 20px; font-weight: 800; color: #0F172A;
+  font-family: 'Sofia Sans', 'Sofia Reserva', system-ui, sans-serif; font-size: 24px; font-weight: 800; color: #1E2247;
   animation: fadeIn 0.3s ease 0.15s both;
 }
 .boot img { border-radius: 18px; box-shadow: 0 8px 24px rgba(15,23,42,0.12); }
@@ -103,3 +111,8 @@ dialog.janela :is(button, input, [role="button"]) { scroll-margin: 8px 0; }
 
 /* De volta da edição, a linha não para atrás do aviso de baixo */
 [data-lancamento] { scroll-margin: 88px 0; }
+
+/* Rótulos presos ao desenho de um gráfico: ampliados pelo aparelho, cairiam uns sobre os outros. O balão e a legenda crescem. */
+.no-grafico { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* O valor do ciclo já é grande: com a letra ampliada cresce só até caber em 320 px */
+.valor-do-ciclo { -webkit-text-size-adjust: 140%; text-size-adjust: 140%; }

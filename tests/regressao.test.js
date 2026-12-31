@@ -8,13 +8,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { SCRIPT, carregar, criarLocalStorage, dateFixa } = require('./extrair');
 
-const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'diaDoApp', 'hojeDoApp', 'inicioDoCiclo', 'textoDoDiaDoCiclo', 'comLancamentosDepoisDoFim', 'novoId', 'parseValorBR', 'dataLancamentoISO', 'dataEditadaISO',
+const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'diaDoApp', 'hojeDoApp', 'inicioDoCiclo', 'textoDoDiaDoCiclo', 'comLancamentosDepoisDoFim', 'pedacosDoUso', 'novoId', 'parseValorBR', 'dataLancamentoISO', 'dataEditadaISO',
   'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem', 'usoDoCiclo', 'contaDoDia', 'textosDaConta', 'comAlfa', 'TEMPO_AVISO_COM_ACAO',
   'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'preferenciasDe', 'GRUPOS', 'emCentavos', 'grupoDaCategoria', 'planoDoEstado', 'totalDoPlano', 'mudancasDoPlano', 'aplicarPlano', 'contaDoPlanejado', 'textoDoPlanejado', 'gastosPorGrupo', 'porcentagensDosGrupos', 'planejadoDigitado', 'LIMITE_DO_PLANEJADO', 'cedoParaComparar', 'avisoDoPlanejado', 'categoriaMaisApertada', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado', 'saidaDoFormulario', 'ORDEM_DE_FECHAR', 'destinoDoVoltar', 'aposVoltar', 'niveisAbertos', 'ajusteDoHistorico', 'passosDaPessoa',
-  'aplicarTecla', 'focoDoElemento', 'teclaDoValor', 'COR_DE_TEXTO', 'textoCor', 'decidirLayout', 'TELAS_EM_COLUNAS', 'TELAS_EM_DUAS_PARTES', 'emDuasPartes', 'larguraDoConteudo', 'avatarDaPessoa', 'tamanhoDoNumero', 'escalaDaSemana', 'pontosDoAcumulado', 'desenhoDoCiclo', 'temPrevisao', 'colunaDoDia', 'TOPO_DO_PAINEL', 'linhasDoPainel', 'larguraDaGrade', 'valorDigitado', 'valorDeTexto', 'valorColado', 'entrouDeUmaVez', 'CATS', 'getCat', 'gastosPorCategoria', 'gastosPorDia', 'eixoDosDias', 'rotulosDasLinhas', 'janelaDoCiclo', 'lancamentosDoCiclo', 'porcentagem', 'diaNoPonto', 'lugarDoValor', 'getPlanRhythmStatus', 'fimDoCiclo', 'textosDoFechamento',
-  'somarDias', 'diasEntre', 'ultimoDiaDoCiclo', 'periodoSugerido', 'periodoDoAtalho', 'quantosFicamFora', 'duracaoDoCiclo', 'contaDoFechamento', 'conclusaoDosGrupos', 'conclusaoDosDias', 'planejadoDoFechamento', 'conclusaoDoPlanejado', 'destaquesDoFechamento', 'cicloAnteriorResumido', 'verboDoResultado', 'temGastoForaDosDias', 'notaDosDiasQueFaltam', 'categoriasDoFechamento', 'semGastoNoCiclo',
-  'textoDosDiasFora', 'valorSugerido', 'gastosDoArquivado', 'getStatusDiario', 'avisoDeSucesso', 'linhaDaVolta', 'semAcento', 'combinaComBusca', 'somaDaLista', 'contar', 'textoDaSoma', 'semanaDoCiclo', 'valoresAcimaDaBarra', 'fundoDoEstado', 'larguraDaDescricao', 'descricaoNaTabelaLarga', 'parteDaBarra', 'diaCurto', 'passouDaCota', 'resumoDoDia', 'textoDoResumo', 'resumoCurto', 'textoDosDiasRestantes',
-  'ORDEM_PADRAO', 'colunasDoPainel', 'ordemDoPainel', 'trocarCartoes', 'moverCartao'];
+  'aplicarTecla', 'focoDoElemento', 'teclaDoValor', 'COR_DE_TEXTO', 'textoCor', 'corDoDinheiro', 'corDoSaldo', 'comSinal', 'semMais', 'ETIQUETAS', 'tamanhoDoNumeroGrande', 'parteQueCabe', 'cantosDaParte', 'parcelasDoResultado', 'maioresGastos', 'rotulosAoLado', 'decidirLayout', 'TELAS_EM_COLUNAS', 'TELAS_EM_DUAS_PARTES', 'emDuasPartes', 'larguraDoConteudo', 'avatarDaPessoa', 'escalaDaSemana', 'pontosDoAcumulado', 'desenhoDoCiclo', 'temPrevisao', 'colunaDoDia', 'TOPO_DO_PAINEL', 'linhasDoPainel', 'larguraDaGrade', 'valorDigitado', 'valorDeTexto', 'valorColado', 'entrouDeUmaVez', 'CATS', 'getCat', 'gastosPorCategoria', 'gastosPorDia', 'eixoDosDias', 'rotulosDasLinhas', 'janelaDoCiclo', 'lancamentosDoCiclo', 'porcentagem', 'diaNoPonto', 'lugarDoValor', 'getPlanRhythmStatus', 'fimDoCiclo', 'textosDoFechamento',
+  'somarDias', 'diasEntre', 'ultimoDiaDoCiclo', 'periodoSugerido', 'periodoDoAtalho', 'quantosFicamFora', 'duracaoDoCiclo', 'contaDoFechamento', 'conclusaoDosGrupos', 'conclusaoDosDias', 'planejadoDoFechamento', 'conclusaoDoPlanejado', 'linhasNaColuna', 'destaquesDoFechamento', 'cicloAnteriorResumido', 'verboDoResultado', 'temGastoForaDosDias', 'notaDosDiasQueFaltam', 'categoriasDoFechamento', 'semGastoNoCiclo',
+  'textoDosDiasFora', 'valorSugerido', 'gastosDoArquivado', 'getStatusDiario', 'fraseDoDia', 'avisoDeSucesso', 'linhaDaVolta', 'semAcento', 'combinaComBusca', 'somaDaLista', 'contar', 'textoDaSoma', 'semanaDoCiclo', 'valoresAcimaDaBarra', 'larguraDaDescricao', 'descricaoNaTabelaLarga', 'parteDaBarra', 'diaCurto', 'passouDaCota', 'resumoDoDia', 'textoDoResumo', 'resumoCurto', 'textoDosDiasRestantes',
+  'ORDEM_PADRAO', 'colunasDoPainel', 'ordemDoPainel', 'trocarCartoes', 'moverCartao', 'poucosNoPainel', 'linhasComPoucos', 'painelComPoucos', 'trocarComPoucos', 'moverComPoucos'];
 
 function app(opts) {
   const a = carregar(NOMES, opts);
@@ -311,9 +311,10 @@ test('régua de ritmo saiu do painel e foi para a análise', () => {
   assert.ok(corpoDe('function TelaAnalise(', 'function DialogReiniciar(').includes('<SpendingGauge'), 'régua não está na análise');
 });
 
-test('na barra "Uso do dia" a folga é verde e só fica amarela quando está sendo usada', () => {
+test('na barra "Uso do dia" a margem é amarela, listrada na parte usada, e só o excedente é vinho', () => {
   const barra = corpoDe('function UsoDoDiaBar(', 'function LembreteBackup(');
-  assert.ok(barra.includes('background: emMargem ? T.yellow : T.green'), 'zona de folga sem a regra verde/amarelo');
+  for (const t of ['[margemLivre, { background: T.margem,', '[margemUsada, { background: T.margemUsada,', '[usado, { background: T.marca },', '[restante, { background: T.card, boxShadow: T.contornoDaBarra },', '[excedente, { background: T.vinho },']) assert.ok(barra.includes(t), t);
+  assert.doesNotMatch(barra, /T\.(green|yellow|red)\b/);
 });
 
 test('projeção da margem daqui a N dias segue o ritmo atual', () => {
@@ -773,7 +774,7 @@ test('cor de categoria só recebe transparência por comAlfa', () => {
   assert.equal(cores.length, 14);
   for (const c of cores) assert.match(comAlfa(c, '15'), /^oklch\([^)/]+ \/ 0\.08\)$/);
   assert.doesNotMatch(SCRIPT, /\$\{c\.cor\}[0-9A-Fa-f]{2}/);
-  assert.match(SCRIPT, /comAlfa\(c\.cor, '[0-9A-Fa-f]{2}'\)/);
+  assert.doesNotMatch(SCRIPT, /\bcor \+ '[0-9A-Fa-f]{2}'/);
 });
 
 // ── Task 3: foco visível, nomes e marcos (A31, A09) ─────────────────────────
@@ -783,10 +784,10 @@ test('A31: nenhum campo desliga o contorno de foco', () => {
 
 test('A09: setas de voltar, campos e navegação têm nome', () => {
   const tem = (inicio, fim, trecho) => assert.ok(corpoDe(inicio, fim).includes(trecho), `${inicio} sem ${trecho}`);
-  assert.ok(componente('ScreenHeader').includes('aria-label="Voltar"'));
-  tem('function TelaConfig(', 'function SpendingGauge(', 'aria-label="Voltar"');
-  tem('function TelaFechamentoCiclo(', 'function CalculationBreakdownSheet(', 'aria-label="Voltar"');
-  tem('function MoneyInput(', 'function NativeDatePicker(', 'role="group" aria-label="Valor"');
+  assert.ok(componente('TituloNoPapel').includes('aria-label="Voltar"') && componente('ScreenHeader').includes('<TituloNoPapel titulo={title} onVoltar={onBack} />'));
+  assert.equal(componente('TelaConfig').split('tituloRef={tituloRef} onVoltar={onCancelar && handleBack} />').length, 3); // nos dois formatos; sem para onde voltar, sem seta
+  tem('function TelaFechamentoCiclo(', 'function CalculationBreakdownSheet(', "<TituloNoPapel titulo={encerrado ? 'Ciclo encerrado' : 'Encerrar o ciclo'} onVoltar={onVoltar}"); // o botão e o h1 são dele
+  tem('function MoneyInput(', 'function NativeDatePicker(', 'role="group" aria-label={gasto ? \'Valor do gasto\' : \'Valor da entrada\'}');
   tem('function TelaConfig(', 'function SpendingGauge(', 'aria-label="Valor do ciclo"');
   tem('function TelaEntrada(', 'function TelaHistorico(', "aria-label={isGasto ? 'Descrição do gasto' : 'Descrição da entrada'}");
   tem('function TelaHistorico(', 'function TelaAnalise(', 'aria-label="Buscar lançamentos"');
@@ -795,14 +796,14 @@ test('A09: setas de voltar, campos e navegação têm nome', () => {
 test('A09: marcos e títulos de verdade', () => {
   const cabecalho = componente('ScreenHeader');
   assert.match(cabecalho, /<header[\s>]/);
-  assert.match(cabecalho, /<h1[\s>]/);
-  assert.match(corpoDe('function TelaConfig(', 'function SpendingGauge('), /<h1[\s>]/);
+  assert.match(componente('TituloNoPapel'), /<h1[\s>]/);
+  assert.equal(componente('TelaConfig').split('<TituloNoPapel ').length, 3); // o h1 é dele
   assert.ok(corpoDe('function App(', 'function TrazerDados(').includes('<main ref={scrollRef}'));
-  assert.match(SCRIPT, /<h1[^>]*>\s*Ciclo encerrado\s*<\/h1>/);
   assert.match(corpoDe('function OnboardingScreen(', 'const SK_NOTIF'), /<h1[^>]*>Quanto ainda dá hoje\?<\/h1>/);
-  for (const t of ['Esta semana', 'Resumo do ciclo', 'Últimos lançamentos', 'Gasto por dia', 'Próximos dias']) {
+  for (const t of ['Esta semana', 'Resumo do ciclo', 'Últimos lançamentos', 'Próximos dias']) {
     assert.match(SCRIPT, new RegExp(`<h2[^>]*>${t}</h2>`), t);
   }
+  assert.match(componente('GraficoPorDia'), /<h2[^>]*>\{conclusao \?\? 'Gasto por dia'\}<\/h2>/);
 });
 
 // ── Task 4: "Como chegamos aqui?" com o número do painel (A05) ──────────────
@@ -1221,6 +1222,7 @@ const luminancia = hex => [1, 3, 5].map(i => canal(hex, i) / 255).map(v => v <= 
 const contraste = (a, b) => { const [claro, escuro] = [luminancia(a), luminancia(b)].sort((x, y) => y - x); return (claro + 0.05) / (escuro + 0.05); };
 const sobrepor = (cima, alfa, baixo) => '#' + [1, 3, 5].map(i => Math.round(canal(cima, i) * alfa + canal(baixo, i) * (1 - alfa)).toString(16).padStart(2, '0')).join('');
 const paradas = gradiente => gradiente.match(/#[0-9A-Fa-f]{6}/g);
+const NA_COR = T => [...paradas(T.gradFolha).flatMap(p => [p, sobrepor('#FFAABE', 0.12, p)]), ...paradas(T.gradFalta)]; // atrás do número principal, com e sem o rosado do canto
 function medidasSoltas(trecho) {
   const achados = [...trecho.matchAll(/fontSize\s*[:=]\s*\{?\s*['"]?\d+|borderRadius:\s*\d+|boxShadow:\s*['"`](?!0 0 0 |none)[^'"`]*|\bT\.(?:r\d+|shadow)\b/g)].map(m => m[0]);
   for (const m of trecho.matchAll(/\b(?:padding|margin|gap)\w*:\s*(-?\d+\b|'[^']*')/g)) {
@@ -1244,15 +1246,16 @@ test('auxiliares: medidasSoltas e coresSoltas acham o que está fora da escala',
 
 test('paleta suave: os valores aprovados', () => {
   const { T } = app();
-  const esperado = { bg: '#F5F5F8', bgAlt: '#EDEDF2', bgSuave: '#F8F8FB', card: '#FFFFFF', sep: '#E6E6EE', text: '#0F172A', textSec: '#5B6678', textTer: '#5D6B82',
-    marca: '#5464CE', marcaTexto: '#4250B4', marcaClara: '#EEF0FF', marcaMedia: '#BFC5FA', tinta: '#29327B', noPlano: '#4250B4', acento: '#F1A290', lancarTexto: '#3A1206', avisoFundo: '#1E293B',
-    green: '#509F74', greenLight: '#EAF7F0', greenText: '#1F7A4D', yellow: '#DFB965', yellowLight: '#FFF7E3', yellowText: '#8A6400', red: '#D36C73', redLight: '#FDECEF', redText: '#C23B4B' };
+  const esperado = { bg: '#F5F0EF', bgAlt: '#F1EBEC', bgSuave: '#FBF8F8', card: '#FFFFFF', sep: '#EAE3E2', borda: '#DDD2D2', text: '#1E2247', textSec: '#5F5B70', textTer: '#5F5B70', campo: '#8D8799',
+    marca: '#5464CE', marcaTexto: '#4250B4', marcaClara: '#EEF0FF', marcaMedia: '#838CE0', tinta: '#29327B', noPlano: '#4250B4', acento: '#D36C73', avisoFundo: '#1E2247', green: '#509F74', yellow: '#DFB965', red: '#D36C73', lancar: '#D09A1C', lancarTexto: '#241800',
+    greenLight: '#E6F4EC', greenText: '#1F7A4D', yellowLight: '#FFEBD3', yellowText: '#8A4A00', redLight: '#FDECEF', redText: '#C23B4B', vinho: '#A61E2E', margem: '#FFE6A0', margemTexto: '#3F3100', margemBorda: '#A47E12' };
   for (const [nome, valor] of Object.entries(esperado)) assert.equal(T[nome], valor, nome);
-  assert.deepEqual(paradas(T.gradTopo), ['#2F50B1', '#4F59C6', '#7651CC']);
-  assert.deepEqual(paradas(T.gradBotao), ['#3958BF', '#6A4FC7']);
-  assert.deepEqual(paradas(T.gradLancar), ['#F6CBAE', '#F1A589']);
-  assert.match(T.brilhoTopo, /rgba\(255,150,140,0\.20\)/);
-  assert.deepEqual([T.rP, T.rM, T.rG, T.rPilula, T.fNav, T.fPeq, T.fTexto, T.fForte, T.fTitulo, T.fTela, T.fNumero, T.toque], [12, 20, 28, 999, 11, 12, 14, 16, 18, 24, 48, 44]);
+  assert.equal(T.ceu, '#C3C6F6');
+  assert.deepEqual(paradas(T.gradFolha), ['#3757CC', '#5A5AD4', '#814DC8']);
+  assert.deepEqual(paradas(T.gradFalta), ['#7A1B45', '#A3234A', '#B5415A']);
+  assert.match(T.brilhoTopo, /rgba\(255,150,140,0\.18\)/);
+  assert.deepEqual([T.rP, T.rM, T.rG, T.rPilula, T.fNav, T.fPeq, T.fTexto, T.fForte, T.fTitulo, T.fTela, T.fNumero, T.toque], [12, 16, 20, 999, 13, 14, 16, 16, 18, 24, 48, 44]);
+  assert.deepEqual([T.nDia, T.nDiaLargo, T.nFechamento, T.nPrevisao, T.nPrevisaoLargo, T.nPainel, T.nValor, T.nJanela, T.nTotal, T.nCabecalho, T.nLista], [80, 96, 80, 72, 60, 144, 56, 52, 44, 36, 24]);
   assert.deepEqual(Object.keys(T).filter(k => /^blue|^shadow$/.test(k)), []);
 });
 
@@ -1267,17 +1270,63 @@ test('paleta: o azul antigo saiu de todo lugar', () => {
 });
 
 test('contraste: todo texto mede 4,5:1 ou mais sobre o fundo em que aparece', () => {
-  const { T } = app();
+  const { T, ETIQUETAS } = app();
   const BRANCO = '#FFFFFF';
   const pares = [];
   for (const fundo of [T.card, T.bg, T.bgAlt, T.bgSuave, T.marcaClara]) for (const texto of [T.text, T.textSec, T.textTer, T.marcaTexto, T.noPlano, T.tinta]) pares.push([texto, fundo]);
   for (const [texto, claro] of [[T.greenText, T.greenLight], [T.yellowText, T.yellowLight], [T.redText, T.redLight]]) for (const fundo of [T.card, T.bg, T.bgSuave, claro]) pares.push([texto, fundo]);
-  for (const parada of paradas(T.gradTopo)) pares.push([BRANCO, parada], [BRANCO, sobrepor('#FF968C', 0.20, parada)], [BRANCO, sobrepor(T.tinta, 0.26, parada)]); // limpa, sob o brilho e sob o vidro escuro
-  for (const parada of paradas(T.gradBotao)) pares.push([BRANCO, parada]);
-  for (const parada of paradas(T.gradLancar)) pares.push([T.lancarTexto, parada]);
-  for (const fundo of [T.marcaTexto, T.greenText, T.redText, T.tinta, T.avisoFundo]) pares.push([BRANCO, fundo]);
-  pares.push([T.marcaMedia, T.avisoFundo]);
+  for (const parada of NA_COR(T)) pares.push([BRANCO, parada]);
+  for (const parada of paradas(T.gradFolha)) pares.push([BRANCO, sobrepor('#FF968C', 0.18, parada)]); // sob o brilho, nas telas de entrada
+  // texto direto sobre o fundo da página, onde cada mancha é mais forte
+  for (const fundo of [T.ceu, sobrepor('#708AFC', 0.66, T.bg), sobrepor('#768EFA', 0.62, T.bg), sobrepor('#BA84F4', 0.56, T.bg)]) for (const texto of [T.text, T.linkNoFundo, T.secNoFundo]) pares.push([texto, fundo]);
+  pares.push([T.lancarTexto, T.lancar], [T.margemTexto, T.margem], [T.vinho, T.card], [T.vinho, T.redLight], [T.text, T.redLight], [T.text, T.greenLight]);
+  for (const { fundo, texto } of Object.values(ETIQUETAS)) pares.push([texto, fundo]);
+  for (const fundo of [T.marcaTexto, T.greenText, T.redText, T.vinho, T.tinta, T.avisoFundo]) pares.push([BRANCO, fundo]);
+  pares.push([T.margem, T.avisoFundo]);
   for (const [texto, fundo] of pares) assert.ok(contraste(texto, fundo) >= 4.5, `${texto} sobre ${fundo}: ${contraste(texto, fundo).toFixed(2)}`);
+});
+
+test('contraste: o que é desenho mede 3:1 ou mais sobre a folha', () => {
+  const { T } = app();
+  for (const cor of [T.marca, T.marcaTexto, T.marcaMedia, T.acento, T.vinho, T.campo, T.margemBorda, T.greenText]) assert.ok(contraste(cor, T.card) >= 3, `${cor}: ${contraste(cor, T.card).toFixed(2)}`);
+});
+
+test('dinheiro: a cor e o sinal saem de um lugar só, e zero não tem nenhum dos dois', () => {
+  const { T, corDoDinheiro, corDoSaldo, comSinal, semMais } = app();
+  assert.deepEqual([50, -18.5, 0, 0.004, -0.004].map(corDoDinheiro), [T.greenText, T.redText, T.text, T.text, T.text]);
+  assert.deepEqual([87.5, -12, 0, -0.004].map(corDoSaldo), [T.greenText, T.vinho, T.text, T.text]);
+  const limpo = v => v.replace(/\s/g, ' ');
+  assert.deepEqual([50, -18.5, 0, -0.004].map(v => limpo(comSinal(v))), ['+R$ 50,00', '−R$ 18,50', 'R$ 0,00', 'R$ 0,00']); // sem espaço depois do sinal
+  assert.deepEqual([87.5, -12, 0].map(v => limpo(semMais(v))), ['R$ 87,50', '−R$ 12,00', 'R$ 0,00']);
+});
+
+test('conta do dia: cota e margem na cor do texto; entrada verde, gasto e o que passou em vermelho', () => {
+  const linhas = componente('LinhasDaConta');
+  assert.ok(linhas.includes("id === 'entradas' || id === 'gasto' || valor < 0 ? corDoDinheiro(valor) : T.text"));
+  assert.ok(linhas.includes('corDoSaldo(total)') && linhas.includes('comSinal(linha.valor)'));
+});
+
+test('etiqueta de estado: cor, ícone e palavra, com um ícone para cada estado', () => {
+  const { T, ETIQUETAS } = app();
+  assert.deepEqual([T.green, T.noPlano, T.yellow, T.red].map(c => ETIQUETAS[c].icone), ['ok', 'noAlvo', 'alerta', 'cima']);
+  assert.deepEqual(plano(ETIQUETAS.passou), { fundo: T.vinho, texto: '#FFFFFF', icone: 'fechar' });
+  for (const { icone } of Object.values(ETIQUETAS)) assert.match(SCRIPT, new RegExp(`\\n  ${icone}: <`), icone);
+  assert.match(componente('EtiquetaDeEstado'), /<Icone nome=[\s\S]*\{children\}/);
+});
+
+test('tamanhoDoNumeroGrande: o máximo do desenho, e o valor longo diminui até caber', () => {
+  const { tamanhoDoNumeroGrande, T } = app();
+  const casos = [[87.5, T.nDia, 318, 80], [-12, T.nDia, 318, 80], [87.5, T.nDiaLargo, 360, 96], [123456.78, T.nDia, 248, 57], [-123456.78, T.nDia, 248, 55], [0, T.nDia, 318, 80]];
+  for (const [valor, maximo, largura, tamanho] of casos) assert.equal(tamanhoDoNumeroGrande(valor, maximo, largura), tamanho, `${valor} em ${largura}`);
+});
+
+test('letra: a reserva tem as medidas da Sofia Sans, e o papel é uma imagem pequena e pronta', () => {
+  const css = ler('src', 'estilos.css'), html = ler('index.html');
+  assert.equal((css.match(/@font-face \{[^}]*size-adjust[^}]*ascent-override[^}]*\}/g) || []).length, 3);
+  assert.ok(html.includes('family=Sofia+Sans+Condensed:wght@800&family=Sofia+Sans:wght@400..800&display=swap'));
+  assert.ok(require('node:fs').statSync(require('node:path').join(__dirname, '..', 'public', 'papel.webp')).size < 8000);
+  assert.ok(ler('sw.js').includes("'/papel.webp'"), 'guardado para o modo offline');
+  assert.doesNotMatch(SCRIPT + css, /feTurbulence|backdrop-filter/);
 });
 
 test('textoCor: cada preenchimento tem o seu tom de texto', () => {
@@ -1288,20 +1337,25 @@ test('textoCor: cada preenchimento tem o seu tom de texto', () => {
 
 test('a casca veste as cores dos tokens', () => {
   const { T } = app();
-  assert.ok(ler('index.html').includes(`<meta name="theme-color" content="${T.tinta}" />`));
+  assert.ok(ler('index.html').includes(`<meta name="theme-color" content="${T.ceu}" />`));
   const vite = ler('vite.config.js');
-  assert.ok(vite.includes(`theme_color: '${T.tinta}'`) && vite.includes(`background_color: '${T.bg}'`));
+  assert.ok(vite.includes(`theme_color: '${T.ceu}'`) && vite.includes(`background_color: '${T.ceu}'`));
   const css = ler('src', 'estilos.css');
   assert.ok(css.includes(`:focus-visible { outline: 3px solid ${T.marca};`));
+  assert.ok(css.includes(`--alto: linear-gradient(180deg, ${T.ceu} 0,`) && T.fundo.startsWith('var(--alto),') && T.fundoCheio.startsWith('var(--alto),'), 'no celular a tela começa na cor da barra do sistema');
   const valores = Object.values(T).map(v => String(v).toUpperCase());
   for (const [cor] of css.matchAll(/#[0-9A-Fa-f]{6}\b/g)) assert.ok(valores.includes(cor.toUpperCase()), `${cor} não é token`);
 });
 
-test('fechamento do ciclo: todo texto sobre o gradiente é branco sólido', () => {
+test('fechamento do ciclo: o resultado fica no alto de cor, vinho quando faltou, com uma palavra que diz o mesmo', () => {
+  const { T } = app();
   const tela = componente('TelaFechamentoCiclo');
-  const cores = [...tela.matchAll(/\bcolor:\s*([^,}]+)/g)].map(m => m[1].trim());
-  assert.ok(cores.length > 0);
-  for (const cor of cores) assert.match(cor, /^'#(fff|FFFFFF)'$/);
+  assert.ok(tela.includes('<CabecalhoDaFolha ') && !tela.includes('FaixaDoTopo')); // branco sobre o gradiente, só no cabeçalho da folha
+  assert.doesNotMatch(tela, /#(fff|FFFFFF)\b/i);
+  assert.match(tela, /\{verbo && [\s\S]*?<NumeroGrande valor=\{Math\.abs\(economizado\)\} cor="inherit" maximo=\{T\.nFechamento\}/);
+  assert.match(tela, /<CabecalhoDaFolha [^>]*falta=/);
+  for (const cor of NA_COR(T)) assert.ok(contraste('#FFFFFF', cor) >= 4.5, cor);
+  assert.ok(contraste(T.margemTexto, T.margem) >= 4.5); // o destino, na faixa do pé
 });
 
 // ── Visual novo, Task 2: ícones ─────────────────────────────────────────────
@@ -1360,7 +1414,7 @@ test('Janela: uma só, sobre <dialog>, e ninguém mais desenha sobreposição', 
   const noApp = corpoDe('function App(', 'function TrazerDados(');
   assert.ok((noApp.match(/<Janela[\s>]/g) || []).length >= 3, 'menu, recomeçar e restaurar');
   const css = ler('src', 'estilos.css');
-  for (const t of ['dialog.janela {', 'dialog.janela::backdrop { background: rgba(18,16,48,0.5); }', 'dialog.janela-leve::backdrop { background: rgba(18,16,48,0.24); }']) assert.ok(css.includes(t), t);
+  for (const t of ['dialog.janela {', 'dialog.janela::backdrop { background: rgba(30,26,48,0.52); }', 'dialog.janela-leve::backdrop { background: rgba(30,26,48,0.24); }']) assert.ok(css.includes(t), t);
   for (const nome of ['Janela', 'CalculationBreakdownSheet', 'DialogReiniciar', 'DialogNotificacoes', 'JanelaRecusa', 'JanelaTerminarDeTrazer', 'JanelaSair']) assert.deepEqual(foraDaEscala(componente(nome)), [], nome);
 });
 
@@ -1436,33 +1490,17 @@ test('Janela: sem o botão que a abriu, o foco vai para o botão da conta', () =
 });
 
 // ── Visual novo, Task 6: Hoje no celular ────────────────────────────────────
-test('tamanhoDoNumero: o número principal cabe na largura que tem', () => {
-  const { tamanhoDoNumero } = app();
-  exige(tamanhoDoNumero, 'tamanhoDoNumero');
-  const casos = [ // [texto, máximo, largura útil, tamanho]
-    ['R$ 71,40', 48, 310, 48], ['R$ 1.234,56', 48, 310, 48], ['-R$ 12.345,67', 48, 310, 42],
-    ['R$ 1.000.000,00', 48, 240, 28], ['R$ 100.000.000,00', 48, 200, 24],
-    ['R$ 71,40', 84, 340, 75], ['-R$ 0,05', 84, 340, 75], ['R$ 1.234,56', 84, 340, 55],
-  ];
-  for (const [texto, maximo, largura, tamanho] of casos) {
-    assert.equal(tamanhoDoNumero(texto, maximo, largura), tamanho, texto);
-    if (tamanho > 24) assert.ok(0.56 * texto.length * tamanho <= largura, `${texto} não cabe`);
-  }
-});
-
-test('Hoje no celular: faixa do topo, cartão branco e gráfico na família da marca', () => {
+test('Hoje no celular: título no papel, folha com cabeçalho e gráfico na família da marca', () => {
   const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
-  for (const t of ['<FaixaDoTopo', "titulo={formato === 'celular' ? 'Hoje Dá' : 'Hoje'}", '{botaoDaConta}', 'tamanhoDoNumero(']) assert.ok(painel.includes(t), t);
-  const faixa = componente('FaixaDoTopo');
-  assert.match(faixa, /<header[\s>]/);
-  assert.match(faixa, /<h1[^>]*>\{titulo\}<\/h1>/);
-  for (const t of ['background: T.gradTopo', '<Brilho T={T} />', 'fundo-escuro']) assert.ok(faixa.includes(t), t);
-  assert.ok(faixa.includes('{ largo: 36, trilho: 24, celular: 16 }[formato]')); // o mesmo respiro lateral da grade: o título alinha com os cartões
+  for (const t of ['<header ', "{formato === 'celular' ? 'Hoje Dá' : 'Hoje'}</h1>", '{botaoDaConta}', 'numero={hoje.getDate()}', '<CabecalhoDaFolha inteira={', '<NumeroGrande valor={margemAteHoje}', '<FaixaDaFolha>']) assert.ok(painel.includes(t), t);
+  assert.ok(!SCRIPT.includes('FaixaDoTopo'), 'o título de toda tela fica no papel');
+  assert.equal((SCRIPT.match(/onboardingVisto \? T\.fundo : T\.fundoCheio/g) || []).length, 1, 'o fundo é da casca, num lugar só');
   const semana = componente('WeeklyMiniChart');
-  for (const t of ['T.marcaMedia', 'T.acento', 'Dias anteriores', 'Acima da cota', 'Dias que faltam']) assert.ok(semana.includes(t), t);
+  for (const t of ['T.marcaMedia', 'T.marcaTexto', ', acima da cota']) assert.ok(semana.includes(t), t);
+  assert.ok(componente('BarraDoDia').includes('T.acento'));
   assert.doesNotMatch(semana, /T\.(green|yellow|red)/);
-  assert.ok(corpoDe('function App(', 'function TrazerDados(').includes('<BotaoDaConta pessoa={pessoa} onAbrir={() => setShowMenu(true)} sobreFaixa />'));
-  for (const trecho of [faixa, semana, corpoDe('function UsoDoDiaBar(', 'function TelaEntrada(')]) assert.deepEqual(foraDaEscala(trecho), []);
+  assert.ok(corpoDe('function App(', 'function TrazerDados(').includes('<BotaoDaConta pessoa={pessoa} onAbrir={() => setShowMenu(true)} />'));
+  for (const trecho of [semana, corpoDe('function UsoDoDiaBar(', 'function TelaEntrada(')]) assert.deepEqual(foraDaEscala(trecho), []);
 });
 
 test('escalaDaSemana: o gráfico cabe na altura e a cota continua legível', () => {
@@ -1484,20 +1522,64 @@ test('escalaDaSemana: o gráfico cabe na altura e a cota continua legível', () 
 
 test('Hoje no celular: o anel de foco de um aviso-botão fica dentro do cartão branco', () => {
   const { T } = app();
-  // por fora ele cairia no gradiente da faixa, onde a cor do anel não chega a 3:1
-  for (const parada of paradas(T.gradTopo)) assert.ok(contraste(T.marca, parada) < 3, parada);
+  // por fora ele cairia no fundo da página, onde a cor do anel não chega a 3:1
+  assert.ok(contraste(T.marca, sobrepor('#708AFC', 0.66, T.bg)) < 3);
   assert.ok(contraste(T.marca, T.card) >= 3);
   assert.match(SCRIPT, /const BOTAO_DE_CARTAO = \{[^}]*outlineOffset: -4\b/);
   assert.equal((corpoDe('function AvisoDeEnvio(', 'function TelaEntrada(').match(/style=\{BOTAO_DE_CARTAO\}/g) || []).length, 1); // só o de envio: o ciclo encerrado tem um botão só, o do cartão do dia
 });
 
-test('Hoje no celular: frase e links em 14, "Recebi" verde-claro e até cinco movimentos', () => {
+test('Hoje no celular: frase e links em `fTexto`, "Recebi" em verde e até cinco movimentos', () => {
   const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
   assert.match(SCRIPT, /const LINK_DE_CARTAO = \{[^}]*fontSize: T\.fTexto/);
   assert.match(painel, /fontSize: T\.fTexto[^}]*\}\}>\s*Como chegamos aqui\?/);
-  assert.match(painel, /fontSize: T\.fTexto[^}]*\}\}>\s*\{naoComecou \? [^\n]* : noTx \?/);
-  assert.match(painel, /background: T\.greenLight, border: `2px solid \$\{T\.green\}`, color: T\.greenText/);
+  assert.match(painel, /fontSize: T\.fTexto[^}]*\}\}>\s*\{frase\}/);
+  assert.match(painel, /background: T\.greenLight, color: T\.greenText/);
   assert.ok(painel.includes('.slice(0, 5)'));
+});
+
+test('frase do dia: aparece quando algo pede atenção ou há o que contar; senão, a etiqueta e a faixa bastam', () => {
+  const { calcStats, getStatusDiario, fraseDoDia } = app({ Date: dateFixa('2026-12-31T14:00:00-03:00') });
+  exige(fraseDoDia, 'fraseDoDia');
+  const frase = (inicio, dias, gastos) => { // cota de R$ 50,00
+    const stats = calcStats({ configurado: true, valorMensal: 50 * dias, diasDoMes: dias, dataInicio: `${inicio}T12:00:00-03:00`,
+      transacoes: gastos.map(([dia, valor], i) => ({ id: `g${i}`, tipo: 'gasto', valor, data: `2026-12-${dia}T10:00:00-03:00` })) });
+    const gastosHoje = gastos.filter(([dia]) => dia === 31).reduce((s, [, v]) => s + v, 0);
+    const status = getStatusDiario(stats, { gastosHoje, ratioMargem: stats.disponivelHoje / stats.valorDiarioBase });
+    return [status.pill, fraseDoDia(stats, status, gastosHoje)];
+  };
+  assert.deepEqual(plano(frase('2026-12-20', 30, [[25, 487.5], [31, 75]])), ['No plano', 'Passou da cota de hoje, mas o plano ainda está de pé.']); // margem de 62,50: ainda sobra, mas hoje passou
+  assert.deepEqual(plano(frase('2026-12-20', 30, [[31, 75]])), ['Com folga', 'Hoje pesou mais. Mas a margem dos outros dias cobre bem.']);
+  assert.deepEqual(plano(frase('2026-12-20', 30, [[25, 510], [31, 50]])), ['No plano', null]); // igual à cota não passou
+  assert.deepEqual(plano(frase('2026-12-20', 30, [[31, 20]])), ['Com folga', null]);
+  assert.match(frase('2026-12-20', 30, [[25, 545], [31, 50]])[1], /apertado/);
+  assert.equal(frase('2026-12-20', 30, [[25, 700]])[1], 'Os próximos dias são a chance de equilibrar.'); // "Saiu do plano" já está escrito sobre o número
+  assert.match(frase('2026-12-31', 30, [[31, 12]])[1], /^Primeiro dia/);
+  assert.match(frase('2026-12-02', 30, [[25, 1450]])[1], /^Último dia/);
+  assert.match(frase('2026-12-01', 30, [[25, 100]])[1], /^Ciclo encerrado/);
+});
+
+test('folha do dia: o número negativo tem um nome só, a frase e a faixa não somam no vazio, e a barra é dita por extenso', () => {
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  assert.ok(painel.includes("{naoComecou ? 'O ciclo começa em' : encerrado ? 'Saldo do ciclo' : textosDoDia.titulo}")); // o mesmo da soma (`textosDaConta`)
+  assert.ok(painel.includes('const comFaixa = !semDia && !semLancamentos && deAntes > 0'));
+  const barra = corpoDe('function UsoDoDiaBar(', 'function TelaPainel(');
+  assert.match(barra, /role="img" aria-label=\{!partes\.length \? 'Não resta nada para hoje\.' : `Na barra: \$\{partes\.map/);
+  for (const parte of ["[margemLivre, 'margem']", "[margemUsada, 'margem usada']", "[usado, comEntrada ? 'cota + entradas' : 'cota usada']", "[restante, 'restante de hoje']", "[excedente, 'excedente']"]) assert.ok(barra.includes(parte), 'cada parte da barra tem nome e valor: ' + parte);
+  assert.ok(barra.includes('flex: `${valor} 1 auto`'), 'e o nome cresce com ela, para ficar embaixo');
+});
+
+test('cabeçalho da folha e número grande cabem com a letra aumentada', () => {
+  const cabecalho = componente('CabecalhoDaFolha');
+  assert.ok(cabecalho.includes('minHeight: 60') && cabecalho.includes("flexWrap: 'wrap'"));
+  assert.doesNotMatch(cabecalho, /[^nN]height: 60/);
+  const numero = componente('NumeroGrande');
+  for (const t of ['parteQueCabe(caixa.clientWidth', 'numero.offsetWidth', 'new ResizeObserver(medir)', 'olheiro.disconnect()']) assert.ok(numero.includes(t), t);
+  assert.doesNotMatch(numero, /useState/, 'a medida não pede outro desenho: não há como repetir sem fim');
+});
+
+test('últimos lançamentos: categoria e data numa linha só, e quem encurta é a categoria', () => {
+  assert.ok(corpoDe('function TelaPainel(', 'function TelaEntrada(').includes("<span style={{ ...umaLinha, maxWidth: '100%' }}>{categoria}</span><span style={{ flexShrink: 0, whiteSpace: 'pre' }}> · {quando}</span>"));
 });
 
 test('Hoje no celular: sem alfa colado, sem texto apagado e alvos de 44', () => {
@@ -1507,7 +1589,6 @@ test('Hoje no celular: sem alfa colado, sem texto apagado e alvos de 44', () => 
     assert.doesNotMatch(trecho, /[cC]ol?or \+ '/);
     assert.doesNotMatch(trecho, /opacity:/);
   }
-  assert.ok(componente('UsoDoDiaBar').includes('background: textoCor(balloonColor)'), 'balão com texto branco sobre o tom de texto');
   for (const cor of [T.red, T.yellow, T.marca]) assert.ok(contraste('#FFFFFF', textoCor(cor)) >= 4.5, cor);
   assert.match(SCRIPT, /const LINK_DE_CARTAO = \{\s*minHeight: T\.toque, minWidth: T\.toque/);
   for (const rotulo of ['Como chegamos aqui?', 'Ver análise', 'Ver tudo']) {
@@ -1549,7 +1630,7 @@ test('Hoje no computador: colunas, conta aberta e gráfico novo', () => {
   const { larguraDoConteudo } = app();
   assert.deepEqual([larguraDoConteudo('largo', 'painel'), larguraDoConteudo('trilho', 'painel'), larguraDoConteudo('celular', 'painel')], [1768, null, 560]);
   const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
-  for (const t of ["titulo={formato === 'celular' ? 'Hoje Dá' : 'Hoje'}", "{formato !== 'celular' && !naoComecou && <GraficoDoCiclo ", '<LinhasDaConta ', 'useLayout()', "larguraDoConteudo(formato, 'painel')"]) assert.ok(painel.includes(t), t);
+  for (const t of ["{formato === 'celular' ? 'Hoje Dá' : 'Hoje'}</h1>", "{formato !== 'celular' && !naoComecou && <GraficoDoCiclo ", '<LinhasDaConta ', 'useLayout()', "larguraDoConteudo(formato, 'painel')"]) assert.ok(painel.includes(t), t);
   const grafico = componente('GraficoDoCiclo');
   for (const t of ['pontosDoAcumulado(state, stats)', 'role="img"', 'aria-label="Gasto acumulado no ciclo comparado com o planejado"', 'Gasto real', 'Planejado', 'No ritmo atual']) assert.ok(grafico.includes(t), t);
   assert.doesNotMatch(grafico, /T\.(green|yellow|red)/);
@@ -1661,9 +1742,9 @@ test('Enter depois de escolher a categoria confirma o lançamento', () => {
 test('lançar no celular: três categorias por linha, maçã e títulos sem emoji', () => {
   assert.ok(SCRIPT.includes("{ id: 'alimentacao', label: 'Alimentação', emoji: '🍎'") && SCRIPT.split('🍽').length === 2 && SCRIPT.includes("label: 'Comer fora',  emoji: '🍽️'"));
   const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
-  for (const t of ["isGasto ? 'Quanto você gastou?' : 'Quanto entrou?'", 'data-escolha', 'aria-pressed={', "gridTemplateColumns: 'repeat(3, minmax(0, 1fr))'", 'T.gradBotao']) assert.ok(tela.includes(t), t);
+  for (const t of ["isGasto ? 'Editar gasto' : 'Editar entrada'", "isGasto ? 'Quanto você gastou?' : 'Quanto entrou?'", 'data-escolha', 'aria-pressed={', "gridTemplateColumns: 'repeat(3, minmax(0, 1fr))'", 'T.marcaTexto']) assert.ok(tela.includes(t), t);
   assert.doesNotMatch(SCRIPT, /\$\{c\.cor\}[0-9A-Fa-f]{2}/);
-  assert.match(tela, /comAlfa\(\w+\.cor, '[0-9A-F]{2}'\)/);
+  assert.ok(tela.includes('sel ? `2px solid ${T.marcaTexto}` : `1px solid ${T.borda}`') && tela.includes('background: sel ? T.marcaClara : T.card')); // a escolhida, como em todo o app
   for (const trecho of [tela, corpoDe('function MoneyInput(', 'function TelaConfig(')]) {
     assert.deepEqual(foraDaEscala(trecho), []);
     assert.doesNotMatch(trecho, /\$\{[\w.]+\}[0-9A-Fa-f]{2}\b/); // nenhum alfa colado
@@ -1682,7 +1763,7 @@ test('aviso no formulário: pendurado na borda de baixo do cabeçalho, por cima,
 test('"Confirmar" fica preso ao pé do formulário, menos em tela baixa', () => {
   const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
   assert.ok(tela.includes('const { baixo } = useLayout();'));
-  assert.match(tela, /<div className="pe" style=\{\{ padding: '8px 16px calc\(16px \+ env\(safe-area-inset-bottom\)\)', \.\.\.\(!baixo && \{ position: 'sticky', bottom: 0, zIndex: 1, background: T\.bg \}\) \}\}>/);
+  assert.match(tela, /<div className="pe" style=\{\{ padding: '12px 16px calc\(16px \+ env\(safe-area-inset-bottom\)\)', background: T\.card, borderTop: `1px solid \$\{T\.borda\}`, \.\.\.\(!baixo && \{ position: 'sticky', bottom: 0, zIndex: 1 \}\) \}\}>/);
   // o foco do teclado não para atrás do cabeçalho nem da barra
   assert.match(ler('src', 'estilos.css'), /\.campos > :not\(\.pe\) :is\(button, input, \[role="button"\]\) \{ scroll-margin: 168px 0 108px; \}/);
 });
@@ -1733,7 +1814,7 @@ test('lançar no computador: Janela sobre a tela de onde saiu, sem perder o que 
   for (const t of ['const pergunta = confirmSaida && (', '<Janela', 'onFechar={handleBack}', '<CampoDeValor', 'gridTemplateColumns: `repeat(${isGasto ? 6 : 5}, minmax(0, 1fr))`', '>Cancelar</button>']) assert.ok(tela.includes(t), t);
   assert.equal(tela.split('abaixo={pergunta}').length - 1, 2);
   const campo = componente('CampoDeValor');
-  for (const t of ['className="campo"', 'className="campo-interno"', 'data-foco-inicial', 'inputMode="decimal"', 'aria-label="Valor"', 'valorDigitado(', 'valorColado(', 'onPaste={']) assert.ok(campo.includes(t), t);
+  for (const t of ['className="campo"', 'className="campo-interno"', 'data-foco-inicial', 'inputMode="decimal"', "aria-label={gasto ? 'Valor do gasto' : 'Valor da entrada'}", 'valorDigitado(', 'valorColado(', 'onPaste={']) assert.ok(campo.includes(t), t);
   const css = ler('src', 'estilos.css');
   for (const t of ['.campo:focus-within { outline: 3px solid #5464CE; outline-offset: 2px; }', '.campo .campo-interno:focus-visible { outline: none; }']) assert.ok(css.includes(t), t);
   assert.equal(css.split('outline: none').length - 1, 1, 'o contorno só é desligado dentro de .campo');
@@ -1816,7 +1897,7 @@ test('Histórico: aba com foto no celular, tabela no computador', () => {
   const { larguraDoConteudo } = app();
   assert.deepEqual([larguraDoConteudo('largo', 'historico'), larguraDoConteudo('trilho', 'historico'), larguraDoConteudo('celular', 'historico')], [1768, null, 560]);
   const tela = corpoDe('function TelaHistorico(', 'function TelaAnalise(');
-  for (const t of ['<FaixaDoTopo', 'titulo="Histórico"', '{botaoDaConta}', 'aria-label="Buscar lançamentos"', '<table', '<th scope="col"', 'role="region" aria-label="Ciclos anteriores"', "larguraDoConteudo(formato, 'historico')"]) assert.ok(tela.includes(t), t);
+  for (const t of ['<TituloNoPapel titulo="Histórico"', '!computador && botaoDaConta', '<CabecalhoDaFolha titulo=', 'background: T.picoteDaLista', 'aria-label="Buscar lançamentos"', '<table', '<th scope="col"', 'role="region" aria-label="Ciclos anteriores"', "larguraDoConteudo(formato, 'historico')"]) assert.ok(tela.includes(t), t);
   for (const coluna of ['Data', 'Descrição', 'Categoria', 'Valor', 'Ações']) assert.match(tela, new RegExp(`<th scope="col"[^>]*>${coluna}</th>`), coluna);
   assert.ok(!tela.includes('title="Movimentos"'));
   assert.ok(corpoDe('function App(', 'function TrazerDados(').split('\n').find(l => l.includes('case TELAS.historico:')).includes('botaoDaConta={botaoDaConta}'));
@@ -1929,8 +2010,8 @@ test('Análise: aba com foto no celular, duas colunas no computador', () => {
   const { larguraDoConteudo } = app();
   assert.deepEqual([larguraDoConteudo('largo', 'analise'), larguraDoConteudo('trilho', 'analise'), larguraDoConteudo('celular', 'analise')], [1768, null, 560]);
   const tela = corpoDe('function TelaAnalise(', 'function DialogReiniciar(');
-  for (const t of ['<FaixaDoTopo', 'titulo="Análise"', '{botaoDaConta}', '<SpendingGauge', 'projecaoMargem(', 'corSaldo(', "larguraDoConteudo(formato, 'analise')", 'Dias anteriores', 'Acima da cota', 'Dias que faltam']) assert.ok(tela.includes(t), t);
-  for (const titulo of ['Como está meu ritmo\\?', 'Gasto por dia', 'Para onde foi', 'Próximos dias']) assert.match(tela + componente('SpendingGauge'), new RegExp(`<h2[^>]*>${titulo}</h2>`), titulo);
+  for (const t of ['<TituloNoPapel titulo="Análise" direita={botaoDaConta} />', '<SpendingGauge', 'projecaoMargem(', '<NumeroGrande valor={stats.projecaoDiff} comMais', "larguraDoConteudo(formato, 'analise')", 'Dias anteriores', 'Acima da cota']) assert.ok(tela.includes(t), t);
+  for (const titulo of ['Como está meu ritmo\\?', 'Para onde foi', 'Próximos dias']) assert.match(tela + componente('SpendingGauge'), new RegExp(`<h2[^>]*>${titulo}</h2>`), titulo);
   assert.ok(!tela.includes('title="Análise do ciclo"'));
   assert.ok(corpoDe('function App(', 'function TrazerDados(').split('\n').find(l => l.includes('case TELAS.analise:')).includes('botaoDaConta={botaoDaConta}'));
   for (const trecho of [tela, componente('SpendingGauge')]) assert.deepEqual(foraDaEscala(trecho), []);
@@ -1945,8 +2026,11 @@ test('Análise: gráficos só na família da marca, com texto para quem não os 
   assert.doesNotMatch(tela, /background: c\.cor/); // a barra da categoria é da marca, igual em todas
 });
 
-test('Análise: tendência para baixo vira o ícone, e não uma caixa em volta', () => {
-  assert.match(componente('TelaAnalise'), /transform: projecaoPos \? 'none' : 'scaleY\(-1\)' \}\}><Icone nome="tendencia"/);
+test('Análise: o número da previsão diz se sobra ou falta com o sinal, não só com a cor', () => {
+  const { comSinal } = app();
+  assert.match(comSinal(197.5), /^\+R\$/);
+  assert.match(comSinal(-38), /^−R\$/);
+  assert.ok(componente('TelaAnalise').includes('<NumeroGrande valor={stats.projecaoDiff} comMais'));
 });
 
 test('"há dados para prever" é uma condição só', () => {
@@ -2041,17 +2125,55 @@ test('Análise: as categorias somam o mesmo que o ciclo, mesmo com o início mud
     assert.deepEqual(plano(lista.flatMap(c => c.lancamentos.map(t => t.id))), ids);
     assert.equal(Math.round(lista.reduce((soma, c) => soma + c.total, 0) * 100) / 100, calcStats(s).totalGastos);
   }
-  assert.ok(componente('TelaAnalise').includes('gastosPorCategoria(lancamentosDoCiclo(state))'));
+  assert.ok(componente('TelaAnalise').includes('const doCiclo = React.useMemo(() => lancamentosDoCiclo(state), [state, hojeKey]);') && componente('TelaAnalise').includes('gastosPorCategoria(doCiclo)'));
   assert.ok(componente('calcStats').includes('lancamentosDoCiclo(state)'), 'a condição é uma só');
 });
 
-test('Análise: a barra da categoria é a parte dela no total, a mesma da porcentagem', () => {
+test('Análise: a categoria sozinha no grupo repete a porcentagem dele, e a barra é a parte dela no total', () => {
   const { porcentagem } = app();
   exige(porcentagem, 'porcentagem');
   assert.deepEqual([porcentagem(46, 100), porcentagem(100, 100), porcentagem(0.4, 100), porcentagem(0.5, 100), porcentagem(0.01, 9999)], ['46%', '100%', '<1%', '1%', '<1%']);
   const tela = componente('TelaAnalise');
-  assert.ok(tela.includes('...parteDaBarra(c.total / totalCat)') && tela.includes('?? porcentagem(c.total, totalCat)}'));
-  assert.ok(!tela.includes('categorias[0].total'));
+  assert.ok(tela.includes('...parteDaBarra(c.total / totalCat)') && tela.includes('{sozinhaNoGrupo.get(c.id) ?? porcentagem(c.total, totalCat)}'));
+  assert.ok(!tela.includes('categorias[0]'));
+});
+
+test('Análise: planejado + entradas − gasto é o resultado mostrado, com o sinal de cada parte', () => {
+  const { parcelasDoResultado, calcStats, fimDoCiclo } = app({ Date: dateFixa('2026-12-31T15:00:00-03:00') });
+  exige(parcelasDoResultado, 'parcelasDoResultado');
+  const estado = (inicio, dias, gastos, entradas) => ({ valorMensal: 1500, diasDoMes: dias, dataInicio: `${inicio}T12:00:00-03:00`, transacoes: [
+    ...gastos.map((valor, i) => ({ id: 'g' + i, tipo: 'gasto', valor, categoria: 'comida', data: `${inicio}T15:00:00-03:00` })),
+    ...entradas.map((valor, i) => ({ id: 'e' + i, tipo: 'extra', valor, categoria: 'outros', data: `${inicio}T15:00:00-03:00` }))] });
+  for (const [inicio, dias] of [['2026-12-20', 30], ['2026-12-02', 30], ['2026-12-01', 30], ['2026-12-20', 7]]) for (const gastos of [[33.33], [900.07, 1100.1], []]) for (const entradas of [[], [80.01]]) {
+    const e = estado(inicio, dias, gastos, entradas), stats = calcStats(e), partes = parcelasDoResultado(e, stats);
+    assert.deepEqual(partes.map(p => p[0]).includes('Entradas'), entradas.length > 0);
+    assert.ok(partes.at(-1)[1] <= 0, 'gasto é negativo');
+    if (fimDoCiclo(stats)) assert.equal(partes.reduce((s, p) => s + Math.round(p[1] * 100), 0), Math.round(stats.projecaoDiff * 100), `${inicio} ${dias}`);
+    assert.equal(partes.at(-1)[0], stats.cicloEncerrado ? 'Gasto' : fimDoCiclo(stats) && stats.diasRestantes > 0 ? 'Gasto previsto' : 'Gasto até hoje');
+  }
+});
+
+test('Análise: maiores gastos são três, sem entradas, e só com cinco gastos ou mais', () => {
+  const { maioresGastos } = app();
+  exige(maioresGastos, 'maioresGastos');
+  const t = (id, valor, dia, tipo = 'gasto') => ({ id, valor, tipo, data: `2026-12-${dia}T15:00:00-03:00` });
+  const quatro = [t('a', 10, '20'), t('b', 30, '21'), t('c', 30, '22'), t('d', 5, '23')];
+  assert.equal(maioresGastos([...quatro, t('x', 900, '24', 'extra')]).length, 0);
+  const lista = [...quatro, t('e', 12, '24'), t('x', 900, '24', 'extra')], antes = lista.map(x => x.id).join();
+  assert.deepEqual(plano(maioresGastos(lista).map(x => x.id)), ['c', 'b', 'e']); // no empate, o mais novo
+  assert.equal(lista.map(x => x.id).join(), antes, 'não mexe na lista');
+});
+
+test('Gasto por dia: "Cota" e "Média" ao lado das barras nunca se encostam nem cruzam a linha da outra', () => {
+  const { rotulosAoLado } = app();
+  exige(rotulosAoLado, 'rotulosAoLado');
+  for (let cota = 30; cota < 200; cota += 7) for (let d = -30; d <= 60; d++) {
+    const media = cota + d, r = rotulosAoLado(cota, media);
+    assert.equal(r.juntas, Math.abs(d) < 4);
+    assert.ok(Math.abs(r.cota - r.media) >= 18, `cota ${cota}, média ${media}`);
+    if (d) assert.equal(r.media > r.cota, media > cota, 'o maior em cima');
+    if (!r.juntas) for (const [y, linha] of [[r.cota, media], [r.media, cota]]) assert.ok(linha <= y || linha >= y + 18, `linha por cima do nome: ${cota}, ${media}`);
+  }
 });
 
 test('Gasto por dia: o toque escolhe o dia mais perto, e dia que falta não mostra nada', () => {
@@ -2092,12 +2214,12 @@ test('Análise: ciclo encerrado fala no passado, e o último dia não promete te
   exige(fimDoCiclo, 'fimDoCiclo');
   const s = (projecaoDiff, media, x = {}) => ({ diaAtual: 12, diasRestantes: 18, cicloEncerrado: false, totalGastos: media * 12, valorDiarioBase: 50, mediaGastoPorDia: media, projecaoDiff, ...x });
   const ultimo = { diaAtual: 30, diasRestantes: 0 }, encerrado = { ...ultimo, cicloEncerrado: true };
-  assert.deepEqual(plano(fimDoCiclo(s(10, 40))), { rotulo: 'Como o ciclo vai terminar', frase: 'No ritmo atual, você deve terminar no positivo.' });
-  assert.match(fimDoCiclo(s(-10, 60)).frase, /Ainda dá tempo/);
+  assert.deepEqual(plano(fimDoCiclo(s(10, 40))), { rotulo: 'No ritmo atual, o ciclo termina com' });
+  assert.equal(fimDoCiclo(s(-10, 60, ultimo)).rotulo, 'Hoje é o último dia, e o ciclo está com');
   const futuro = /vai |deve|atual|continu|Ainda|está |próxim|pode/i;
   for (const [diff, media] of [[900, 20], [100, 48], [-150, 55], [-900, 80], [50, 55]]) {
     const fim = fimDoCiclo(s(diff, media, encerrado)), frase = getPlanRhythmStatus(s(diff, media, encerrado)).frase;
-    assert.equal(fim.rotulo, 'Como o ciclo terminou');
+    assert.equal(fim.rotulo, 'O ciclo terminou com');
     for (const t of [fim.frase, frase]) assert.doesNotMatch(t, futuro);
     assert.match(fim.frase, diff < 0 ? /saiu do plano/ : /dentro do plano/);
     for (const t of [fimDoCiclo(s(diff, media, ultimo)).frase, getPlanRhythmStatus(s(diff, media, ultimo)).frase]) assert.doesNotMatch(t, /Ainda dá tempo|continuar|deve |passou/);
@@ -2107,35 +2229,76 @@ test('Análise: ciclo encerrado fala no passado, e o último dia não promete te
   assert.equal(fimDoCiclo(s(1500, 0)), null);
   assert.equal(fimDoCiclo(s(10, 40, { diaAtual: 2 })), null);
   const tela = componente('TelaAnalise');
-  assert.match(tela, /const proximosDias = !stats\.cicloEncerrado && !naoComecou && \(/);
+  assert.match(tela, /const proximosDias = !encerrado && !naoComecou && temDados && diasParaProjetar > 0 && \(/);
   assert.ok(componente('SpendingGauge').includes('Como foi meu ritmo?'));
   const grafico = componente('GraficoPorDia');
   assert.doesNotMatch(grafico, /'Média do ciclo'|'Média atual'|'Cota por dia'/); // já estão escritas sobre as linhas
   assert.ok(grafico.includes("...(cicloEncerrado || hoje > 1 ? [['Dias anteriores'"));
 });
 
+test('número grande: com letra ampliada só diminui, em no máximo quatro passos, e o resultado é sempre o mesmo', () => {
+  const { parteQueCabe, tamanhoDoNumeroGrande, fmt } = app();
+  exige(parteQueCabe, 'parteQueCabe');
+  // larguras que não acompanham a letra: arredondadas para cima, para baixo e com o salto que derrubou o app (0,91 mede 250; 0,90, 247)
+  const letras = [w => w, w => Math.ceil(w), w => Math.floor(w), w => Math.round(w / 3) * 3 + 2, w => Math.round(w * 1.015)];
+  for (const valor of [0, -0.07, 38, -605, 1509.5, -12345.67, 999999.99]) for (let livre = 195; livre <= 1920; livre++) for (const zoom of [1, 1.15, 1.3, 1.5, 1.75, 2]) {
+    const inteira = tamanhoDoNumeroGrande(valor, 120, livre) * zoom * 0.52 * (fmt(Math.abs(valor)).length + 1);
+    for (const letra of letras) {
+      const passos = [], medir = p => { passos.push(p); return letra(inteira * p); };
+      const parte = parteQueCabe(livre, medir), onde = `${valor} em ${livre}, letra ${zoom}`;
+      assert.ok(passos.length <= 4, onde);
+      assert.ok(passos.every((p, i) => i === 0 || p < passos[i - 1]), onde + ': só diminui');
+      assert.ok(parte > 0 && parte <= 1 && letra(inteira * parte) <= livre + 4, `${onde}: cabe`);
+      assert.equal(parteQueCabe(livre, p => letra(inteira * p)), parte);
+    }
+  }
+  assert.equal(parteQueCabe(250, p => p === 1 ? 274 : p > 0.905 ? 255 : 247), 0.89);
+  assert.equal(parteQueCabe(0, () => 300), 1, 'fora da tela não há o que medir');
+  assert.equal(parteQueCabe(250, () => 300) < 1, true, 'mesmo sem nunca caber, termina');
+});
+
+// ── Correções da revisão da parte 2 ─────────────────────────────────────────
+test('Histórico: ciclo anterior diz se sobrou ou faltou, e sem lançamento o período continua à vista', () => {
+  const tela = componente('TelaHistorico');
+  assert.ok(tela.includes("{verboDoResultado(c.saldoFinal || 0).toLowerCase() || 'sem sobra'}"));
+  assert.ok(tela.includes('{periodo}<div style={{ padding: 20 }}>{aviso(') && tela.includes('const periodo = <CabecalhoDaFolha'));
+  assert.ok(tela.includes("nome={aberto ? 'cima' : 'baixo'}"), 'no celular, a linha mostra que abre');
+});
+
+test('lançar: depois de salvo, a linha do planejado não soma o gasto outra vez', () => {
+  assert.ok(componente('TelaEntrada').includes('if (!saved) planejadoRef.current = isGasto && avisoDoPlanejado('));
+});
+
+test('fechamento: o pé só fica preso enquanto é baixo', () => {
+  const pe = componente('PeDoFechamento');
+  assert.ok(pe.includes('offsetHeight > altura / 3') && pe.includes('...(!alto && {'));
+});
+
 // ── Visual novo, Task 12: ciclo, boas-vindas, erro e telas de entrada ───────
 test('ciclo, boas-vindas e erro no visual novo', () => {
   const config = corpoDe('function TelaConfig(', 'function SpendingGauge(');
-  for (const t of ['className="campo"', 'className="campo-interno"', 'aria-label="Valor do ciclo"', 'T.gradBotao']) assert.ok(config.includes(t), t);
+  for (const t of ['className="campo valor-do-ciclo"', 'className="campo-interno"', 'aria-label="Valor do ciclo"', 'estiloDoBotao']) assert.ok(config.includes(t), t);
   const fechamento = corpoDe('function TelaFechamentoCiclo(', 'function CalculationBreakdownSheet(');
-  assert.ok(fechamento.includes('<FaixaDoTopo ') && componente('FaixaDoTopo').includes('fundo-escuro')); // o foco sobre o gradiente continua visível
-  assert.doesNotMatch(fechamento, /T\.(green|red|yellow)Text|corSaldo\(|textoCor\(T\.(green|red|yellow)\)/); // sobre o gradiente o texto é branco
+  assert.doesNotMatch(fechamento, /T\.(green|red|yellow)Text|corSaldo\(|textoCor\(T\.(green|red|yellow)\)/); // a cor do dinheiro só por `corDoSaldo` e `corDoDinheiro`
   const erro = corpoDe('class ErrorBoundary', 'function TabBar(');
   assert.match(erro, /<h1[^>]*>\s*Algo não funcionou\s*<\/h1>/);
+  // recarregar, guardar uma cópia e, só se o erro voltou, apagar, que pergunta antes
+  const ordem = ['>Recarregar</button>', '>Guardar uma cópia</button>', 'chave && jaRecarregou &&', 'window.confirm(', '>Apagar dados e recomeçar</button>'].map(t => erro.indexOf(t));
+  assert.ok(ordem.every((n, i) => n > (ordem[i - 1] ?? 0)), String(ordem));
   const casca = corpoDe('function App(', 'function TrazerDados(');
-  for (const t of ['background: telaCheia ? T.gradTopo : T.bg', '{telaCheia && <Brilho T={T} />}']) assert.ok(casca.includes(t), t);
+  assert.doesNotMatch(casca, /gradFolha|gradFalta|Brilho/); // o gradiente é dos cabeçalhos das folhas
   const telas = ['TelaLogin.jsx', 'TelaModoUso.jsx', 'TelaTrazerDados.jsx'].map(lerTela);
   for (const trecho of [config, fechamento, corpoDe('function OnboardingScreen(', 'const SK_NOTIF'), erro, ...telas]) assert.deepEqual(foraDaEscala(trecho), []);
 });
 
-test('sobre o gradiente: botão principal branco, e só a tela rola', () => {
+test('boas-vindas e fechamento: um botão principal só, e só a tela rola', () => {
   const fechamento = componente('TelaFechamentoCiclo'), boasVindas = componente('OnboardingScreen');
   // no fechamento o botão saiu do gradiente: fica no pé claro, e é o único cheio da tela
-  assert.ok(fechamento.includes('onNovoMes={onNovoMes}') && componente('PeDoFechamento').includes('<button onClick={onNovoMes}') && componente('PeDoFechamento').includes('T.gradBotao'));
-  assert.ok(boasVindas.includes('<BotaoSobreGradiente onClick={onComecar}>'));
+  assert.ok(fechamento.includes('onNovoMes={onNovoMes}') && componente('PeDoFechamento').includes('<button onClick={onNovoMes}') && /background: T\.marcaTexto/.test(componente('PeDoFechamento')));
+  assert.equal(boasVindas.split('<BotaoDeJanela principal onClick={onComecar}>').length, 2);
+  assert.equal(boasVindas.split('<BotaoDeJanela').length, 2);
   // o gradiente é do <main>, que cobre a janela toda; uma rolagem dentro da outra deixava 130 px para ler no celular deitado
-  for (const tela of [fechamento, boasVindas]) assert.doesNotMatch(tela, /gradTopo|gradBotao|overflowY|overflow: 'hidden', fontFamily/);
+  for (const tela of [fechamento, boasVindas]) assert.doesNotMatch(tela, /gradFolha|overflowY|overflow: 'hidden', fontFamily/);
   const { T } = app();
   assert.ok(contraste(T.marcaTexto, '#FFFFFF') >= 4.5);
   // com saldo zero não há verbo: nada sobrou nem faltou
@@ -2190,7 +2353,7 @@ test('aparelho que se recusa a gravar: iniciar, editar, encerrar, cancelar, rest
   // gravou na segunda tentativa: o aviso da primeira não segue para a tela seguinte
   assert.ok(SCRIPT.includes('if (snackbar?.message === falhaAoGravar()) fecharAviso(); }, [tela]);') && corpoDe('function persistir(', 'function showSnackbar(').includes('showSnackbar(falhaAoGravar(), '));
   // na configuração o aviso fica no alto, abaixo da barra: embaixo cobriria "Salvar alterações"
-  assert.match(SCRIPT, /\{\.\.\.\(telaMostrada === TELAS\.config && \{ topo: 64 \}\)\}/);
+  assert.match(SCRIPT, /\{\.\.\.\(telaMostrada === TELAS\.config && \{ topo: 76 \}\)\}/);
 });
 
 test('boas-vindas ficam na coluna de 560 até caber em duas partes, em qualquer aba; o fechamento usa a janela como as abas', () => {
@@ -2226,7 +2389,7 @@ test('fechamento com entradas: a conta fecha com o resultado, e o uso é medido 
     assert.equal(cent(c.resultado), cent(stats.saldoTotalRestante));
   }
   const tela = componente('TelaFechamentoCiclo');
-  for (const t of ['`${fmt(conta.planejado)} planejado`', "conta.entradas > 0 ? [`+ ${fmt(conta.entradas)} de entradas`] : []", '`− ${fmt(conta.gasto)} de gastos`']) assert.ok(tela.includes(t), t);
+  for (const t of ["['Planejado', fmt(conta.planejado), T.text]", "conta.entradas > 0 ? [['Entradas', comSinal(conta.entradas), corDoDinheiro(conta.entradas)]] : []", "['Gastos', comSinal(-conta.gasto), corDoDinheiro(-conta.gasto)]"]) assert.ok(tela.includes(t), t);
 });
 
 test('fechamento com resultado zero não fala em economia nem sugere guardar R$ 0,00', () => {
@@ -2245,9 +2408,9 @@ test('fechamento com resultado zero não fala em economia nem sugere guardar R$ 
 test('fechamento: "Onde o dinheiro foi" usa os totais da Análise, e a barra é a parte do gasto todo', () => {
   const tela = componente('CartaoDosGrupos');
   assert.ok(tela.includes('const doCiclo = lancamentosDoCiclo(state);') && tela.includes('gastosPorCategoria(doCiclo)') && tela.includes('gastosPorGrupo(doCiclo, state)'));
-  assert.ok(tela.includes('parteDaBarra(c.total / totalCat)') && tela.includes('{dasCategorias[i]}'));
+  assert.ok(tela.includes('g.total / totalCat * 100') && tela.includes('{dasCategorias[i]}'));
   assert.match(tela, /totalCat = categorias\.reduce\(/); // de todas, não só das que aparecem
-  assert.ok(tela.includes('const maiores = categoriasDoFechamento(categorias);') && tela.includes('{maiores.map((c, i) => ('));
+  assert.ok(tela.includes('const maiores = categoriasDoFechamento(categorias, quantas);') && tela.includes('{maiores.map((c, i) => ('));
 });
 
 test('aparelho que se recusa a gravar não prende a pessoa nas boas-vindas', () => {
@@ -2263,10 +2426,10 @@ test('aparelho que se recusa a gravar não prende a pessoa nas boas-vindas', () 
 test('escala e paleta: nada solto em todo o app', () => {
   const semTokens = SCRIPT.replace(corpoDe('const T = {', 'const COR_DE_TEXTO'), '');
   for (const [nome, fonte] of [['main.jsx', semTokens], ...['TelaLogin.jsx', 'TelaModoUso.jsx', 'TelaTrazerDados.jsx'].map(n => [n, lerTela(n)])]) assert.deepEqual(foraDaEscala(fonte), [], nome);
-  assert.equal((SCRIPT.match(/(linear|radial)-gradient\(/g) || []).length, 4, 'gradiente só nos quatro tokens');
+  assert.equal((SCRIPT.match(/(linear|radial)-gradient\(/g) || []).length, 10, 'gradiente só nos tokens: o fundo e o da entrada, os dois da folha, o brilho, o picote da lista e as listras da margem usada');
   const usadoFora = (token, ...trechos) => trechos.reduce((resto, trecho) => resto.replace(trecho, ''), semTokens).includes(token);
-  assert.ok(!usadoFora('T.gradLancar', componente('Trilho')), 'pêssego só no botão de lançar');
-  assert.ok(!usadoFora('T.gradTopo', componente('FaixaDoTopo'), corpoDe('function App(', 'function TrazerDados(')), 'gradiente do topo só na faixa e nas telas cheias');
+  assert.ok(!usadoFora('T.lancar,', componente('Trilho')), 'mostarda só no botão de lançar');
+  for (const token of ['T.gradFolha', 'T.gradFalta']) assert.ok(!usadoFora(token, componente('CabecalhoDaFolha')), 'a cor forte só atrás do número principal');
   const { T } = app();
   assert.deepEqual(Object.keys(T).filter(k => /^r\d+$/.test(k)), []);
 });
@@ -2304,8 +2467,8 @@ test('aviso dentro da janela: não ocupa altura, então nenhum botão muda de lu
 });
 
 test('cabeçalho preso: sem fresta em cima quando a rolagem para entre dois pixels', () => {
-  assert.match(componente('ScreenHeader'), /position: 'sticky', top: -1, [^}]*paddingTop: 1\b/);
-  assert.match(componente('TelaConfig'), /position: 'sticky', top: -1, [^}]*padding: '1px 8px 0'/);
+  assert.match(SCRIPT, /const CABECALHO_PRESO = \{ position: 'sticky', top: -1, [^}]*padding: '1px /);
+  for (const nome of ['ScreenHeader', 'TelaConfig']) assert.ok(componente(nome).includes('<header style={CABECALHO_PRESO}>'), nome);
 });
 
 test('último dia e ciclo encerrado: o resumo do painel diz o mesmo que a Análise', () => {
@@ -2405,14 +2568,12 @@ test('janela de lançamento: Enter e números valem com o foco em qualquer lugar
 test('áreas seguras: o alto, o trilho e o lado direito respeitam o recorte da tela', () => {
   assert.doesNotMatch(ler('src', 'estilos.css'), /body \{[^}]*safe-area/); // somava à altura cheia da casca e deixava uma faixa clara
   const noApp = corpoDe('function App(', 'function TrazerDados(');
-  // sem faixa nem gradiente até a borda, o alto veste a cor da barra do sistema
-  assert.ok(noApp.includes("borderTop: comFaixa || telaCheia ? 'none' : `env(safe-area-inset-top) solid ${T.tinta}`"));
-  assert.ok(noApp.includes("...(telaCheia && { padding: 'env(safe-area-inset-top) 0 env(safe-area-inset-bottom)' })"));
+  // sem faixa nem gradiente até a borda, o alto veste a cor da barra do sistema, que é a do primeiro pixel do fundo
+  assert.ok(noApp.includes("background: T.ceu, borderTop: `env(safe-area-inset-top) solid ${T.ceu}`"));
+  assert.ok(noApp.includes("...(!onboardingVisto && { paddingBottom: 'env(safe-area-inset-bottom)' })"));
   assert.ok(noApp.includes("paddingRight: comTrilho ? 'env(safe-area-inset-right)' : 0"));
-  assert.match(componente('Trilho'), /borderTop: `env\(safe-area-inset-top\) solid \$\{T\.tinta\}`/);
+  assert.match(componente('Trilho'), /borderTop: `env\(safe-area-inset-top\) solid \$\{T\.card\}`/);
   assert.match(componente('Trilho'), /calc\(\$\{baixo \? 8 : 12\}px \+ env\(safe-area-inset-bottom\)\)/);
-  assert.match(componente('FaixaDoTopo'), /calc\(\$\{computador \? 0 : 8\}px \+ env\(safe-area-inset-top\)\)/);
-  assert.match(componente('FaixaDoTopo'), /marginRight: 'calc\(-1 \* env\(safe-area-inset-right\)\)'/);
   assert.match(componente('Janela'), /bottom: 'calc\(16px \+ env\(safe-area-inset-bottom\)\)'/);
 });
 
@@ -2428,8 +2589,7 @@ test('lançar: aparelho que recusa a leitura das últimas categorias não derrub
 });
 
 test('acabamento: uma linha de foco no campo de valor, e "Conta e ajustes" deixa o trilho claro', () => {
-  for (const nome of ['CampoDeValor', 'TelaConfig']) assert.match(componente(nome), /border: `2px solid \$\{T\.marca\}`[^\n]*outlineOffset: -2/, nome); // o contorno cobre a borda
-  assert.match(componente('BotaoDaConta'), /sobreFaixa && pessoa && \{ outlineOffset: 5 \}/);
+  for (const nome of ['CampoDeValor', 'TelaConfig']) assert.match(componente(nome), /border: `2px solid \$\{T\.marca(Texto)?\}`[^\n]*outlineOffset: -2/, nome); // o contorno cobre a borda
   assert.match(ler('src', 'estilos.css'), /dialog\.janela-leve::backdrop \{ clip-path: inset\(0 0 0 calc\(80px \+ env\(safe-area-inset-left\)\)\); \}/);
   assert.ok(componente('Janela').includes('{lado && !baixo && '));
 });
@@ -2467,11 +2627,10 @@ test('"Desfazer" com uma janela aberta: o foco fica nela, e no formulário do ce
   assert.ok(codigo.includes(`document.querySelector('[aria-current="page"]') || document.querySelector('header button')`));
 });
 
-test('Análise: a largura do valor da previsão sai da mesma conta da grade, e no computador o texto diz "Clique"', () => {
+test('Análise: a largura do valor da previsão sai da mesma conta da grade', () => {
   const tela = componente('TelaAnalise');
-  assert.ok(tela.includes('(larguraDaGrade(largura) - 24) * 0.4'));
+  assert.ok(tela.includes('const grade = larguraDaGrade(largura);') && tela.includes('const esquerda = (grade - 24) * 0.4'));
   assert.ok(!/largura - 152/.test(tela));
-  assert.ok(tela.includes("{computador ? 'Clique' : 'Toque'} em uma categoria para ver os lançamentos"));
 });
 
 // ── Auditoria, Task 14: ciclo e números que dizem a verdade ─────────────────
@@ -2566,7 +2725,9 @@ test('fechamento: quatro categorias e o resto numa linha somam o gasto total', (
   const lista = [50, 40, 30, 20, 10, 5.5].map((total, i) => ({ id: `c${i}`, label: `C${i}`, total }));
   assert.deepEqual(plano(categoriasDoFechamento(lista)).map(c => [c.label, c.total]), [['C0', 50], ['C1', 40], ['C2', 30], ['C3', 20], ['Outras categorias', 15.5]]);
   assert.equal(categoriasDoFechamento(lista.slice(0, 4)).length, 4);
+  assert.deepEqual(plano(categoriasDoFechamento(lista.slice(0, 5))).map(c => c.label), ['C0', 'C1', 'C2', 'C3', 'C4'], 'um resto de uma categoria só tem o nome dela');
   assert.equal(categoriasDoFechamento([]).length, 0);
+  for (const quantas of [3, 5, 7]) assert.equal(plano(categoriasDoFechamento(lista, quantas)).reduce((n, c) => n + c.total, 0), lista.reduce((n, c) => n + c.total, 0), `com ${quantas} à vista a soma é a mesma`);
 });
 
 test('sem gasto nenhum: só depois da metade do ciclo o texto deixa de pedir mais dias', () => {
@@ -2579,7 +2740,8 @@ test('sem gasto nenhum: só depois da metade do ciclo o texto deixa de pedir mai
 
 test('configuração do ciclo: a cota uma vez, o botão responde sem valor e fica preso ao pé', () => {
   const tela = componente('TelaConfig');
-  assert.equal((tela.match(/\{porDia\}/g) || []).length, 1);
+  assert.equal((tela.match(/<NumeroGrande valor=\{valorDiario\} cor="inherit"/g) || []).length, 1); // é medida: não é verde
+  assert.equal((tela.match(/<NumeroGrande/g) || []).length, 2); // o outro diz quantos dias, enquanto não há valor
   assert.doesNotMatch(tela, /Resumo do seu plano|>\s*Configuração\s*</);
   assert.doesNotMatch(tela, /aria-disabled/); // o toque leva ao campo: não está desligado
   assert.match(tela, /aria-describedby=\{semValor \? 'falta-o-valor' :/);
@@ -2592,22 +2754,22 @@ test('configuração do ciclo: a cota uma vez, o botão responde sem valor e fic
 
 test('ciclo encerrado no painel: saldo do ciclo, nada sobre hoje e um botão só', () => {
   const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
-  assert.ok(painel.includes(" : encerrado ? 'Saldo do ciclo' : isNeg ? 'Saiu do plano' : 'Disponível hoje'}"));
+  assert.ok(painel.includes("{naoComecou ? 'O ciclo começa em' : encerrado ? 'Saldo do ciclo' : textosDoDia.titulo}"));
   assert.equal((painel.match(/onClick=\{onFechamento\}/g) || []).length, 1);
   assert.match(painel, /onClick=\{onFechamento\}[^\n]*>Ver resumo do ciclo<\/button>/);
-  assert.ok(painel.includes('{!semDia && (computador ? <div') && painel.includes('{!semDia && (computador ? (\n'));
+  assert.ok(/\{!semDia && \(\s*<div[^>]*>\s*<UsoDoDiaBar /.test(painel) && painel.includes('{!semDia && (computador ? (\n'));
 });
 
 test('Histórico: os totais são os do ciclo, e o que ficou fora aparece marcado', () => {
   const tela = componente('TelaHistorico');
-  for (const t of ["['Gasto total', stats.totalGastos,", "['Entradas', stats.totalEntradas,", 'new Set(lancamentosDoCiclo(state))', 'fora: !doCiclo.has(t)', '>Fora do ciclo<']) assert.ok(tela.includes(t), t);
+  for (const t of ['<NumeroGrande valor={-stats.totalGastos}', '<Dinheiro valor={stats.totalEntradas}', 'new Set(lancamentosDoCiclo(state))', 'fora: !doCiclo.has(t)', '>Fora do ciclo<']) assert.ok(tela.includes(t), t);
   assert.equal((tela.match(/\{?l\.fora && /g) || []).length >= 2, true, 'celular e computador');
   assert.match(tela, /\[emOrdem, doCiclo, /); // a lista pronta acompanha a marca
 });
 
 test('margem toda usada diz "usada", e o planejado com entradas tem outro nome', () => {
   const barra = componente('UsoDoDiaBar');
-  assert.ok(barra.includes("[accBufferStart, 'margem usada', T.redText]") && barra.includes("margemAcabou ? [accBufferStart, 'margem usada', T.yellowText]"));
+  assert.ok(barra.includes("[margemLivre, 'margem']") && barra.includes("[margemUsada, 'margem usada']"));
   assert.ok(componente('GraficoDoCiclo').includes("stats.totalEntradas > 0 ? 'Planejado + entradas' : 'Planejado'"));
   assert.ok(corpoDe('function TelaPainel(', 'function TelaEntrada(').includes("{stats.totalEntradas > 0 && ' (planejado + entradas)'}"));
 });
@@ -2682,7 +2844,7 @@ test('ciclo encerrado e sem gasto: nenhum texto promete o que não acontece', ()
   assert.doesNotMatch(getStatusDiario({ ...enc, disponivelHoje: -300 }).frase, /do zero/);
   for (const projecaoDiff of [0, 10]) assert.equal(fimDoCiclo({ ...enc, projecaoDiff }).frase, 'Você terminou o ciclo dentro do plano.');
   assert.ok(corpoDe('function TelaPainel(', 'function TelaEntrada(').includes("semGastoNoCiclo(stats) ? 'Nenhum gasto registrado neste ciclo.'"));
-  assert.ok(componente('TelaAnalise').includes("semGastoNoCiclo(stats) ? 'Ainda não há ritmo para prever sua margem.'"));
+  assert.ok(componente('TelaAnalise').includes("semGastoNoCiclo(stats) ? 'A previsão aparece a partir do terceiro dia com gastos.'"));
   assert.doesNotMatch(componente('UsoDoDiaBar'), /'folga acumulada'/);
 });
 
@@ -2701,10 +2863,20 @@ test('valor do ciclo: entrar no campo seleciona o que já está lá', () => {
 test('lançar no celular: o que foi e o dia ficam ao lado um do outro, sem pílula repetida', () => {
   const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
   assert.ok(!tela.includes('Categoria escolhida'));
-  for (const t of ["lerPreferencia(SK_LAST_INCOME_CAT) || 'outros_e'", 'curto={!emJanela}', 'height: emJanela ? 68 : 60', '}, 350);', 'clearTimeout(voltaRef.current)']) assert.ok(tela.includes(t), t);
+  for (const t of ["lerPreferencia(SK_LAST_INCOME_CAT) || 'outros_e'", 'curto={!emJanela}', 'minHeight: 60, padding: 0, borderRadius: T.rP', '}, 350);', 'clearTimeout(voltaRef.current)']) assert.ok(tela.includes(t), t);
   assert.doesNotMatch(tela, /Retroativo|'salario'/);
   const teclado = corpoDe('function MoneyInput(', 'function NativeDatePicker(');
   assert.ok(Number(teclado.match(/height: (\d+), borderRadius: T\.rP/)[1]) >= 44);
+});
+
+test('lançar: a cor e o sinal dizem se o dinheiro sai ou entra, e o leitor de tela ouve a palavra', () => {
+  const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
+  for (const nome of ['MoneyInput', 'CampoDeValor']) assert.match(tela, new RegExp(`<${nome} value=\\{valor\\} gasto=\\{isGasto\\}`), nome);
+  const teclado = componente('MoneyInput'), campo = componente('CampoDeValor');
+  for (const t of ['const valor = (gasto ? -cents : cents) / 100;', 'comMais', 'cor={cents > 0 ? corDoDinheiro(valor) : T.textSec}', "`${gasto ? 'Gasto' : 'Entrada'} de ${fmt(cents / 100)}`"]) assert.ok(teclado.includes(t), t);
+  assert.ok(campo.includes('color: Number(raw) ? corDoDinheiro(gasto ? -1 : 1) : T.textSec') && campo.includes("{Number(raw) ? (gasto ? '−' : '+') : ''}R$"));
+  // o campo entrega sempre o valor sem sinal: quem sabe se é gasto é o lançamento
+  assert.ok(teclado.includes("onChangeRef.current(parseInt(raw || '0', 10) / 100)") && campo.includes('onChangeRef.current(Number(raw || 0) / 100)'));
 });
 
 test('avisoDeSucesso: abrir um lançamento só dispensa o aviso de que deu certo', () => {
@@ -2771,9 +2943,9 @@ test('soma do que aparece: gastos e entradas separados, sem erro de centavo', ()
 
 test('Histórico: a soma segue a busca, cada dia tem o total dele, e o período do ciclo está à vista', () => {
   const tela = corpoDe('function TelaHistorico(', 'function TelaAnalise(');
-  for (const t of ['textoDaSoma(somaDaLista(emOrdem))', 'somaDaLista(items)', 'stats.totalGastos', 'combinaComBusca(', 'emLinha />', 'React.useDeferredValue(busca)', 'React.useMemo(() => computador ? tabela() : listaPorDia()', 'memoria.current = { busca, filtroTipo }']) assert.ok(tela.includes(t), t);
+  for (const t of ['textoDaSoma(somaDaLista(emOrdem))', 'somaDaLista(items)', 'stats.totalGastos', 'combinaComBusca(', 'textoDoDiaDoCiclo(stats, state.diasDoMes)', 'React.useDeferredValue(busca)', 'React.useMemo(() => computador ? tabela() : listaPorDia()', 'memoria.current = { busca, filtroTipo }']) assert.ok(tela.includes(t), t);
   assert.equal((tela.match(/\{soma\}\{emOrdem\.length/g) || []).length, 2, 'celular e computador');
-  assert.ok(corpoDe('function TelaAnalise(', 'function DialogReiniciar(').includes('emLinha />'));
+  assert.ok(componente('TelaAnalise').includes('textoDoDiaDoCiclo(stats, state.diasDoMes)'));
 });
 
 // ── Visual novo, Task 15: painel e gráficos ─────────────────────────────────
@@ -2804,28 +2976,31 @@ test('valor escrito sobre a barra só acima de 3x a cota, e sem "R$" quando não
   assert.deepEqual(v([320], 0, 60), ['']);
 });
 
-test('gráficos: sem barra para dia sem gasto ou que falta, legenda só com o que há, e a semana pelo teclado', () => {
+test('gráficos: sem barra para dia sem gasto ou que falta, legenda só com o que não está escrito, e a semana pelo teclado', () => {
   const semana = componente('WeeklyMiniChart'), porDia = componente('GraficoPorDia');
   for (const g of [semana, porDia]) {
     assert.ok(g.includes('gastos[i] > 0 ? Math.max(alturas[i], 4) : 0'));
     assert.doesNotMatch(g, /fantasma/);
-    assert.ok(g.includes('<LegendaDoGrafico itens={legenda}'));
-    assert.ok(g.includes('2px dotted ${T.textTer}'));
+    assert.ok(g.includes('2px dotted ${T.campo}'));
   }
-  assert.ok(semana.includes("gastos.some(passa) ? [['Acima da cota'"));
+  assert.ok(porDia.includes('<LegendaDoGrafico itens={legenda}'));
   assert.ok(porDia.includes("acima ? [['Acima da cota'"));
-  assert.ok(semana.includes('De segunda a domingo'));
+  // na semana, cada dia e a cota estão escritos no gráfico; o pedaço rosado e o chão pontilhado, só na legenda, e só quando existem
+  assert.ok(semana.includes('{!vazia && legenda.length > 0 && <LegendaDoGrafico itens={legenda} />}'));
+  assert.ok(semana.includes("gastos.some(passa) ? [['Acima da cota', { background: T.acento }]]") && semana.includes("dias.some(d => d.situacao === 'falta') ? [['Dias que faltam', { borderTop: `2px dotted ${T.campo}` }]]"));
+  assert.ok(semana.includes('{rotuloCota}') && semana.includes("', acima da cota'") && semana.includes('de segunda a domingo'));
   for (const t of ['role="img"', 'type="range"', 'aria-label="Ver o gasto de cada dia da semana"', 'aria-valuetext={porExtenso(falado)}']) assert.ok(semana.includes(t), t);
   const { T } = app();
-  assert.ok(contraste(T.textTer, T.card) >= 3, 'linhas do gráfico');
+  assert.ok(contraste(T.campo, T.card) >= 3, 'linhas do gráfico');
 });
 
-test('resultado da conta com a cor do número grande', () => {
-  const { T, fundoDoEstado, textoCor } = app();
-  exige(fundoDoEstado, 'fundoDoEstado');
-  assert.deepEqual([T.green, T.yellow, T.red, T.noPlano, T.text].map(fundoDoEstado), [T.greenLight, T.yellowLight, T.redLight, T.marcaClara, T.marcaClara]);
-  for (const cor of [T.green, T.yellow, T.red, T.noPlano, T.text]) assert.ok(contraste(textoCor(cor), fundoDoEstado(cor)) >= 4.5, cor);
-  assert.equal((corpoDe('function TelaPainel(', 'function TelaEntrada(').match(/cor=\{corDoNumero\}/g) || []).length, 2, 'cartão e folha');
+test('o número do dia é branco no alto de cor, vinho com menos quando falta; o resultado da conta tem a cor do sinal', () => {
+  assert.ok(componente('NumeroGrande').includes('cor = corDoSaldo(valor)'));
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  assert.match(painel, /<NumeroGrande valor=\{margemAteHoje\}[^>]*cor="inherit"/);
+  assert.match(painel, /<CabecalhoDaFolha [^>]*falta=/);
+  assert.match(componente('CalculationBreakdownSheet'), /<NumeroGrande valor=\{total\} (?![^>]*\bcor=)/);
+  assert.ok(componente('LinhasDaConta').includes('corDoSaldo(total)'));
 });
 
 test('painel: linha que abre para editar, data como no Histórico, ícone de calendário e "Conta" ativa', () => {
@@ -2889,8 +3064,9 @@ test('nomes acessíveis: o da data começa pelo que está escrito, e o da linha 
 test('trilho vazio das barras: visível sobre o cartão, e um tom só', () => {
   const { T } = app();
   assert.ok(contraste(T.trilhoDaBarra, T.card) > contraste(T.bgAlt, T.card) + 0.1);
+  assert.ok(componente('TelaAnalise').includes('background: T.trilhoDaBarra'));
+  assert.ok(componente('TelaPainel').includes('boxShadow: T.contornoDaBarra')); // no painel o vazio é branco com contorno
   for (const nome of ['UsoDoDiaBar', 'TelaPainel', 'TelaAnalise']) {
-    assert.ok(componente(nome).includes('background: T.trilhoDaBarra'), nome);
     assert.ok(!componente(nome).includes('background: T.bgAlt'), nome);
   }
 });
@@ -2918,7 +3094,7 @@ test('barra de progresso: a parte cheia desliza dentro do trilho, sem mudar de t
   exige(parteDaBarra, 'parteDaBarra');
   assert.deepEqual([0, 0.25, 1].map(p => parteDaBarra(p).transform), ['translateX(-100%)', 'translateX(-75%)', 'translateX(0%)']);
   assert.ok(!('width' in parteDaBarra(0.5)));
-  for (const nome of ['TelaPainel', 'TelaAnalise', 'CartaoDosGrupos', 'CartaoDoPlanejado']) assert.ok(componente(nome).includes('parteDaBarra('), nome);
+  for (const nome of ['TelaPainel', 'TelaAnalise', 'CartaoDoPlanejado']) assert.ok(componente(nome).includes('parteDaBarra('), nome);
   for (const nome of ['WeeklyMiniChart', 'GraficoPorDia']) assert.ok(componente(nome).includes('<BarraDoDia '), nome);
 });
 
@@ -2933,7 +3109,7 @@ test('o número do dia e o do lançamento não se mexem: no limite treme só a m
 });
 
 test('M1, brilho: camada própria e decorativa, que nunca mostra a borda, e para quando não é olhada', () => {
-  const css = ler('src', 'estilos.css'), brilho = lerTela('TelaLogin.jsx').match(/export function Brilho\([\s\S]*?\n\}/)?.[0];
+  const css = ler('src', 'estilos.css'), brilho = lerTela('TelaLogin.jsx').match(/function Brilho\([\s\S]*?\n\}/)?.[0];
   assert.ok(brilho);
   for (const t of ['aria-hidden="true"', "pointerEvents: 'none'", "overflow: 'hidden'", 'zIndex: -1', 'T.brilhoTopo', 'visibilitychange']) assert.ok(brilho.includes(t), t);
   assert.match(css, /\.brilho \{ animation: brilho 16s ease-in-out infinite alternate; \}/);
@@ -2944,7 +3120,7 @@ test('M1, brilho: camada própria e decorativa, que nunca mostra a borda, e para
   assert.match(css, /:root:has\(dialog\[open\]\) \.brilho \{ animation-play-state: paused; \}/);
   // ninguém mais pinta o brilho no fundo, parado
   for (const fonte of FONTES()) assert.doesNotMatch(fonte, /\$\{T\.brilhoTopo\}/);
-  for (const nome of ['Moldura', 'TelaEspera']) assert.ok(lerTela('TelaLogin.jsx').split(`export function ${nome}(`)[1].split('\nexport function')[0].includes('<Brilho T={T} />'), nome);
+  for (const nome of ['Moldura']) assert.ok(lerTela('TelaLogin.jsx').split(`export function ${nome}(`)[1].split('\nexport function')[0].includes('<Brilho T={T} />'), nome);
 });
 
 test('M2 a M4: param sozinhos em até 5 s, com o repouso igual ao desenho sem movimento', () => {
@@ -2974,7 +3150,7 @@ test('animação que termina toca uma vez por abertura do app, e não de novo a 
   assert.match(componente('AnelDoBotao'), /addEventListener\('pointerdown', parar/);
   assert.ok(componente('GraficoDoCiclo').includes('{!encerrado && <circle className={`anel'));
   // comemora só o ciclo completo e positivo; o texto fica parado
-  assert.match(componente('TelaFechamentoCiclo'), /trofeu \? <Flutua [^>]*>🏆<\/Flutua> : /);
+  assert.match(componente('TelaFechamentoCiclo'), /trofeu \? <Flutua [^>]*><span [^\n]*>🏆<\/span><\/Flutua> : /);
   assert.ok(componente('TelaFechamentoCiclo').includes('const trofeu = positivo && !antesDoFim;'));
   assert.ok(!componente('Trilho').includes('Anel') && !componente('Trilho').includes('Flutua'));
 });
@@ -3005,12 +3181,12 @@ test('chave "Movimento": ligada de início, guardada no aparelho, e aparelho que
 });
 
 test('boas-vindas: uma mensagem e um exemplo com números, no mesmo cartão do painel', () => {
-  const tela = corpoDe('function OnboardingScreen(', 'const SK_NOTIF');
+  const tela = corpoDe('function ExemploDoDia(', 'const SK_NOTIF');
   for (const sobra of ['Clareza. Controle. Liberdade.', 'Acesso beta fechado', '>BETA<', 'Sem planilha']) assert.ok(!SCRIPT.includes(sobra), sobra);
   assert.equal(tela.match(/>Beta</g)?.length, 1);
   assert.equal(tela.match(/<h1/g).length, 1);
   assert.doesNotMatch(tela, /<h2|steps/);
-  for (const t of ['>Exemplo<', 'Disponível hoje', 'const valor = 1500, dias = 30;', '{fmt(valor / dias)}', '<UsoDoDiaBar base={valor / dias} accBufferStart={0} gastosHoje={0} />']) assert.ok(tela.includes(t), t);
+  for (const t of ['titulo="Exemplo"', 'Disponível hoje', 'const valor = 1500, dias = 30, sobrouOntem = 20;', '<NumeroGrande valor={valor / dias + sobrouOntem}', '{fmt(sobrouOntem)}</strong> sobraram de ontem', '<UsoDoDiaBar base={valor / dias} accBufferStart={sobrouOntem} gastosHoje={0} />']) assert.ok(tela.includes(t), t);
   assert.ok(tela.includes('R$ 1.500 em 30 dias dão R$ 50 por dia.'));
   assert.equal(1500 / 30, 50);
 });
@@ -3032,21 +3208,19 @@ test('editar ciclo no computador: janela sobre a tela de onde a pessoa saiu, com
   assert.ok(tela.includes("if (formato === 'celular' && initValor > 0) { tituloRef.current.focus(); return; }"));
 });
 
-test('Análise: a previsão e os próximos dias num cartão só, no alto, e as colunas equilibradas pelas categorias', () => {
+test('Análise: o resultado no alto, e a coluna das categorias equilibrada pelas maiores compras', () => {
   const tela = componente('TelaAnalise');
-  const cartao = tela.slice(tela.indexOf('const comoTermina = ('), tela.indexOf('const ritmo ='));
   assert.ok(tela.indexOf('const proximosDias =') < tela.indexOf('const comoTermina = ('));
-  assert.ok(cartao.includes('{proximosDias}'));
-  assert.equal(tela.match(/\{proximosDias\}/g).length, 1);
   assert.ok(tela.includes('{comoTermina}{ritmo}{porDia}{porCategoria}')); // celular
-  assert.ok(tela.includes('const poucas = categorias.length < 5;'));
-  assert.ok(tela.includes('{poucas && ritmo}{porCategoria}') && tela.includes('{!poucas && ritmo}{porDia}'));
+  assert.ok(tela.includes('{comoTermina}{ritmo}{porCategoria}{porDia}')); // trilho
+  assert.ok(tela.includes('const poucas = categorias.length < 5;') && tela.includes('const emPe = poucas && temDados;'));
+  assert.ok(tela.includes('{porCategoria}{emPe && maioresCompras}') && tela.includes('{porDia}{!emPe && maioresCompras}'));
 });
 
-test('Hoje no computador largo: com poucos lançamentos a terceira coluna usa o espaço com uma dica', () => {
+test('Hoje no computador largo: com poucos lançamentos uma dica completa a lista', () => {
   const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
-  assert.ok(painel.includes("const comDica = juntas && !encerrado && recentes.length < linhas - 2;"));
-  assert.equal(painel.match(/\.\.\.\(juntas && \{ flex: 1/g).length, 3); // o cartão do dia, o vazio e a lista
+  assert.ok(painel.includes("const comDica = juntas && !encerrado && recentes.length < linhas - 1;"));
+  assert.ok(painel.includes('const incompleta = juntas && !curta && !alta && recentes.length < cabem - 1;') && painel.includes('juntas && !incompleta && {'), 'a lista que não enche a coluna fica do tamanho dela');
   assert.ok(painel.includes('{comDica && (') && painel.includes('fica como margem para os próximos'));
 });
 
@@ -3079,21 +3253,24 @@ test('"Editar ciclo" no celular, aberto do Histórico: a busca, o filtro e a rol
   assert.ok(noApp.includes('if (!editandoCiclo) voltaDoCicloRef.current = null;')); // não vale para a próxima troca de aba
 });
 
-test('Análise encerrada: o ritmo, ou o gráfico, ao lado de como terminou, e nenhuma frase repetida', () => {
+test('Análise encerrada: a mesma ordem de cartões, e nenhuma frase repetida', () => {
   const tela = componente('TelaAnalise');
-  assert.ok(tela.includes('{encerrado ? <>{comoTermina}{ritmo}{porCategoria}<div ref={graficoRef} style={colunaDoGrafico}>{porDia}</div></> : ('));
+  assert.ok(!/encerrado \? <>/.test(tela));
   assert.equal(tela.split('registrado neste ciclo').length - 1, 1);
 });
 
 // ── Visual novo, Task 18: telas em duas partes ──────────────────────────────
 test('configuração do ciclo em duas partes: de um lado o que se preenche, do outro o resultado, com tudo o que a tela já dizia', () => {
   const tela = componente('TelaConfig');
-  const [, esquerda, direita] = tela.match(/if \(duas\) return \(([\s\S]*?)\{\/\* O gradiente é o da casca([\s\S]*?)\n  \);\n/) || [];
+  const [, direita, esquerda] = tela.match(/if \(duas\) return \([\s\S]*?painel=\{<>([\s\S]*?)<\/>\}>([\s\S]*?)<\/EmDuasPartes>/) || [];
   assert.ok(direita);
-  // a ordem do código é a de leitura e a do Tab
+  // o que se preenche vem antes, também para o Tab e o leitor de tela
+  const partes = lerTela('TelaLogin.jsx').split('function EmDuasPartes(')[1];
+  assert.ok(partes.indexOf('{children}') < partes.indexOf('{painel}'));
   const emOrdem = (trecho, partes) => { let de = -1; for (const p of partes) { const i = trecho.indexOf(p, de + 1); assert.ok(i > de, p); de = i; } };
-  emOrdem(esquerda, ['aria-label="Voltar"', '<h1', '{cartaoDoValor}', '{cartaoDoPeriodo}']);
-  emOrdem(direita, ['{avisoDoSaldo}', '{avisoDaDivida}', '{!fimAntesDoInicio && previa}', 'O fim do ciclo está antes do início', '{porExtenso(dataInicio)}', '{avisoDeCurto}', 'onClick={confirmar}']);
+  emOrdem(esquerda, ['<TituloNoPapel ', '{avisoDoSaldo}', '{cartaoDoValor}', '{cartaoDoPeriodo}']);
+  emOrdem(direita, ['{resultado}', '{avisoDaDivida}', 'O fim do ciclo está antes do início', 'onClick={confirmar}']);
+  assert.ok(tela.includes('const temResultado = !dividaMaiorQueValor && !fimAntesDoInicio;') && tela.includes('titulo={doPeriodoAoFim}'), 'sem período certo não há cota; com ele, as datas vêm no cabeçalho');
   // editar é na janela, com a pergunta antes de descartar e os lançamentos que ficam de fora
   assert.ok(tela.includes('const duas = !emJanela && !initialConfig && emDuasPartes(largura);'));
   const { emDuasPartes, larguraDoConteudo } = app();
@@ -3104,11 +3281,19 @@ test('configuração do ciclo em duas partes: de um lado o que se preenche, do o
 test('Hoje no computador largo: a tela inteira, com mais linhas e gráficos mais altos onde há altura', () => {
   const { linhasDoPainel, larguraDaGrade, calcStats, pontosDoAcumulado, desenhoDoCiclo } = app({ Date: dateFixa('2026-12-30T12:00:00-03:00') });
   exige(linhasDoPainel, 'linhasDoPainel');
-  assert.deepEqual([600, 768, 864, 900, 1080, 1440].map(a => linhasDoPainel(a)), [10, 10, 10, 11, 14, 20]);
+  assert.deepEqual([600, 768, 864, 900, 1080, 1440].map(a => linhasDoPainel(a)), [9, 9, 11, 11, 14, 20]);
   assert.deepEqual([1366, 1440, 1920, 2560].map(l => larguraDaGrade(l)), [1197, 1271, 1751, 1768]); // 36 de cada lado, até o teto
   const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
   assert.ok(painel.includes('minHeight: `min(100dvh - ${TOPO_DO_PAINEL + PE_DO_PAINEL}px, ${tetoDoPainel}px)`')); // mínimo, nunca altura fixa: o que não cabe rola
   assert.equal(painel.match(/cresce=\{juntas\}/g).length, 2);
+  // a linha da conta tem teto: 72, ou 96 numa janela alta, onde vem explicada
+  assert.ok(componente('LinhasDaConta').includes("flex: '1 0 auto', maxHeight: folgada }") && painel.includes('const altoDaLinha = !alta ? 72 : linhasDaConta < 3 ? 120 : 96;'));
+  assert.ok(painel.includes('explicada={alta && juntas && ') && painel.includes('...(juntas && (alta || !curta) && { minHeight:'), 'com qualquer quantidade, as colunas terminam juntas');
+  // o fundo não é pintado a cada quadro: no computador rola com as abas, sob a letra (que assim fica nítida); no celular, numa camada parada
+  const casca = corpoDe('function App(', 'function TrazerDados('), main = casca.match(/<main ref=\{scrollRef\}[^\n]*/)[0];
+  assert.ok(main.includes("className={comTrilho ? 'fundo-que-rola' : undefined}") && main.includes("layout.formato === 'celular' ? { willChange: 'scroll-position' } : { background: "));
+  assert.match(casca, /layout\.formato === 'celular' && <div aria-hidden="true" style=\{\{ position: 'absolute', inset: 0, zIndex: -1, [^\n]*background: fundoDaTela \}\} \/>\}\s*<main /);
+  assert.match(ler('src', 'estilos.css'), /\.fundo-que-rola \{ background-attachment: local !important; \}/);
   // com altura própria, o gráfico do ciclo guarda as margens em px e não deixa nada fora do desenho
   const state = { valorMensal: 1500, diasDoMes: 30, dataInicio: '2026-12-19T12:00:00-03:00', transacoes: [{ id: 'a', tipo: 'gasto', valor: 720, data: '2026-12-29T10:00:00-03:00' }] };
   const stats = calcStats(state), pontos = pontosDoAcumulado(state, stats);
@@ -3129,15 +3314,16 @@ test('Histórico e Análise no computador largo: a tabela ganha a altura, as col
   for (const livre of [948, 1100, 1356]) for (const nome of ['Pão', 'x'.repeat(60)]) assert.ok(livre - 472 - descricaoNaTabelaLarga([nome], livre) >= 150, `${livre}: a categoria tem lugar`);
   const historico = corpoDe('function TelaHistorico(', 'function TelaAnalise(');
   assert.ok(historico.includes("aoLado ? { display: 'grid', gridTemplateColumns: '340px minmax(0, 1fr)'"));
+  assert.ok(historico.includes('larguraDaGrade(largura) >= 1190') && app().larguraDaGrade(1366) >= 1190, 'num notebook de 1366 a tabela já fica ao lado');
   assert.ok(historico.includes('hojeKey, larguraDaColuna]'), 'a tabela acompanha a largura da janela');
   const analise = corpoDe('function TelaAnalise(', 'function DialogReiniciar(');
-  assert.ok(analise.includes('minHeight: `calc(100dvh - ${TOPO_DO_PAINEL + PE_DO_PAINEL}px)`'), 'mínima: o que não cabe rola');
-  assert.equal((analise.match(/ref=\{graficoRef\}/g) || []).length, 2, 'com o ciclo aberto e encerrado');
+  assert.ok(analise.includes('minHeight: `min(100dvh - ${TOPO_DO_PAINEL + PE_DO_PAINEL}px, ${cresceAte}px)`'), 'mínima, e só até onde as linhas enchem');
+  assert.equal((analise.match(/ref=\{graficoRef\}/g) || []).length, 1);
 });
 
 test('revisão da Task 18: resultado sem valor, aviso anunciado, altura do gráfico e uma rolagem só', () => {
   const config = componente('TelaConfig');
-  assert.ok(config.includes('{valor === 0 && <span') && config.includes('A sua cota diária aparece aqui'), 'sem valor, nenhum "R$ 0,00" em destaque');
+  assert.ok(config.includes('const previa = temResultado && valor > 0 && (') && config.includes('A sua cota diária aparece aqui'), 'sem valor, nenhum "R$ 0,00" em destaque');
   assert.match(config, /<div role="status">\s*\{fimAntesDoInicio && \(/, 'a região existe antes do aviso');
   const noApp = corpoDe('function App(', 'function TrazerDados(');
   assert.ok(noApp.includes('!editandoCiclo && emDuasPartes(layout.largura) && { topo: 16, naDireita: true }'));
@@ -3283,8 +3469,8 @@ test('porcentagens dos grupos: somam sempre 100, pelo maior resto, e a parte mí
 
 test('Análise: "Outros" não se confunde com Desejos, e a barra do planejado tem a marca do limite', () => {
   const tela = componente('TelaAnalise');
-  assert.match(tela, /const semGrupo = \{ background: T\.card, border: `2px solid \$\{T\.marca\}` \}/);
-  assert.equal(tela.split('...(doGrupo[g.id] ?? semGrupo)').length - 1, 2, 'a barra e a bolinha');
+  assert.match(tela, /const semGrupo = \{ background: T\.card, boxShadow: T\.contornoDaBarra \}/);
+  assert.equal(tela.split('...(doGrupo[g.id] ?? semGrupo)').length - 1, 2, 'a barra e o quadrado');
   assert.ok(tela.includes('data-limite'), 'a marca do planejado');
   assert.ok(tela.includes('...(conta && { background: T.trilhoDaBarra })'), 'a parte do gasto não tem trilho');
 });
@@ -3325,7 +3511,7 @@ test('cedo para comparar: até o quinto dia ou com menos de cinco gastos, só co
 
 test('Análise, "Para onde foi": grupos com nome escrito, planejado na família da marca e o botão "Planejar"', () => {
   const tela = componente('TelaAnalise');
-  for (const t of ['gastosPorGrupo(lancamentosDoCiclo(state), state)', '<button onClick={onPlanejar} style={LINK_DE_CARTAO}>Planejar</button>', 'Porcentagens do que você gastou, não do salário.', 'Ainda é cedo para comparar.', 'background: T.acento', '{g.label}']) assert.ok(tela.includes(t), t);
+  for (const t of ['gastosPorGrupo(doCiclo, state)', '<button onClick={onPlanejar} style={LINK_DE_CARTAO}>Planejar</button>', 'Ainda é cedo para comparar.', 'background: T.acento', '{g.label}']) assert.ok(tela.includes(t), t);
   assert.doesNotMatch(tela, /T\.(green|red|yellow)\b/);
   assert.ok(SCRIPT.includes('onPlanejar={abrirPlanejar}'));
 });
@@ -3404,7 +3590,7 @@ test('fechamento: a conclusão do planejado diz quem passou e quanto', () => {
   assert.equal(texto({ comer_fora: 10 }, { comer_fora: 100 }, false), 'Comer fora está dentro do planejado');
   assert.deepEqual(plano(de({ comer_fora: 50, lazer: 60, pets: 5 }, { comer_fora: 100, lazer: 50 })).map(c => c.id), ['lazer', 'comer_fora']); // a mais usada primeiro
   assert.equal(de({ pets: 5 }, undefined).length, 0); // sem planejado, sem cartão
-  assert.ok(componente('TelaFechamentoCiclo').includes('{planejadas.length > 0 && <CartaoDoPlanejado '));
+  assert.ok(componente('TelaFechamentoCiclo').includes('const planejado = planejadas.length > 0 && <CartaoDoPlanejado '));
 });
 
 test('fechamento: dia mais caro e maior compra só quando há um maior', () => {
@@ -3441,12 +3627,13 @@ test('encerrar antes do fim: o menu mostra o resumo, que não grava nada, e a co
 
 test('fechamento: um número grande só, a ação sempre à vista, e o gráfico de dias no painel encerrado', () => {
   const tela = componente('TelaFechamentoCiclo');
-  assert.equal(tela.split('tamanhoDoNumero(').length - 1, 1);
-  for (const nome of ['CartaoDosGrupos', 'CartaoDoPlanejado', 'DetalheDoFechamento', 'PeDoFechamento']) assert.doesNotMatch(componente(nome), /T\.f(Numero|Tela)\b|tamanhoDoNumero/, nome);
+  assert.equal(tela.split('<NumeroGrande ').length - 1, 1);
+  assert.doesNotMatch(tela, /tamanhoDoNumero\(/);
+  for (const nome of ['CartaoDosGrupos', 'CartaoDoPlanejado', 'DetalheDoFechamento', 'PeDoFechamento']) assert.doesNotMatch(componente(nome), /T\.f(Numero|Tela)\b|tamanhoDoNumero|<NumeroGrande/, nome);
   assert.match(componente('PeDoFechamento'), /position: 'sticky', bottom: 0/);
   // branco sobre o topo: passa em qualquer ponto do gradiente
   const { T } = app();
-  for (const cor of paradas(T.gradTopo)) assert.ok(contraste('#FFFFFF', cor) >= 4.5, cor);
+  for (const cor of NA_COR(T)) assert.ok(contraste('#FFFFFF', cor) >= 4.5, cor);
   const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
   assert.match(painel, /const semana = encerrado && computador \? stats\.totalGastos > 0 && <GraficoPorDia /);
 });
@@ -3507,7 +3694,9 @@ test('fechamento: a mensagem é um título, o foco não fica atrás do pé, e s�
   assert.match(tela, /role="heading" aria-level=\{2\}/);
   assert.match(ler('src', 'estilos.css'), /\.tela-do-fechamento > :not\(\.pe\) :is\(button, input\) \{ scroll-margin: 72px 0 168px; \}/);
   assert.ok(tela.includes('tela-do-fechamento') && componente('PeDoFechamento').includes('className="pe"'));
-  assert.match(tela, /\.\.\.\(largo && \{ maxHeight: 720 \}\)/); // em duas colunas o planejado vai para a segunda linha
+  assert.equal(tela.split('maxHeight: teto,').length, 2); // em duas colunas o planejado vai para outra linha
+  assert.match(tela, /: largo \? \{[^\n]*maxHeight/);
+  assert.ok(tela.includes('{grupos}{empilha ? planejado : dias}') && tela.includes('{empilha ? dias : planejado}'), 'poucas categorias: o gráfico na largura toda');
   assert.doesNotMatch(SCRIPT, /contorno = false|<BotaoSobreGradiente contorno/);
 });
 
@@ -3668,6 +3857,42 @@ test('organizar: a ordem padrão é o painel de sempre, em cada formato', () => 
   assert.deepEqual(colunas('trilho', true, ['resumo', 'lista']), [['resumo'], ['lista']]);
 });
 
+test('painel com poucos lançamentos: a lista nunca fica com uma coluna só dela, em nenhuma ordem', () => {
+  const { poucosNoPainel, painelComPoucos, ordemDoPainel, trocarComPoucos, moverComPoucos } = app();
+  exige(poucosNoPainel, 'poucosNoPainel'); exige(painelComPoucos, 'painelComPoucos');
+  // nesse arranjo todo lançamento aparece: com mais um, a tela muda antes de esconder algum
+  assert.deepEqual([0, 1, 5, 6, 30].map(n => poucosNoPainel(n, 900)), [true, true, true, false, false]);
+  assert.deepEqual([4, 5].map(n => poucosNoPainel(n, 768)), [true, false]);
+  assert.deepEqual([7, 8].map(n => poucosNoPainel(n, 1080)), [true, false]);
+  assert.deepEqual([6, 7].map(n => poucosNoPainel(n, 940)), [true, false]);
+  assert.deepEqual([5, 6].map(n => poucosNoPainel(n, 900)), [true, false]);
+  for (const o of todasAsOrdens) {
+    const ordem = plano(ordemDoPainel(o, 'largo'));
+    const correndo = plano(painelComPoucos(ordem, false)), fim = plano(painelComPoucos(ordem, true));
+    for (const p of [correndo, fim]) assert.deepEqual([...p.doDia, ...p.inteiros, ...p.lado].sort(), [...CARTOES].sort(), 'cada cartão uma vez');
+    assert.deepEqual(correndo.inteiros, ['resumo']);
+    assert.deepEqual(correndo.lado, ordem[0] === 'lista' ? ['lista', 'semana'] : ['semana', 'lista'], 'a lista fica do lado que a pessoa escolheu');
+    assert.deepEqual(fim.doDia, ['lista']);
+    assert.deepEqual(fim.inteiros, ordem.filter(id => id !== 'lista'), 'encerrado, os gráficos seguem a ordem');
+    assert.deepEqual(plano(painelComPoucos(ordem, true, ['resumo', 'lista'])), { doDia: ['lista'], inteiros: ['resumo'], lado: [] });
+    // organizar: só o que muda alguma coisa na tela
+    for (const encerrado of [false, true]) for (const id of CARTOES) {
+      const antes = plano(painelComPoucos(ordem, encerrado));
+      const par = encerrado ? antes.inteiros : antes.lado, eixo = encerrado ? ['cima', 'baixo'] : ['esq', 'dir'];
+      for (const lado of ['cima', 'baixo', 'esq', 'dir']) {
+        const nova = moverComPoucos(ordem, encerrado, CARTOES, id, lado), passo = par.indexOf(id) + (lado === eixo[0] ? -1 : 1);
+        if (!par.includes(id) || !eixo.includes(lado) || !par[passo]) { assert.ok(!nova, `${ordem} ${id} ${lado}`); continue; }
+        const depois = plano(painelComPoucos(plano(nova), encerrado));
+        assert.deepEqual(encerrado ? depois.inteiros : depois.lado, [...par].reverse());
+        assert.deepEqual([...plano(nova)].sort(), [...CARTOES].sort());
+      }
+      for (const alvo of CARTOES) assert.equal(!!trocarComPoucos(ordem, encerrado, CARTOES, id, alvo), id !== alvo && par.includes(id) && par.includes(alvo));
+    }
+  }
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  assert.ok(!painel.includes('A lista muda de lugar quando há poucos'), 'organizar mostra o arranjo que fica');
+});
+
 test('organizar: ordem guardada estragada, antiga ou desconhecida cai no padrão ou é completada', () => {
   const { ordemDoPainel, ORDEM_PADRAO } = app();
   exige(ordemDoPainel, 'ordemDoPainel');
@@ -3720,7 +3945,7 @@ test('organizar: é um modo à parte, com alternativa sem arrastar, e a ordem n�
   const painel = componente('TelaPainel'), cartao = componente('CartaoMovel'), arrasto = corpoDe('function useArrasto(', 'function CartaoMovel(');
   assert.deepEqual(foraDaEscala(cartao), []);
   // fora do modo a caixa não existe para o desenho, e nada responde ao ponteiro
-  assert.ok(cartao.includes("{ display: 'contents' }}>") && cartao.includes('onPointerDown={organizando ?') && cartao.includes("inert={organizando ? '' : undefined}"));
+  assert.ok(cartao.includes("{ display: 'contents' }}>") && cartao.includes('onPointerDown={organizando && !parado ?') && cartao.includes("inert={organizando ? '' : undefined}"));
   for (const t of ["'para cima'", "'para baixo'", "'para a esquerda'", "'para a direita'"]) assert.ok(arrasto.includes(t), t);
   for (const t of ["'Escape'", "'pointercancel'", 'setPointerCapture']) assert.ok(arrasto.includes(t), t);
   assert.ok(cartao.includes("touchAction: 'none'"));
@@ -3790,7 +4015,7 @@ test('organizar: arrasto sem limite de borda, com o lugar de origem marcado e ca
   assert.ok(painel.includes("organizando && { overflow: 'clip' }"), 'e a tela não ganha rolagem');
   assert.ok(cartao.includes('data-de-onde-saiu') && cartao.includes('2px dashed ${T.marcaMedia}'));
   assert.ok(arrasto.includes('some(nome => !cartao(nome))) return largar(false)'));
-  assert.ok(painel.includes('if (nova) porNoLugar(id, nova);') && painel.includes('[formato, organizando, encerrado, presentes.join(), ordem.join()]'));
+  assert.ok(painel.includes('if (nova) porNoLugar(id, nova);') && painel.includes('[formato, organizando, encerrado, presentes.join(), ordem.join(), curta]'));
 });
 
 test('de um dia do gráfico para o Histórico: a busca e o filtro de antes não escondem o dia', () => {
@@ -3800,7 +4025,7 @@ test('de um dia do gráfico para o Histórico: a busca e o filtro de antes não 
 test('fechamento sem gasto no computador: sempre o cartão da ação, com planejado ou janela baixa', () => {
   const tela = componente('TelaFechamentoCiclo');
   assert.ok(tela.includes('const acaoNoCartao = computador && semGasto;'));
-  assert.ok(tela.includes('Math.max(0, Math.round((altura - 380) / 3))'), 'janela baixa: nunca negativo');
+  assert.ok(tela.includes('Math.max(0, Math.round((altura - 520) / 3))'), 'janela baixa: nunca negativo');
 });
 
 // ── Visual novo, revisão final ──────────────────────────────────────────────
@@ -3834,4 +4059,29 @@ test('organizar é um nível do voltar: fecha depois de qualquer janela e fica n
   assert.ok(noApp.includes('organizar: modoOrganizar && tela === TELAS.painel') && noApp.includes('if (tela !== TELAS.painel) setModoOrganizar(false)'));
   assert.ok(painel.includes('if (modoOrganizar && !podeOrganizar) setModoOrganizar(false)'));
   assert.ok(noApp.includes('aberto: { ...aberto, ...modos }'), 'o modo não é uma janela: o aviso não some nem vai para trás');
+});
+
+test('Histórico ao lado da tabela: a coluna mostra quantas categorias cabem, sem passar da janela nem da tabela', () => {
+  const { linhasNaColuna } = app();
+  exige(linhasNaColuna, 'linhasNaColuna');
+  for (let altura = 600; altura <= 1200; altura += 20) for (const lancamentos of [1, 5, 12, 80]) for (const ciclos of [0, 1, 3, 9]) for (const categorias of [0, 2, 4, 11]) {
+    const { quantas, cada } = linhasNaColuna({ altura, lancamentos, ciclos, categorias });
+    assert.ok(quantas === 0 || (quantas >= 3 && quantas <= categorias && cada >= 44 && cada <= 64));
+    const coluna = 196 + (quantas && 48 + quantas * cada) + (ciclos && 76 + 64 * ciclos);
+    if (quantas) assert.ok(coluna <= altura - 100 && coluna <= 128 + 48 * lancamentos, `${altura} ${lancamentos} ${ciclos} ${categorias}`);
+  }
+  assert.equal(linhasNaColuna({ altura: 900, lancamentos: 21, ciclos: 3, categorias: 8 }).quantas, 6);
+});
+
+test('letra ampliada: o nome quebra a linha em vez de sumir, e só os rótulos presos ao gráfico não crescem', () => {
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  assert.ok(painel.includes("flex: '1 1 112px', minWidth: 0")); // sem 112 px livres, o valor desce para a linha de baixo
+  assert.equal(SCRIPT.split('className="no-grafico"').length - 1, 4); // os dias da semana, os dias do ciclo, "Cota" e "Média"
+  assert.ok(componente('BalaoDoDia') && !componente('BalaoDoDia').includes('no-grafico')); // onde o valor é lido, a letra cresce
+});
+
+test('painel em 1366×768: nove lançamentos e gráficos mais baixos, para caber sem rolar', () => {
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  assert.ok(painel.includes("const baixinha = formato === 'largo' && altura < 800;"));
+  assert.ok(painel.includes('altura={baixinha ? 88 :') && painel.includes('minima={curta && altura >= 1000 ? (recentes.length > 5 ? 144 : 200) : baixinha || curta ? 144 : 168}'));
 });

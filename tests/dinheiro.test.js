@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const { SCRIPT, carregar, dateFixa } = require('./extrair');
 
 const NOMES = ['T', 'fmt', 'fmtDate', 'diaCurto', 'fmtDateKey', 'diaDoApp', 'hojeDoApp', 'inicioDoCiclo', 'fmtDateLabel', 'temHoraReal', 'contar', 'emCentavos', 'GRUPOS', 'CATS', 'getCat', 'janelaDoCiclo', 'lancamentosDoCiclo',
-  'calcStats', 'temPrevisao', 'projecaoMargem', 'usoDoCiclo', 'contaDoDia', 'partesDoUso', 'grupoDaCategoria', 'contaDoPlanejado', 'gastosPorCategoria', 'gastosPorGrupo', 'porcentagem', 'porcentagensDosGrupos', 'categoriasDoFechamento', 'porcentagensDoFechamento',
+  'calcStats', 'temPrevisao', 'projecaoMargem', 'usoDoCiclo', 'contaDoDia', 'partesDoUso', 'pedacosDoUso', 'grupoDaCategoria', 'contaDoPlanejado', 'gastosPorCategoria', 'gastosPorGrupo', 'porcentagem', 'porcentagensDosGrupos', 'categoriasDoFechamento', 'porcentagensDoFechamento', 'porcentagensDaLista',
   'contaDoFechamento', 'semanaDoCiclo', 'somarDias', 'diasEntre', 'ultimoDiaDoCiclo', 'gastosDoArquivado', 'cicloAnteriorResumido', 'gastosPorDia', 'pontosDoAcumulado', 'desenhoDoCiclo', 'passouDaCota', 'resumoDoDia', 'preferenciasDe', 'arquivarCiclo', 'estadoNovoCiclo', 'estadoIniciado',
   'comLancamentosDepoisDoFim', 'quantosFicamFora', 'periodoDoAtalho', 'textoDoDiaDoCiclo', 'textoDosDiasRestantes', 'fimDoCiclo', 'escalaDaSemana', 'eixoDosDias'];
 const app = agora => carregar(NOMES, agora && { Date: dateFixa(agora) });
@@ -54,8 +54,26 @@ test('fechamento: as categorias somam 100, e um grupo de uma categoria só tem a
     assert.equal(lista.reduce((s, t) => s + numero(t), 0), 100, lista.join());
   }
   assert.deepEqual(conferir([gasto(1, '2027-01-02', 'lazer'), gasto(999, '2027-01-02', 'transporte')]).sort(), ['99%', '<1%']);
-  assert.ok(componente('CartaoDosGrupos').includes('porcentagensDoFechamento(maiores, grupos)'));
+  assert.ok(componente('CartaoDosGrupos').includes('porcentagensDaLista(categorias, quantas, grupos)'));
   assert.ok(componente('TelaAnalise').includes('sozinhaNoGrupo.get(c.id) ?? porcentagem(c.total, totalCat)'));
+});
+
+test('fechamento: mais ou menos categorias à vista não mudam a porcentagem das quatro maiores', () => {
+  const { gastosPorCategoria, gastosPorGrupo, categoriasDoFechamento, porcentagensDoFechamento, porcentagensDaLista, CATS } = app();
+  let semente = 5, somamCem = 0, total = 0;
+  const sorteio = max => (semente = semente * 48271 % 2147483647) % max, numero = t => parseInt(t, 10) || 1;
+  for (let i = 0; i < 1500; i++) {
+    const txs = Array.from({ length: 1 + sorteio(24) }, () => gasto((500 + sorteio(30000)) / 100, '2027-01-02', CATS[sorteio(CATS.length)].id));
+    const cats = gastosPorCategoria(txs), grupos = gastosPorGrupo(txs, {}).filter(g => g.total > 0), quatro = porcentagensDoFechamento(categoriasDoFechamento(cats), grupos);
+    for (const quantas of [3, 4, 5, 6, 7]) {
+      const lista = porcentagensDaLista(cats, quantas, grupos), visiveis = categoriasDoFechamento(cats, quantas);
+      assert.equal(lista.length, visiveis.length);
+      assert.deepEqual(lista.slice(0, Math.min(4, quantas, lista.length)), quatro.slice(0, Math.min(4, quantas, lista.length)));
+      assert.ok(lista.every(t => /^(<1|[1-9]\d*)%$/.test(t)), lista.join());
+      total++; somamCem += lista.reduce((s, t) => s + numero(t), 0) === 100;
+    }
+  }
+  assert.ok(somamCem / total > 0.97, `${somamCem} de ${total}`);
 });
 
 test('"100% do que você tinha" só quando foi tudo', () => {
@@ -67,7 +85,7 @@ test('"100% do que você tinha" só quando foi tudo', () => {
 // O que os pés da barra dizem que resta (ou o excedente, negativo) é sempre o "Disponível hoje".
 const resultadoDaBarra = u => Math.round((u.base + u.accBufferStart - u.divida - u.gastosHoje) * 100) / 100;
 test('"Uso do dia" parte da mesma conta de "Como chegamos aqui" e nunca promete mais que o disponível', () => {
-  const { calcStats, partesDoUso } = app('2027-01-11T12:00:00-03:00');
+  const { calcStats, partesDoUso, pedacosDoUso } = app('2027-01-11T12:00:00-03:00');
   assert.equal(typeof partesDoUso, 'function');
   const barra = (antes, hoje, entrada = 0) => {
     const s = calcStats(ciclo([gasto(antes, '2027-01-05'), gasto(hoje, '2027-01-11'), ...(entrada ? [tx('extra', entrada, '2027-01-11')] : [])]));
@@ -75,6 +93,9 @@ test('"Uso do dia" parte da mesma conta de "Como chegamos aqui" e nunca promete 
     assert.equal(resultadoDaBarra(u), s.disponivelHoje);
     const resta = Math.max(0, u.base - u.gastosHoje) + Math.max(0, u.accBufferStart - Math.max(0, u.gastosHoje - u.base));
     assert.equal(Math.round(resta * 100) / 100, Math.max(0, s.disponivelHoje)); // o que os pés da barra dizem que resta
+    const p = pedacosDoUso(u); // os pedaços desenhados fecham na mesma conta
+    assert.equal(Math.round((p.margemLivre + p.restante - p.excedente) * 100) / 100, s.disponivelHoje);
+    assert.ok(Object.values(p).every(v => v >= 0));
     return u;
   };
   // dívida maior que a cota: não resta nada, e o excedente é o "Saiu do plano" do painel (-160)
@@ -89,7 +110,7 @@ test('"Uso do dia" parte da mesma conta de "Como chegamos aqui" e nunca promete 
 
 test('a barra e o painel usam essa conta, sem outra ao lado', () => {
   const barra = componente('UsoDoDiaBar'), painel = componente('TelaPainel');
-  assert.ok(barra.includes('Math.max(0, divida + gastosHoje - totalCapacity)'));
+  assert.ok(barra.includes('= pedacosDoUso({ base, accBufferStart, gastosHoje, divida });'));
   assert.ok(painel.includes('<UsoDoDiaBar {...partesDoUso(stats, gastosHoje, entradasHoje)} />') && !painel.includes('accBufferStart'));
 });
 
@@ -190,8 +211,8 @@ test('antes de começar, o ciclo não dá cota nem margem, e o que é lançado f
 test('antes de começar, as telas dizem quando começa e não mostram o que depende de um dia', () => {
   const painel = componente('TelaPainel'), analise = componente('TelaAnalise');
   assert.ok(painel.includes('const semDia = encerrado || naoComecou;'));
-  for (const t of ["naoComecou ? 'O ciclo começa em' : encerrado", '{!semDia && (computador ? <div', '{contaAberta && !semDia && (', 'const lancados = lancamentosDoCiclo(state).filter(', "naoComecou || (encerrado && !(stats.totalGastos > 0)) ? ['resumo', 'lista']", '!naoComecou && <GraficoDoCiclo']) assert.ok(painel.includes(t), t);
-  assert.ok(analise.includes('const proximosDias = !stats.cicloEncerrado && !naoComecou && (') && analise.includes('const porDia = !naoComecou && <GraficoPorDia '));
+  for (const t of ["naoComecou ? 'O ciclo começa em' : encerrado", '{!semDia && (\n          <div', '{contaAberta && !semDia && (', 'const lancados = lancamentosDoCiclo(state).filter(', "const semGrafico = naoComecou || (encerrado && !(stats.totalGastos > 0))", "semGrafico ? ['resumo', 'lista']", '!naoComecou && <GraficoDoCiclo']) assert.ok(painel.includes(t), t);
+  assert.ok(analise.includes('const proximosDias = !encerrado && !naoComecou && ') && analise.includes('const porDia = !naoComecou && totalCat > 0 && <GraficoPorDia '));
   assert.equal(SCRIPT.split('Dia {stats.diaAtual} de').length, 1); // só por textoDoDiaDoCiclo
   assert.ok(componente('TelaEntrada').includes('minValue={minDate && minDate <= todayStr ? minDate : undefined}')); // hoje continua permitido
 });

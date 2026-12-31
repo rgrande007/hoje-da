@@ -30,10 +30,10 @@ const ficaramDeFora = n => n === 1
 // reaberta           pelo menu: a saída é voltar
 // erro               texto a mostrar, ou null
 // onDesistir         só quando a conta recusa os dados e repetir não adianta
-export function TelaTrazerDados({ T, email, resumo, contaTemDados, encerraAtual, pelaMetade, semCiclo, reaberta, ocupado, erro, resultado, onTrazer, onPular, onDesistir, onContinuar, onSair }) {
+export function TelaTrazerDados({ T, painel, email, resumo, contaTemDados, encerraAtual, pelaMetade, semCiclo, reaberta, ocupado, erro, resultado, onTrazer, onPular, onDesistir, onContinuar, onSair }) {
   if (resultado) {
     return (
-      <Moldura T={T} ancora={<Emoji T={T}>✅</Emoji>} titulo="Dados trazidos" apoio="Agora eles estão na sua conta, em qualquer aparelho.">
+      <Moldura T={T} painel={painel} ancora={<Emoji T={T}>✅</Emoji>} titulo="Dados trazidos" apoio="Agora eles estão na sua conta, em qualquer aparelho.">
         <Resumo T={T} resumo={resultado} />
         {resultado.ignorados > 0 && <p style={nota(T, 12)}>{ficaramDeFora(resultado.ignorados)}</p>}
         {resultado.saldoPendente === 'mantido_da_conta' && <p style={nota(T, 12)}>O saldo que já estava na sua conta foi mantido.</p>}
@@ -49,7 +49,7 @@ export function TelaTrazerDados({ T, email, resumo, contaTemDados, encerraAtual,
   const preso = pelaMetade && semCiclo;
   const sairEmbaixo = !preso || onDesistir; // preso, sair é a única outra saída, e fica no lugar do botão
   return (
-    <Moldura T={T} ancora={<Emoji T={T}>📦</Emoji>} titulo="Dados neste aparelho" apoio={apoio}>
+    <Moldura T={T} painel={painel} ancora={<Emoji T={T}>📦</Emoji>} titulo="Dados neste aparelho" apoio={apoio}>
       <Resumo T={T} resumo={resumo} andamento={ocupado} />
       {pelaMetade
         ? <p style={alerta(T)}>{preso ? 'Parte dos dados já está na sua conta. Termine de trazer para continuar.' : 'Parte dos dados já está na sua conta. Os valores podem estar incompletos.'}</p>
