@@ -5,10 +5,10 @@ import { criarApi, dadosDaConta, entrarComGoogle, sair, verificarAcesso } from '
 import { apagarCopia, chaveEstado, chaveFila, chaveImportando, guardarOrdem, lerOrdens, usuarioSalvo } from './dados/cache.js';
 import { conferirAcesso, decidirTela, faltaBaixar, proximaSituacao } from './dados/portao.js';
 import { avisoAntesDeImportarBackup, avisoAntesDeTrocarCiclo, cicloAtualSeraEncerrado, desistirDeTrazer, lembrarModo, lerOferta, modoLembrado, podeDesistir, pularImportacao, salvarModo, textoDoErro, trazerDados } from './dados/primeiroAcesso.js';
-import { avisoDeEnvio, avisoDeIgnorados, criarSincronizador, textoDoBloqueio } from './dados/sessaoSync.js';
+import { conferirDeTemposEmTempos, avisoDeEnvio, avisoDeIgnorados, criarSincronizador, textoDoBloqueio } from './dados/sessaoSync.js';
 import { prepararRestauracao } from './dados/sincronizar.js';
 import { supabase } from './dados/supabase.js';
-import { EmDuasPartes, TelaEspera, TelaLogin, TelaSemAcessoAoServidor } from './telas/TelaLogin.jsx';
+import { ContaAtual, EmDuasPartes, TelaEspera, TelaLogin, TelaSemAcessoAoServidor } from './telas/TelaLogin.jsx';
 import { TelaModoUso } from './telas/TelaModoUso.jsx';
 import { TelaTrazerDados } from './telas/TelaTrazerDados.jsx';
 // ─── Design tokens ────────────────────────────────────────────────────────────
@@ -264,6 +264,7 @@ function sanitizeState(parsed) {
                 : typeof t.descricao === 'number' ? String(t.descricao) : '';
     return true;
   });
+  delete parsed.vez; // da gravação (ver sessaoSync.js)
   parsed.transacoes  = limparTx(parsed.transacoes);
   parsed.valorMensal = Math.max(0, Number(parsed.valorMensal) || 0);
   parsed.diasDoMes   = Math.max(1, Math.round(Number(parsed.diasDoMes) || 1));
@@ -1712,7 +1713,7 @@ function NativeDatePicker({ label, value, onChange, minValue, maxValue, emLinha 
 // `anterior`: o último ciclo encerrado, de onde saem a duração e o início sugeridos; undefined no primeiro ciclo.
 // `sugerido`: o valor que já vem no campo, ou o que só é oferecido (ver valorSugerido).
 // `emJanela`: "Editar ciclo" fora do celular, em duas colunas numa Janela. O App decide.
-function TelaConfig({ emJanela = false, voltarRef, onIniciar, saldoAnterior = 0, onCancelar = null, initialConfig = null, anterior, sugerido = { valor: 0, oferta: 0 } }) {
+function TelaConfig({ emJanela = false, voltarRef, onIniciar, saldoAnterior = 0, onCancelar = null, initialConfig = null, anterior, sugerido = { valor: 0, oferta: 0 }, conta = null }) {
   const hoje = fmtDateKey(hojeDoApp());
   const [sugestao] = React.useState(() => periodoSugerido(anterior, hoje));
   const inicial = initialConfig
@@ -2079,6 +2080,7 @@ function TelaConfig({ emJanela = false, voltarRef, onIniciar, saldoAnterior = 0,
         {avisoDoSaldo}
         {cartaoDoValor}
         {cartaoDoPeriodo}
+        {conta}
       </div>
     </EmDuasPartes>
   );
@@ -2097,6 +2099,7 @@ function TelaConfig({ emJanela = false, voltarRef, onIniciar, saldoAnterior = 0,
         {avisoDaDivida}
         {previa}
         {cartaoDoPeriodo}
+        {conta}
       </div>
 
       {/* Preso ao pé da tela, como o "Confirmar" do lançamento; em tela baixa vem no fim do conteúdo */}
@@ -4500,7 +4503,8 @@ function ExemploDoDia({ painel = false }) {
   );
 }
 
-function OnboardingScreen({ onComecar }) {
+// `conta`: com login, de quem é e como sair, enquanto não há ciclo nem menu.
+function OnboardingScreen({ onComecar, conta }) {
   const { altura, largura } = useLayout();
   const duas = emDuasPartes(largura); // a mensagem e o botão de um lado, o exemplo do outro
   const baixa = altura < 720;
@@ -4525,6 +4529,7 @@ function OnboardingScreen({ onComecar }) {
         {mensagem}
         {depois}
         <div style={{ display: 'flex', maxWidth: 360, marginTop: 16 }}>{botao}</div>
+        {conta && <div style={{ display: 'flex' }}>{conta}</div>}
       </div>
     </EmDuasPartes>
   );
@@ -4537,6 +4542,7 @@ function OnboardingScreen({ onComecar }) {
       {mensagem}
       <ExemploDoDia />
       {depois}
+      {conta}
 
       <div style={{ display: 'flex', flexShrink: 0, ...(baixa && { position: 'sticky', bottom: 0, margin: '0 -16px', padding: '12px 16px', background: T.card, borderTop: T.border }) }}>
         {botao}
@@ -4866,22 +4872,22 @@ function Trilho({ tela, onChange, onLancar, onConta, contaAberta, pessoa, baixo 
 // Aberta pelo aviso do painel ou, antes do app, pela tela "Não foi possível abrir". `antesDeSeguir`: a
 // pessoa pediu para trocar ou apagar o ciclo, e o item recusado impede.
 function JanelaRecusa({ envio, antesDeSeguir, onTentar, onDescartar, onFechar }) {
-  const { item, botao, consequencia } = textoDoBloqueio(
+  const { titulo = 'Não foi possível enviar', motivo, item, botao, consequencia } = textoDoBloqueio(
     envio.bloqueada,
     { dinheiro: fmt, dia: d => new Date(d).toLocaleDateString('pt-BR') },
-    { junto: envio.lancamentosDoBloqueio, mudancaInteira: envio.mudancaInteira },
+    { junto: envio.lancamentosDoBloqueio, mudancaInteira: envio.mudancaInteira, semCiclo: envio.semCiclo },
   );
   return (
-    <Janela titulo="Não foi possível enviar" onFechar={onFechar} rodape={<>
-      <BotaoDeJanela data-foco-inicial principal onClick={onTentar}>Tentar de novo</BotaoDeJanela>
+    <Janela titulo={titulo} onFechar={onFechar} rodape={<>
+      {!motivo && <BotaoDeJanela data-foco-inicial principal onClick={onTentar}>Tentar de novo</BotaoDeJanela>}
       <BotaoDeJanela fundo={T.redLight} cor={T.redText} onClick={() => onDescartar(envio.bloqueada)} aria-describedby="recusa-consequencia">{botao}</BotaoDeJanela>
       <p id="recusa-consequencia" style={{ fontSize: T.fPeq, color: T.textSec, lineHeight: 1.45, textAlign: 'center' }}>{consequencia}</p>
       <BotaoDeJanela onClick={onFechar}>Fechar</BotaoDeJanela>
     </>}>
       <p style={{ fontSize: T.fTexto, color: T.textSec, lineHeight: 1.55, marginBottom: 12 }}>
-        {antesDeSeguir
+        {motivo ?? (antesDeSeguir
           ? 'Um item não pôde ser salvo. Resolva-o antes de encerrar ou apagar o ciclo:'
-          : 'Sua conta não aceitou este item, e o que veio depois dele está esperando:'}
+          : 'Sua conta não aceitou este item, e o que veio depois dele está esperando:')}
       </p>
       <div style={{ background: T.bgAlt, borderRadius: T.rP, padding: '12px 16px', fontSize: T.fTexto, fontWeight: 700, color: T.text, lineHeight: 1.4, overflowWrap: 'anywhere' }}>
         {item}
@@ -5025,8 +5031,13 @@ function estadoIniciado(state, emEdicao, { valorMensal, diasDoMes, dataInicio })
   };
 }
 
+// Reabre o ciclo como ele está em `state`: o que outra aba lançou, mudou ou apagou desde então não é desfeito.
 function estadoAoCancelar(state, anterior) {
-  return anterior ?? state;
+  if (!anterior?.cicloId || state.configurado) return anterior ?? state;
+  const fechado = (state.ciclosAnteriores || []).find(c => c.id === anterior.cicloId);
+  if (!fechado) return state; // apagado em outra aba
+  const { valorMensal, diasDoMes, dataInicio, transacoes } = fechado;
+  return { ...anterior, valorMensal, diasDoMes, dataInicio, transacoes, ciclosAnteriores: state.ciclosAnteriores.filter(c => c !== fechado), ...preferenciasDe(state) };
 }
 
 // `preparar`: com sessão, deixa os ids como o banco aceita (ver prepararRestauracao).
@@ -6156,13 +6167,24 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   React.useEffect(() => {
     if (!sinc) return;
     const largar = sinc.assinar(setEnvio);
-    const aoVoltar = () => { if (document.visibilityState === 'visible') sincronizar(); };
+    const aVista = () => document.visibilityState === 'visible';
+    const conferencia = conferirDeTemposEmTempos({ conferir: () => sincronizar({ leve: true }), podeConferir: () => aVista() && navigator.onLine !== false && !sinc.situacao().bloqueada });
+    const aoVoltar = () => { if (aVista()) sincronizar(); conferencia.avaliar(); };
+    const gestos = ['pointerdown', 'keydown'];
+    for (const g of gestos) window.addEventListener(g, conferencia.usou, { passive: true, capture: true });
+    window.addEventListener('online', conferencia.avaliar);
     sincronizar();
     window.addEventListener('online', sincronizar);
+    const deOutraAba = e => { if (sinc.mudouFora(e)) sincronizar(); };
+    window.addEventListener('storage', deOutraAba);
     document.addEventListener('visibilitychange', aoVoltar);
     return () => {
       largar();
+      conferencia.parar();
+      for (const g of gestos) window.removeEventListener(g, conferencia.usou, { capture: true });
+      window.removeEventListener('online', conferencia.avaliar);
       window.removeEventListener('online', sincronizar);
+      window.removeEventListener('storage', deOutraAba);
       document.removeEventListener('visibilitychange', aoVoltar);
     };
   }, []);
@@ -6201,15 +6223,45 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     if (novos) showSnackbar(avisoDeIgnorados(novos), null, null, 8000);
   }, [ignorados, snackbar, showMenu]);
 
-  async function sincronizar() {
-    const { estado, erro } = await sinc.sincronizarAgora();
+  // O que outro aparelho tinha mudado antes (ver avisoDoOutroAparelho). Também espera o aviso que estiver na tela.
+  const avisosDaConta = envio?.avisos || 0;
+  React.useEffect(() => {
+    if (!sinc || snackbar || showMenu || !avisosDaConta) return;
+    const texto = sinc.novosAvisos();
+    if (texto) showSnackbar(texto, null, null, 8000);
+  }, [avisosDaConta, snackbar, showMenu]);
+
+  // Antes de editar ou encerrar: confere a conta se faz mais de 10 segundos. Espera até 0,6 s; com a rede lenta, segue, e
+  // o que chegar depois entra quando der. `fn` recebe as ações do último desenho, já com o que foi baixado.
+  const acoesDaContaRef = React.useRef(null);
+  const conferindoRef = React.useRef(false);
+  async function comContaConferida(fn) {
+    if (conferindoRef.current) return; // toque duplo
+    if (sinc && navigator.onLine !== false && !sinc.situacao().bloqueada && sinc.conferidaHa() > 10000) {
+      const antes = telaRef.current;
+      conferindoRef.current = true;
+      await Promise.race([sincronizar(), new Promise(r => setTimeout(r, 600))]);
+      await new Promise(r => setTimeout(r, 50)); // o estado baixado é desenhado
+      conferindoRef.current = false;
+      if (telaRef.current !== antes) { // a pessoa já foi para outra tela, ou o ciclo acabou de ser encerrado em outro aparelho
+        if (telaRef.current === TELAS.config && antes !== TELAS.fechamento) showSnackbar('O ciclo já foi encerrado em outro aparelho.', null, null, 8000);
+        return;
+      }
+    }
+    fn(acoesDaContaRef.current);
+  }
+
+  // `leve`: só baixa tudo se algo mudou na conta (ver espiarConta).
+  async function sincronizar({ leve } = {}) {
+    const { estado, erro } = await sinc.sincronizarAgora({ leve });
     if (!estado) return erro;
     if (!podeTrocarEstado(telaRef.current, prevStateRef.current)) {
       trocaAdiadaRef.current = true;
-      return;
+      return erro;
     }
     baixadoRef.current = estado;
     setState(prev => sinc.podeSubstituir(prev) ? estado : prev);
+    return erro;
   }
 
   async function handleDescartar(operacao) {
@@ -6256,7 +6308,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   function update(fn) {
     setState(prev => {
       const next = fn(prev);
-      persistir(next);
+      if (!sinc) persistir(next); // com login, quem grava é o registro de cada estado novo
       return next;
     });
   }
@@ -6265,7 +6317,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
 
   // Salva e avisa se o navegador recusar (antes a falha passava em silêncio). Devolve se gravou.
   function persistir(next) {
-    const gravou = saveState(next, chave);
+    const gravou = sinc ? sinc.guardar(next) : saveState(next, chave);
     if (!gravou) showSnackbar(falhaAoGravar(), null, null, 6000);
     return gravou;
   }
@@ -6301,14 +6353,25 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     // isNovoCicloRef = true quando vem do fluxo "Novo ciclo" → não carregar transações antigas
     const isEditing = !isNovoCicloRef.current && prevStateRef.current?.configurado === true;
     if (isEditing && (bloqueadoSemInternet() || contaNaoConferida())) return;
-    // Outro aparelho pode ter encerrado este ciclo: gravar o reabriria. O formulário fecha, e o que foi
-    // baixado entra (ver trocaAdiadaRef).
-    if (isEditing && trocaAdiadaRef.current) {
-      handleCancelarNovoMes();
-      showSnackbar('Não foi salvo: sua conta mudou em outro aparelho. Confira o ciclo e edite de novo.', null, null, 8000);
-      return;
+    // Outra aba pode já ter iniciado o próximo, ou mudado o saldo que a tela somou ao valor.
+    const agora = sinc ? sinc.comAFila(state) : state;
+    if (agora !== state) {
+      setState(agora);
+      if (isEditing && !mesmoCiclo(state, agora)) {
+        prevStateRef.current = null;
+        setTela(agora.configurado ? telaDoCiclo : TELAS.config);
+        return showSnackbar('As alterações não foram salvas: este ciclo já foi encerrado em outra janela.', null, null, 8000);
+      }
+      if (!isEditing && agora.configurado) {
+        isNovoCicloRef.current = false;
+        prevStateRef.current = null;
+        setTela(telaDoCiclo);
+        return showSnackbar('O próximo ciclo já tinha sido iniciado em outra janela. Este é o ciclo atual.', null, null, 8000);
+      }
+      if ((agora.saldoAnterior || 0) !== (state.saldoAnterior || 0)) return showSnackbar('O saldo do ciclo anterior mudou em outra janela. Confira o valor antes de iniciar.', null, null, 8000);
     }
-    const next = estadoIniciado(state, isEditing ? prevStateRef.current : null, { valorMensal, diasDoMes, dataInicio });
+    // Se outro aparelho já encerrou este ciclo, o envio não o reabre, e a pessoa é avisada (ver gravacaoDe).
+    const next = estadoIniciado(agora, isEditing ? agora : null, { valorMensal, diasDoMes, dataInicio });
     if (!persistir(next)) return;
     haptic('success');
     isNovoCicloRef.current = false;
@@ -6337,8 +6400,10 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   const alternarModoRef = React.useRef(null);
   const ordensRef = React.useRef(null); // a ordem dos cartões do painel desde que o app abriu, mesmo se o aparelho não a guardou
   const filtrosDoHistoricoRef = React.useRef(null); // só valem até sair do Histórico
-  function handleEditar(item, returnTela = TELAS.historico) {
+  function handleEditar({ id }, returnTela = TELAS.historico) {
     if (bloqueadoSemInternet()) return;
+    const item = state.transacoes.find(t => t.id === id); // o de agora: a conta acabou de ser conferida
+    if (!item) return showSnackbar('Este lançamento não está mais no ciclo atual: ele foi apagado, ou o ciclo mudou, em outro aparelho.', null, null, 8000);
     const ids = [...scrollRef.current.querySelectorAll('[data-lancamento]')].map(e => e.dataset.lancamento);
     voltaDaEdicaoRef.current = { tela: returnTela, rolagem: scrollRef.current.scrollTop, id: String(item.id), ids };
     setEditReturnTela(returnTela); setEditandoItem(item); setTela(TELAS.editar);
@@ -6387,10 +6452,15 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   function handleNovoMes({ carregarSaldo }) {
     if (faltaTerminarDeTrazer()) return;
     if (contaNaoConferida()) { setShowNovoMes(false); return; }
-    const reset = estadoNovoCiclo(state, { carregarSaldo });
+    const agora = sinc ? sinc.comAFila(state) : state; // o que outra aba anotou pode ainda não estar na tela
+    if (agora !== state) {
+      setState(agora);
+      if (!mesmoCiclo(state, agora)) { baixadoRef.current = agora; return; } // outra aba já o encerrou: ver saiuDoCicloVisto
+    }
+    const reset = estadoNovoCiclo(agora, { carregarSaldo });
     if (!persistir(reset)) return; // a janela continua aberta, com o aviso dentro dela
     haptic('medium');
-    prevStateRef.current = state;
+    prevStateRef.current = agora;
     isNovoCicloRef.current = true;
     if (sinc && !sinc.jaBaixou()) trocaAdiadaRef.current = true; // ao terminar ou cancelar, confere a conta
     setState(reset); setShowNovoMes(false); setTela(TELAS.config);
@@ -6408,6 +6478,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
       setState(anterior);
       prevStateRef.current = null;
       setTela(telaDoCiclo);
+      if (!anterior.configurado) setTela(TELAS.config); // o ciclo foi apagado em outra aba
     }
   }
 
@@ -6491,12 +6562,12 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
 
   const renderTela = tela => {
     switch (tela) {
-      case TELAS.config:    return <TelaConfig emJanela={cicloEmJanela} voltarRef={voltarDoCicloRef} onIniciar={handleIniciar} saldoAnterior={state.saldoAnterior || 0} onCancelar={prevStateRef.current ? handleCancelarNovoMes : handleVoltarParaOnboarding} initialConfig={state.configurado ? state : null} anterior={state.ciclosAnteriores?.at(-1)} sugerido={valorSugerido(state.ciclosAnteriores)} />;
-      case TELAS.painel:    return <TelaPainel state={state} uid={uid} ordensRef={ordensRef} onAvisar={showSnackbar} modoOrganizar={modoOrganizar} setModoOrganizar={setModoOrganizar} alternarModoRef={alternarModoRef} onVerDia={abrirDia} flashType={flashType} onRegistrarGasto={() => abrirLancamento('gasto')} onAdicionarExtra={() => abrirLancamento('extra')} onHistorico={() => setTela(TELAS.historico)} botaoDaConta={botaoDaConta} onAnalise={() => setTela(TELAS.analise)} onEditar={item => handleEditar(item, TELAS.painel)} onExcluir={handleExcluir} onFechamento={() => { cicloVistoRef.current = state; setTelaDoFechamento(TELAS.painel); setTela(TELAS.fechamento); }} lembrarBackup={deveLembrarBackup(state, backupInfo, new Date(), Boolean(sinc))} onBackup={handleExportarDados} onAdiarBackup={handleAdiarBackup} avisoEnvio={envio ? avisoDeEnvio(envio, Date.now()) : null} onReenviar={envio?.bloqueada ? () => setShowRecusa(true) : handleReenviar} onTerminarDeTrazer={onTerminarDeTrazer} contaAberta={contaAberta} onAbrirConta={() => setContaAberta(true)} onFecharConta={() => setContaAberta(false)} />;
+      case TELAS.config:    return <TelaConfig key={state.configurado ? 'editar' : 'novo'} emJanela={cicloEmJanela} voltarRef={voltarDoCicloRef} onIniciar={handleIniciar} saldoAnterior={state.saldoAnterior || 0} onCancelar={prevStateRef.current ? handleCancelarNovoMes : handleVoltarParaOnboarding} initialConfig={state.configurado ? state : null} anterior={state.ciclosAnteriores?.at(-1)} sugerido={valorSugerido(state.ciclosAnteriores)} conta={contaSemCiclo()} />;
+      case TELAS.painel:    return <TelaPainel state={state} uid={uid} ordensRef={ordensRef} onAvisar={showSnackbar} modoOrganizar={modoOrganizar} setModoOrganizar={setModoOrganizar} alternarModoRef={alternarModoRef} onVerDia={abrirDia} flashType={flashType} onRegistrarGasto={() => abrirLancamento('gasto')} onAdicionarExtra={() => abrirLancamento('extra')} onHistorico={() => setTela(TELAS.historico)} botaoDaConta={botaoDaConta} onAnalise={() => setTela(TELAS.analise)} onEditar={item => comContaConferida(a => a.handleEditar(item, TELAS.painel))} onExcluir={handleExcluir} onFechamento={() => { cicloVistoRef.current = state; setTelaDoFechamento(TELAS.painel); setTela(TELAS.fechamento); }} lembrarBackup={deveLembrarBackup(state, backupInfo, new Date(), Boolean(sinc))} onBackup={handleExportarDados} onAdiarBackup={handleAdiarBackup} avisoEnvio={envio ? avisoDeEnvio(envio, Date.now()) : null} onReenviar={envio?.bloqueada ? () => setShowRecusa(true) : handleReenviar} onTerminarDeTrazer={onTerminarDeTrazer} contaAberta={contaAberta} onAbrirConta={() => setContaAberta(true)} onFecharConta={() => setContaAberta(false)} />;
       case TELAS.fechamento: return <TelaFechamentoCiclo state={state} onVerDia={abrirDia} onNovoMes={pedirNovoCiclo} onHistorico={() => setTela(TELAS.historico)} onVoltar={() => setTela(telaDoFechamento)} />;
       case TELAS.gasto:     return <TelaEntrada state={state} emJanela={formEmJanela} voltarRef={voltarDoFormularioRef} tipo="gasto"  minDate={state.dataInicio ? fmtDateKey(inicioDoCiclo(state.dataInicio)) : null} onSalvar={v => handleEntrada('gasto', v)}  onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setTela(editReturnTela); }} />;
       case TELAS.extra:     return <TelaEntrada state={state} emJanela={formEmJanela} voltarRef={voltarDoFormularioRef} tipo="extra"  minDate={state.dataInicio ? fmtDateKey(inicioDoCiclo(state.dataInicio)) : null} onSalvar={v => handleEntrada('extra', v)}  onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setTela(editReturnTela); }} />;
-      case TELAS.historico: return <TelaHistorico state={state} onExcluir={handleExcluir} onEditar={handleEditar} botaoDaConta={botaoDaConta} memoria={filtrosDoHistoricoRef} />;
+      case TELAS.historico: return <TelaHistorico state={state} onExcluir={handleExcluir} onEditar={item => comContaConferida(a => a.handleEditar(item))} botaoDaConta={botaoDaConta} memoria={filtrosDoHistoricoRef} />;
       case TELAS.analise:    return <TelaAnalise state={state} onRegistrarGasto={() => abrirLancamento('gasto')} onVerDia={abrirDia} botaoDaConta={botaoDaConta} onPlanejar={abrirPlanejar} />;
       case TELAS.editar:    return <TelaEntrada state={state} emJanela={formEmJanela} voltarRef={voltarDoFormularioRef} tipo={editandoItem?.tipo || 'gasto'} initialData={editandoItem} minDate={state.dataInicio ? fmtDateKey(inicioDoCiclo(state.dataInicio)) : null} onSalvar={handleSalvarEdicao} onExcluir={handleExcluirNaEdicao} onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setEditandoItem(null); setTela(editReturnTela); }} />;
       default: return null;
@@ -6690,6 +6761,12 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     showSnackbar(...aviso);
   }, [noFormulario]);
 
+  acoesDaContaRef.current = { handleEditar, handleEditarCiclo, verFechamento, confirmarNovoMes };
+
+  // Sem ciclo não há menu: quem entrou com a conta errada sai por aqui.
+  const contaSemCiclo = semLinha => onSair && !state.configurado && !prevStateRef.current
+    ? <ContaAtual T={T} email={pessoa?.email} onSair={pedirSaida} noFundo semLinha={semLinha} /> : null;
+
   // Com trilho, a foto fica no rodapé dele
   const botaoDaConta = layout.formato === 'celular' ? <BotaoDaConta pessoa={pessoa} onAbrir={() => setShowMenu(true)} /> : null;
 
@@ -6708,7 +6785,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
             {/* sempre presente: se este <div> sumisse ao redimensionar a janela, a tela seria remontada */}
             <div style={{ height: '100%', paddingRight: comTrilho ? 'env(safe-area-inset-right)' : 0, margin: '0 auto', maxWidth: larguraDoConteudo(layout.formato, onboardingVisto ? fundo ?? telaMostrada : 'boasVindas', layout.largura) === 560 ? 560 : 'none' }}>
               {!onboardingVisto ? (
-                <OnboardingScreen onComecar={handleOnboardingVisto} />
+                <OnboardingScreen onComecar={handleOnboardingVisto} conta={contaSemCiclo(true)} />
               ) : (
                 // com `key`: abrir a janela não remonta a tela de baixo, e mudar de formato não remonta o formulário
                 <>
@@ -6721,7 +6798,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
           {comBarra && <TabBar tela={tela} onChange={setTela} />}
           {onboardingVisto && (
             <>
-              {showNovoMes && <DialogReiniciar onConfirmar={confirmarNovoMes} onCancelar={() => setShowNovoMes(false)} saldoRestante={calcStats(state).saldoTotalRestante} />}
+              {showNovoMes && <DialogReiniciar onConfirmar={opcoes => comContaConferida(a => a.confirmarNovoMes(opcoes))} onCancelar={() => setShowNovoMes(false)} saldoRestante={calcStats(state).saldoTotalRestante} />}
               {showNotif && <DialogNotificacoes onFechar={() => setShowNotif(false)} />}
               {aberto.planejar && <JanelaPlanejar state={state} voltarRef={voltarDoPlanejarRef} onSalvar={handleSalvarPlano} onFechar={fecharPlanejar} />}
               {showMenu && (
@@ -6736,9 +6813,9 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
                     </div>
                   )}
                   {[
-                    { label: 'Editar ciclo', sub: 'Mudar o valor ou as datas do ciclo atual', icone: 'lapis', action: () => { setShowMenu(false); setOrigemDoCiclo(abaAtual); handleEditarCiclo(); if (prevStateRef.current === state) voltaDoCicloRef.current = { tela: abaAtual, rolagem: scrollRef.current.scrollTop }; }, danger: false },
+                    { label: 'Editar ciclo', sub: 'Mudar o valor ou as datas do ciclo atual', icone: 'lapis', action: () => { setShowMenu(false); setOrigemDoCiclo(abaAtual); comContaConferida(a => { a.handleEditarCiclo(); if (prevStateRef.current) voltaDoCicloRef.current = { tela: abaAtual, rolagem: scrollRef.current.scrollTop }; }); }, danger: false },
                     { label: 'Planejar', sub: 'Quanto gastar em cada categoria', icone: 'alvo', action: () => { setShowMenu(false); abrirPlanejar(); }, danger: false },
-                    { label: 'Novo ciclo', sub: 'Ver o resumo do ciclo atual e começar outro', icone: 'repetir', action: () => { setShowMenu(false); verFechamento(); }, danger: false },
+                    { label: 'Novo ciclo', sub: 'Ver o resumo do ciclo atual e começar outro', icone: 'repetir', action: () => { setShowMenu(false); comContaConferida(a => a.verFechamento()); }, danger: false },
                     { label: 'Lembretes diários', sub: getNotifConfig().ativo ? 'Lembrete ativo' : 'Ativar notificações', icone: 'sino', action: () => { setShowMenu(false); setShowNotif(true); }, danger: false },
                     { label: 'Movimento', sub: comMovimento ? 'Animações ligadas' : 'Animações desligadas', icone: 'onda', action: () => { haptic('light'); mudarMovimento(!comMovimento); setComMovimento(!comMovimento); }, ligada: comMovimento, danger: false },
                     { label: 'Guardar uma cópia', sub: 'Baixar um arquivo com todos os seus dados', icone: 'baixar', action: () => { setShowMenu(false); handleExportarDados(); }, danger: false },
@@ -6887,7 +6964,7 @@ function TrazerDados({ painel, api, sinc, uid, email, oferta, reaberta, aoRecusa
   React.useEffect(() => { if (falha) aoSaberSeDesiste(daParaDesistir); }, [falha, daParaDesistir]);
 
   return <>
-    <TelaTrazerDados T={T} painel={painel} email={email} resumo={oferta.resumo} contaTemDados={Boolean(conta?.configurado || conta?.ciclosAnteriores.length)} encerraAtual={cicloAtualSeraEncerrado(oferta.estado, conta, uid)}
+    <TelaTrazerDados T={T} painel={painel} email={email} resumo={oferta.resumo} confirmar={oferta.confirmar} contaTemDados={Boolean(conta?.configurado || conta?.ciclosAnteriores.length)} encerraAtual={cicloAtualSeraEncerrado(oferta.estado, conta, uid)}
       pelaMetade={oferta.interrompida} semCiclo={!temCiclo} reaberta={reaberta} ocupado={ocupado} erro={falha && textoDoErro(falha.erro, falha.bloqueada, daParaDesistir)} resultado={resultado}
       onDesistir={daParaDesistir ? desistir : undefined}
       onTrazer={trazer} onPular={() => onFim(pularImportacao(localStorage, uid))} onContinuar={() => onFim(false)} onSair={pedirSaida} />

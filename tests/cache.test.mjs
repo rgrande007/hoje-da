@@ -37,9 +37,9 @@ test('usuarioSalvo devolve null sem sessão, com texto ilegível ou sem armazena
 });
 
 test('apagarCopia leva estado, fila e base da pessoa, e só dela', () => {
-  const sobra = [chaveEstado(B), chaveFila(B), chaveBase(B), chaveIgnorados(B), CHAVE_SESSAO, 'orcamento_diario_v6'];
-  const dados = new Map([chaveEstado(A), chaveFila(A), chaveFila(A) + '_corrompida', chaveBase(A), chaveIgnorados(A), ...sobra].map(k => [k, 'x']));
-  apagarCopia({ removeItem: k => dados.delete(k) }, A);
+  const sobra = [chaveEstado(B), chaveFila(B), chaveFila(B) + ':0001:x', chaveBase(B), chaveIgnorados(B), CHAVE_SESSAO, 'orcamento_diario_v6'];
+  const dados = new Map([chaveEstado(A), chaveFila(A), chaveFila(A) + '_corrompida', chaveFila(A) + ':0001:x', chaveBase(A), chaveIgnorados(A), ...sobra].map(k => [k, 'x']));
+  apagarCopia({ removeItem: k => dados.delete(k), key: i => [...dados.keys()][i], get length() { return dados.size; } }, A);
   assert.deepEqual([...dados.keys()], sobra);
 });
 

@@ -73,6 +73,18 @@ test('listar usa uma ordem estável', async () => {
   assert.deepEqual(cliente.pedidos.map(p => p.ordem), [['inicio', 'id'], ['data', 'seq']]);
 });
 
+test('listar pede só as colunas que o app usa e, se for o caso, os lançamentos de um ciclo', async () => {
+  const cliente = clienteFalso(servidor([], 1000));
+  const api = criarApi(cliente);
+  await api.listar('ciclos');
+  await api.listar('lancamentos', { ciclo: 'c1' });
+  const [ciclos, lancamentos] = cliente.pedidos.map(p => p.args);
+  assert.equal(ciclos.select[0], 'id,inicio,dias,valor_livre_centavos,encerrado_em,total_gastos_centavos,total_entradas_centavos,saldo_final_centavos,criado_em');
+  assert.equal(ciclos.eq, undefined);
+  assert.equal(lancamentos.select[0], 'id,ciclo_id,tipo,valor_centavos,categoria,descricao,data,origem,seq');
+  assert.deepEqual(lancamentos.eq, ['ciclo_id', 'c1']);
+});
+
 test('salvar envia em partes de 500, por id', async () => {
   const cliente = clienteFalso(() => ({}));
   const todas = linhas(1201);
@@ -80,6 +92,23 @@ test('salvar envia em partes de 500, por id', async () => {
   assert.deepEqual(cliente.pedidos.map(p => p.args.upsert[0].length), [500, 500, 201]);
   assert.deepEqual(cliente.pedidos.flatMap(p => p.args.upsert[0]), todas);
   assert.ok(cliente.pedidos.every(p => p.args.upsert[1].onConflict === 'id'));
+});
+
+test('inserir não mexe no que já existe, e diz o que entrou', async () => {
+  const cliente = clienteFalso(() => ({ data: [{ id: 'id-1' }] }));
+  assert.deepEqual(await criarApi(cliente).inserir('ciclos', linhas(2)), ['id-1']);
+  assert.deepEqual(cliente.pedidos[0].args.upsert[1], { onConflict: 'id', ignoreDuplicates: true });
+});
+
+test('atualizar troca só as colunas pedidas, sem criar, e diz o que existia', async () => {
+  const cliente = clienteFalso(({ args }) => ({ data: args.in[1].slice(0, 1).map(id => ({ id })) }));
+  const ids = linhas(150).map(l => l.id);
+  assert.deepEqual(await criarApi(cliente).atualizar('ciclos', ids, { dias: 5 }, { se: { encerrado_em: null } }), ['id-0', 'id-100']);
+  assert.deepEqual(cliente.pedidos.map(p => [p.args.update, p.args.is, p.args.upsert]), Array(2).fill([[{ dias: 5 }], ['encerrado_em', null], undefined]));
+  await criarApi(cliente).atualizar('lancamentos', ids.slice(0, 1), { ciclo_id: 'b' }, { se: { ciclo_id: 'a' } });
+  assert.deepEqual(cliente.pedidos.at(-1).args.eq, ['ciclo_id', 'a']);
+  await criarApi(cliente).atualizar('lancamentos', ids.slice(0, 1), { categoria: null });
+  assert.equal(cliente.pedidos.at(-1).args.is, undefined);
 });
 
 test('apagar envia em partes pequenas: os ids vão no endereço do pedido', async () => {

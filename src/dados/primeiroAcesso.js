@@ -30,6 +30,15 @@ function responder(armazenamento, uid, resposta) {
   }
 }
 
+// Qualquer resposta, "Começar sem eles" inclusive: o aparelho é usado por mais de uma pessoa.
+function outraPessoaRespondeu(armazenamento, uid) {
+  for (let i = 0; i < armazenamento.length; i++) {
+    const chave = armazenamento.key(i);
+    if ([chaveImportacao, chaveImportando].some(de => chave.startsWith(de('')) && chave !== de(uid))) return true;
+  }
+  return [...(semGravar.get(armazenamento)?.keys() ?? [])].some(outra => outra !== uid);
+}
+
 // Também conta quem começou e parou no meio: os dados já são de alguém.
 function outraPessoaTrouxe(armazenamento, uid) {
   for (let i = 0; i < armazenamento.length; i++) {
@@ -62,12 +71,13 @@ function guardarPreparo(armazenamento, uid, preparo) {
 //   estado        o que será importado: o preparo guardado, se uma tentativa parou no meio
 //   interrompida  se é esse o caso: a conta pode ter só uma parte, e o painel lembra disso até terminar.
 //                 Quem desistiu não precisa terminar, mas o preparo continua valendo se tentar de novo
-//   automatica    a tela aparece sozinha; senão, só pelo menu: a pessoa já respondeu, ou outra pessoa já
-//                 trouxe estes dados, que então devem ser dela
+//   automatica    a tela aparece sozinha; senão, só pelo menu: a pessoa já respondeu, ou outra respondeu neste aparelho
+//   confirmar     perguntar se os dados são dela antes de mostrar qualquer coisa deles: podem ser da outra pessoa
 export function lerOferta(armazenamento, uid, lerCopia) {
   const resposta = lerResposta(armazenamento, uid);
   if (resposta === 'feita') return null;
   const preparo = lerPreparo(armazenamento, uid);
+  const confirmar = !preparo && outraPessoaRespondeu(armazenamento, uid); // quem parou no meio precisa poder terminar
   const estado = preparo ?? lerCopia();
   if (!estado) return null;
   const { lancamentos, ciclos, periodo } = resumoLocal(estado);
@@ -76,7 +86,8 @@ export function lerOferta(armazenamento, uid, lerCopia) {
     estado,
     resumo: { lancamentos, ciclosAnteriores: ciclos - (estado.configurado ? 1 : 0), periodo },
     interrompida: Boolean(preparo) && resposta !== 'desistida',
-    automatica: !resposta && (Boolean(preparo) || !outraPessoaTrouxe(armazenamento, uid)),
+    automatica: !resposta && !confirmar,
+    confirmar,
   };
 }
 

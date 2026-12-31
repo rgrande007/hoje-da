@@ -2,12 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chaveBase, chaveEstado, chaveFila, chaveImportacao } from '../src/dados/cache.js';
+import { criarFila } from '../src/dados/fila.js';
 import { preferenciasDoEstado, preferenciasDoPerfil } from '../src/dados/converter.js';
 import { calcularOperacoes } from '../src/dados/fila.js';
 import { lerOferta, trazerDados } from '../src/dados/primeiroAcesso.js';
 import { avisoDeEnvio, criarSincronizador, textoDoBloqueio } from '../src/dados/sessaoSync.js';
 import { prepararRestauracao } from '../src/dados/sincronizar.js';
-import { apiFalsa, falharEm, memoria, semRede } from './apoio-sync.mjs';
+import { apiFalsa, falharEm, memoria, semRede, guardado } from './apoio-sync.mjs';
 
 const uid = '00000000-0000-4000-8000-00000000000a';
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -16,7 +17,6 @@ const tx = n => ({ id: id(n), tipo: 'gasto', valor: 10, descricao: `t${n}`, cate
 const ciclo = (transacoes = [], extra = {}) => ({
   configurado: true, cicloId: id(900), valorMensal: 3000, diasDoMes: 30, dataInicio: '2026-12-01T03:00:00.000Z', transacoes, ciclosAnteriores: [], ...extra,
 });
-const guardado = (arm, chave) => JSON.parse(arm.getItem(chave));
 const parar = () => new Promise(r => setTimeout(r));
 const PLANO = { planejadoCategorias: { comer_fora: 150, lazer: 80.5 }, gruposCategorias: { pets: 'desejos' } };
 const NO_BANCO = { planejado_categorias: { comer_fora: 15000, lazer: 8050 }, grupos_categorias: { pets: 'desejos' } };
@@ -142,7 +142,7 @@ test('descartar um saldo ou um lançamento recusado mantém o planejado e a oper
   assert.match(textoDoBloqueio(bloqueada, {}).item, /saldo do ciclo anterior/);
   const { depois } = await ap.sinc.descartarBloqueada(bloqueada);
   assert.deepEqual([depois.saldoAnterior, doEstado(depois)], [50, PLANO]);
-  assert.deepEqual(guardado(ap.arm, chaveFila(uid)).map(o => Object.keys(o.linha)[0]), ['planejado_categorias', 'grupos_categorias']);
+  assert.deepEqual(criarFila(ap.arm, chaveFila(uid)).ler().map(o => Object.keys(o.linha)[0]), ['planejado_categorias', 'grupos_categorias']);
 
   const outro = await aparelho({ estado: ciclo([tx(1)], PLANO) });
   outro.api.falha = falharEm('salvar', 'lancamentos', recusada());
@@ -313,7 +313,7 @@ test('descartar uma cópia recusada mantém a mudança do planejado que já espe
   assert.equal(s.mudancaInteira, true);
   const { depois } = await ap.sinc.descartarBloqueada(s.bloqueada);
   assert.deepEqual(doEstado(depois), { planejadoCategorias: { comer_fora: 150, lazer: 50 }, gruposCategorias: { pets: 'desejos' } });
-  assert.deepEqual(guardado(ap.arm, chaveFila(uid)).map(o => o.linha), [{ planejado_categorias: { lazer: 5000 } }, { grupos_categorias: { pets: 'desejos' } }]);
+  assert.deepEqual(criarFila(ap.arm, chaveFila(uid)).ler().map(o => o.linha), [{ planejado_categorias: { lazer: 5000 } }, { grupos_categorias: { pets: 'desejos' } }]);
   api.falha = api.semColunas = null;
   await ap.sincronizar();
   assert.deepEqual(colunas(await api.lerPerfil()), { planejado_categorias: { comer_fora: 15000, lazer: 5000 }, grupos_categorias: { pets: 'desejos' } });

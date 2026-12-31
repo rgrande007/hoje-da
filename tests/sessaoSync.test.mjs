@@ -4,10 +4,12 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { chaveBase, chaveEstado, chaveFila } from '../src/dados/cache.js';
+import { apagarFila, criarFila } from '../src/dados/fila.js';
+import { idDoProximo } from '../src/dados/consertar.js';
 import { estadoParaLinhas } from '../src/dados/converter.js';
 import { avisoDeEnvio, avisoDeIgnorados, criarSincronizador, textoDoBloqueio } from '../src/dados/sessaoSync.js';
 import { baixarEstado } from '../src/dados/sincronizar.js';
-import { apiFalsa, falharEm, memoria, semRede } from './apoio-sync.mjs';
+import { apiFalsa, falharEm, memoria, semRede, guardado } from './apoio-sync.mjs';
 
 const uid = '00000000-0000-4000-8000-00000000000a';
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -21,7 +23,6 @@ const ciclo = (transacoes = [], extra = {}) => ({
 });
 
 const recusa = () => Object.assign(new Error('row-level security'), { code: '42501' });
-const guardado = (arm, chave) => JSON.parse(arm.getItem(chave));
 const parar = () => new Promise(r => setTimeout(r)); // deixa terminar o envio que registrarMudanca dispara
 const linhasDe = async api => estadoParaLinhas(await baixarEstado(api));
 const mutacoes = api => api.chamadas.filter(c => /salvar|apagar/.test(c.metodo)).map(c => [c.metodo, c.tabela, c.ids.length]);
@@ -109,7 +110,7 @@ test('com a fila por enviar não baixa nada', async () => {
     ap.api.falha = falharEm('salvar', 'lancamentos', erro);
     await ap.mudar(ciclo([A2, A1]));
     assert.deepEqual(await ap.sincronizar(), { estado: null, erro });
-    assert.ok(!ap.api.chamadas.some(c => c.metodo === 'listar'));
+    assert.ok(!ap.api.chamadas.some(c => c.metodo === 'listar' && c.tabela === 'lancamentos'));
     assert.equal(ap.estado.transacoes.length, 2);
   }
 });
@@ -205,7 +206,8 @@ test('app fechado sem rede: ao reabrir, a fila continua e é enviada', async () 
 
 test('app fechado depois de salvar e antes de registrar: a reabertura encontra a mudança', async () => {
   const ap = await aparelho({ estado: ciclo([A1]) });
-  ap.arm.setItem(chaveEstado(uid), JSON.stringify(ciclo([A2])));
+  const { vez } = JSON.parse(ap.arm.getItem(chaveBase(uid)));
+  ap.arm.setItem(chaveEstado(uid), JSON.stringify({ ...ciclo([A2]), vez }));
   const depois = await aparelho({ api: ap.api, arm: ap.arm, estado: guardado(ap.arm, chaveEstado(uid)) });
   await depois.sincronizar();
   assert.deepEqual([...ap.api.tabelas.lancamentos.keys()], [A2.id]);
@@ -215,7 +217,7 @@ test('app fechado depois de salvar e antes de registrar: a reabertura encontra a
 test('fila que não pôde ser gravada: nada é baixado por cima e a mudança vai na tentativa seguinte', async () => {
   const ap = await aparelho({ estado: ciclo([A1]) });
   const setItem = ap.arm.setItem;
-  ap.arm.setItem = (k, v) => { if (k === chaveFila(uid)) throw new Error('cheio'); setItem(k, v); };
+  ap.arm.setItem = (k, v) => { if (k.startsWith(chaveFila(uid))) throw new Error('cheio'); setItem(k, v); };
   await ap.mudar(ciclo([A2, A1]));
   assert.equal((await ap.sincronizar()).estado, null);
   assert.equal(ap.sinc.situacao().pendentes, 1);
@@ -343,7 +345,7 @@ test('avisoDeEnvio', () => {
 
 // ─── Envio recusado: a pessoa pode descartar ────────────────────────────────
 const recusarId = alvo => c => c.metodo === 'salvar' && c.ids.includes(alvo) ? recusa() : null;
-const filaDe = ap => guardado(ap.arm, chaveFila(uid));
+const filaDe = ap => criarFila(ap.arm, chaveFila(uid)).ler();
 
 // O app aplica o estado devolvido, que passa de novo por registrarMudanca.
 async function descartar(ap) {
@@ -543,7 +545,7 @@ test('cancelar o novo ciclo que não coube na fila não o envia depois', async (
   const ap = await aparelho({ estado: ciclo([A1]) });
   const anterior = ap.estado;
   const setItem = ap.arm.setItem;
-  ap.arm.setItem = (k, v) => { if (k === chaveFila(uid)) throw new Error('cheio'); setItem(k, v); };
+  ap.arm.setItem = (k, v) => { if (k.startsWith(chaveFila(uid))) throw new Error('cheio'); setItem(k, v); };
   await ap.mudar(encerrarDe(anterior));
   assert.equal(ap.sinc.situacao().pendentes, 1);
   await ap.mudar(anterior);
@@ -681,6 +683,7 @@ test('operações anotadas antes de existir o número da mudança valem uma a um
   await ap.mudar(ciclo([tx(7)], { cicloId: id(902) }));
   const semNumero = filaDe(ap).map(({ mudanca, ...op }) => op);
   assert.ok(filaDe(ap).every(op => op.mudanca && op.mudanca === filaDe(ap)[0].mudanca));
+  apagarFila(ap.arm, chaveFila(uid));
   ap.arm.setItem(chaveFila(uid), JSON.stringify(semNumero));
   await ap.sincronizar();
   assert.equal(ap.sinc.situacao().mudancaInteira, false);
@@ -802,7 +805,7 @@ test('envio que falha com a fila vazia não faz o download ser repetido sem para
 
 // ─── Encerrar o ciclo que a pessoa estava vendo, e nenhum outro ─────────────
 const { SCRIPT, carregar } = createRequire(import.meta.url)('./extrair.js');
-const doApp = carregar(['emCentavos', 'calcStats', 'arquivarCiclo', 'preferenciasDe', 'estadoNovoCiclo', 'mesmoCiclo', 'fmtDateKey', 'diaDoApp', 'hojeDoApp', 'inicioDoCiclo', 'janelaDoCiclo', 'lancamentosDoCiclo']);
+const doApp = carregar(['emCentavos', 'calcStats', 'arquivarCiclo', 'preferenciasDe', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'comLancamentosDepoisDoFim', 'ultimoDiaDoCiclo', 'somarDias', 'mesmoCiclo', 'fmtDateKey', 'diaDoApp', 'hojeDoApp', 'inicioDoCiclo', 'janelaDoCiclo', 'lancamentosDoCiclo']);
 const trecho = (de, ate) => { const i = SCRIPT.indexOf(de); assert.ok(i >= 0, de); return SCRIPT.slice(i, SCRIPT.indexOf(ate, i)); };
 // "Iniciar próximo ciclo" na janela "Novo ciclo": as funções do App, com o resumo aberto em `visto` e o estado de agora em `state`
 function confirmar(visto, state, sinc) {
@@ -858,4 +861,222 @@ test('o mesmo ciclo encerra normalmente: com lançamento ou edição de outro ap
   assert.deepEqual(confirmar(local, { ...local, dataInicio: '2026-12-21T03:00:00.000Z' }, null).gravou, []);
   // o ciclo que acabou de ganhar o id continua sendo o mesmo
   assert.equal(doApp.mesmoCiclo(local, ciclo([A1])), true);
+});
+
+// ─── Duas abas do mesmo aparelho ────────────────────────────────────────────
+// `ap.arm` é um só; cada aba tem o seu sincronizador e o estado que ela mostra.
+async function duasAbas() {
+  const a = await aparelho({ estado: ciclo([A1]) });
+  const b = await aparelho({ api: a.api, arm: a.arm, estado: a.estado });
+  return [a, b];
+}
+const idsDe = estado => estado.transacoes.map(t => t.id).sort();
+
+test('duas abas sem internet: a segunda a lançar não apaga o que a primeira lançou, nem no aparelho nem na conta', async () => {
+  const [a, b] = await duasAbas();
+  a.api.falha = semRede;
+  await a.mudar(ciclo([A2, A1]));
+  await b.mudar(ciclo([tx(3), A1]));
+  assert.deepEqual(idsDe(b.estado), [A1.id, A2.id, id(3)].sort(), 'b mostra o que a lançou');
+  assert.deepEqual(idsDe(guardado(a.arm, chaveEstado(uid))), [A1.id, A2.id, id(3)].sort());
+  await a.sincronizar();
+  assert.deepEqual(idsDe(a.estado), [A1.id, A2.id, id(3)].sort(), 'a mostra o que b lançou, ainda sem internet');
+  assert.equal(a.sinc.jaBaixou(), false, 'não veio da conta');
+  a.api.falha = null;
+  await a.sincronizar();
+  await b.sincronizar();
+  assert.deepEqual([...a.api.tabelas.lancamentos.keys()].sort(), [A1.id, A2.id, id(3)].sort());
+  assert.deepEqual([idsDe(a.estado), idsDe(b.estado)], [[A1.id, A2.id, id(3)].sort(), [A1.id, A2.id, id(3)].sort()]);
+});
+
+test('aberto com o estado de uma aba e a base da outra: o que falta não vira exclusão', async () => {
+  const [a, b] = await duasAbas();
+  await a.mudar(ciclo([A2, A1]));
+  await b.sincronizar();
+  const daOutra = a.arm.getItem(chaveBase(uid)); // com A2
+  await b.mudar(ciclo([A1, tx(3)].concat(A2)));
+  a.arm.setItem(chaveEstado(uid), JSON.stringify({ ...ciclo([tx(3), A1]), vez: 'outra-aba' })); // gravado por uma aba atrasada, fechada em seguida
+  a.arm.setItem(chaveBase(uid), daOutra);
+  const depois = await aparelho({ api: a.api, arm: a.arm, estado: guardado(a.arm, chaveEstado(uid)) });
+  await depois.sincronizar();
+  assert.deepEqual([...a.api.tabelas.lancamentos.keys()].sort(), [A1.id, A2.id, id(3)].sort());
+  assert.deepEqual(idsDe(depois.estado), [A1.id, A2.id, id(3)].sort());
+});
+
+test('o app registra um estado montado antes de receber o que outra aba anotou: nada é apagado', async () => {
+  const [a, b] = await duasAbas();
+  a.api.falha = semRede;
+  await a.mudar(ciclo([A2, A1]));
+  b.sinc.guardar(ciclo([tx(3), A1]));
+  b.estado = b.sinc.registrarMudanca(ciclo([tx(3), A1])); // o mesmo conteúdo, em outro objeto
+  assert.deepEqual(idsDe(b.estado), [A1.id, A2.id, id(3)].sort());
+  assert.deepEqual(criarFila(a.arm, chaveFila(uid)).ler().map(op => op.tipo), ['salvar', 'salvar']);
+});
+
+test('guardar anota na hora, e o próximo desenho do app não anota de novo', async () => {
+  const { arm, api, sinc } = await aparelho({ estado: ciclo([A1]) });
+  api.falha = semRede;
+  const novo = ciclo([{ ...A2, id: 1700000000000 }, A1]); // id antigo: o definitivo é sorteado
+  assert.equal(sinc.guardar(novo), true);
+  const [op] = criarFila(arm, chaveFila(uid)).ler();
+  const estado = sinc.registrarMudanca(novo);
+  assert.equal(sinc.situacao().pendentes, 1);
+  assert.ok(estado.transacoes.some(t => t.id === op.linha.id));
+  const { setItem } = arm;
+  arm.setItem = () => { throw new Error('cheio'); };
+  assert.equal(sinc.guardar(ciclo([A1])), false);
+  arm.setItem = setItem;
+  assert.equal(sinc.situacao().pendentes, 1);
+});
+
+test('duas abas: apagar, editar e trocar de ciclo numa delas chega à outra pela fila', async () => {
+  const [a, b] = await duasAbas();
+  a.api.falha = semRede;
+  await a.mudar(ciclo([{ ...A1, valor: 5 }]));
+  await b.mudar(ciclo([A2, A1]));
+  assert.equal(b.estado.transacoes.find(t => t.id === A1.id).valor, 5);
+  await a.sincronizar();
+  await a.mudar({ ...a.estado, transacoes: a.estado.transacoes.filter(t => t.id !== A1.id) });
+  await b.sincronizar();
+  assert.deepEqual(idsDe(b.estado), [A2.id]);
+  assert.equal(b.sinc.registrarMudanca(b.estado), b.estado, 'e não gera nada');
+  assert.equal(b.sinc.situacao().pendentes, a.sinc.situacao().pendentes);
+});
+
+test('duas abas: com o formulário aberto, o que outra aba lançou continua sendo oferecido até entrar', async () => {
+  const [a, b] = await duasAbas();
+  a.api.falha = semRede;
+  await a.mudar(ciclo([A2, A1]));
+  const primeira = (await b.sinc.sincronizarAgora()).estado; // o formulário está aberto: o app não aplica
+  assert.deepEqual(idsDe(primeira), [A1.id, A2.id].sort());
+  const { estado } = await b.sinc.sincronizarAgora(); // o formulário fechou
+  assert.deepEqual(idsDe(estado ?? b.estado), [A1.id, A2.id].sort());
+});
+
+test('comAFila: a ação parte do que outra aba já anotou, e nada disso vira exclusão nem entra de novo na fila', async () => {
+  const [a, b] = await duasAbas();
+  a.api.falha = semRede;
+  assert.equal(b.sinc.comAFila(b.estado), b.estado, 'sem novidade, o mesmo estado');
+  await a.mudar(ciclo([A2, A1]));
+  const naFila = () => criarFila(a.arm, chaveFila(uid)).ler().map(op => op.tipo + ':' + (op.id ?? op.linha.id));
+  const antes = naFila();
+  const agora = b.sinc.comAFila(b.estado);
+  assert.deepEqual(idsDe(agora), [A1.id, A2.id].sort());
+  assert.equal(b.sinc.registrarMudanca(agora), agora);
+  assert.deepEqual(naFila(), antes);
+  await b.mudar(ciclo([A2]));
+  assert.deepEqual(naFila(), [...antes, 'apagar:' + A1.id], 'só o que a pessoa apagou');
+  const semRegistro = ciclo([tx(3), A2]);
+  assert.equal(b.sinc.comAFila(semRegistro), semRegistro, 'um estado ainda não anotado fica como está');
+});
+
+test('duas abas: cancelar "Novo ciclo" com o próximo já iniciado na outra não deixa dois abertos nem apaga o ciclo', async () => {
+  const [a, b] = await duasAbas();
+  a.api.falha = semRede;
+  const aberto = ciclo([A2, A1]);
+  const mudar = async (ap, estado) => { await ap.mudar(estado); ap.sinc.registrarMudanca(ap.estado); }; // o App devolve o que recebeu
+  await mudar(a, aberto);
+  await mudar(a, doApp.estadoNovoCiclo(a.estado, { carregarSaldo: false }));
+  await b.sincronizar(); // b recebe o ciclo encerrado
+  await mudar(b, doApp.estadoIniciado(b.estado, null, { valorMensal: 900, diasDoMes: 30, dataInicio: null }));
+  const novo = b.estado.cicloId;
+  await mudar(a, doApp.estadoAoCancelar(a.estado, aberto)); // a está na configuração e ainda não viu
+  assert.equal(a.estado.cicloId, novo);
+  assert.deepEqual(a.estado.ciclosAnteriores.map(c => [c.id, c.transacoes.length]), [[aberto.cicloId, 2]]);
+  await mudar(a, doApp.estadoNovoCiclo(a.estado, { carregarSaldo: true })); // e encerra o que b iniciou
+  assert.equal(a.estado.configurado, false, 'o ciclo antigo não reabre');
+  await mudar(a, doApp.estadoIniciado(a.estado, null, { valorMensal: 700, diasDoMes: 30, dataInicio: null }));
+  a.api.falha = null;
+  for (const x of [a, b, a]) await x.sincronizar();
+  assert.deepEqual([...a.api.tabelas.lancamentos.keys()].sort(), [A1.id, A2.id].sort());
+  assert.equal([...a.api.tabelas.ciclos.values()].filter(c => !c.encerrado_em).length, 1);
+  assert.equal(a.api.tabelas.ciclos.size, 3);
+});
+
+// A outra aba encerra o ciclo, inicia o seguinte, lança e o encerra; esta parou na configuração e não soube.
+async function abaQueNaoSoube(internet) {
+  const [a, b] = await duasAbas();
+  const mudar = async (ap, estado) => { await ap.mudar(estado); ap.sinc.registrarMudanca(ap.estado); };
+  await mudar(a, doApp.estadoNovoCiclo(a.estado, { carregarSaldo: true }));
+  await b.sincronizar(); // b está na configuração do seguinte
+  assert.equal(b.estado.configurado, false);
+  await mudar(a, doApp.estadoIniciado(a.estado, null, { valorMensal: 1000, diasDoMes: 30, dataInicio: null }));
+  const segundo = a.estado.cicloId;
+  if (!internet) a.api.falha = semRede;
+  await mudar(a, { ...a.estado, transacoes: [tx(20)] });
+  await mudar(a, doApp.estadoNovoCiclo(a.estado, { carregarSaldo: true }));
+  return { a, b, mudar, segundo };
+}
+for (const internet of [false, true]) {
+  test(`comAFila: a aba que não soube do ciclo iniciado e encerrado na outra o recebe, com o saldo e outro id para o seguinte (${internet ? 'com' : 'sem'} internet)`, async () => {
+    const { a, b, mudar, segundo } = await abaQueNaoSoube(internet);
+    const saldo = a.estado.saldoAnterior, antes = b.estado.saldoAnterior;
+    assert.notEqual(saldo, antes);
+    const naFila = () => criarFila(a.arm, chaveFila(uid)).ler().length;
+    const quantas = naFila();
+    const agora = b.sinc.comAFila(b.estado);
+    assert.equal(agora.saldoAnterior, saldo);
+    assert.deepEqual([...agora.ciclosAnteriores.map(c => c.id)].sort(), [...a.estado.ciclosAnteriores.map(c => c.id)].sort());
+    assert.deepEqual(agora.ciclosAnteriores.find(c => c.id === segundo).transacoes.map(t => t.id), [id(20)]);
+    assert.equal(b.sinc.comAFila(agora), agora, 'uma vez só');
+    assert.equal(naFila(), quantas, 'nada disso é mudança desta aba');
+    await mudar(b, doApp.estadoIniciado(agora, null, { valorMensal: 2000, diasDoMes: 30, dataInicio: null }));
+    assert.notEqual(b.estado.cicloId, segundo);
+    a.api.falha = null;
+    for (const x of [a, b, a]) await x.sincronizar();
+    const ciclos = [...a.api.tabelas.ciclos.values()];
+    assert.deepEqual([ciclos.length, ciclos.filter(c => !c.encerrado_em).length], [3, 1]);
+    assert.equal(ciclos.find(c => !c.encerrado_em).saldo_final_centavos, Math.round(saldo * 100), 'o saldo levado');
+    assert.deepEqual([...a.api.tabelas.lancamentos.keys()].sort(), [A1.id, id(20)].sort());
+  });
+}
+
+test('comAFila: um item estragado na cópia do aparelho é ignorado, e os bons entram', async () => {
+  const { a, b, segundo } = await abaQueNaoSoube(true);
+  const saldo = a.estado.saldoAnterior, chave = chaveEstado(uid), boa = guardado(a.arm, chave);
+  const ruins = [null, 7, 'x', [], {}, { id: 'x' }];
+  a.arm.setItem(chave, JSON.stringify({ ...boa, transacoes: ruins, ciclosAnteriores: [...ruins, ...boa.ciclosAnteriores.map(c => ({ ...c, transacoes: [...ruins, ...c.transacoes] })), { ...boa.ciclosAnteriores[0], id: id(950), transacoes: 'x' }] }));
+  const agora = b.sinc.comAFila(b.estado);
+  assert.equal(agora.saldoAnterior, saldo);
+  assert.deepEqual(agora.ciclosAnteriores.find(c => c.id === segundo).transacoes.map(t => t.id), [id(20)]);
+  assert.equal(agora.ciclosAnteriores.length, 3);
+  for (const copia of ['null', '7', '{"transacoes":7}', '{"transacoes":[],"ciclosAnteriores":7}', '{"configurado":true,"transacoes":[null]}', '{']) {
+    a.arm.setItem(chave, copia);
+    assert.equal(b.sinc.comAFila(agora), agora, copia);
+    a.arm.setItem(chave, JSON.stringify(agora));
+  }
+});
+
+test('comAFila: o que esta aba apagou não volta pela cópia de uma aba atrasada', async () => {
+  const [a, b] = await duasAbas();
+  await b.mudar({ ...VAZIO }); // recomeçar do zero
+  a.arm.setItem(chaveEstado(uid), JSON.stringify({ ...ciclo([A2, A1]), vez: 'atrasada' }));
+  assert.equal(b.sinc.comAFila(b.estado), b.estado);
+});
+
+test('o id de um ciclo que a fila encerra nunca é de outro ciclo, mesmo sem ele no aparelho', async () => {
+  const { b, mudar, segundo } = await abaQueNaoSoube(false);
+  await mudar(b, doApp.estadoIniciado(b.estado, null, { valorMensal: 2000, diasDoMes: 30, dataInicio: null })); // sem comAFila
+  assert.equal(b.estado.configurado, true, 'o encerramento do outro não cai sobre este');
+  assert.notEqual(b.estado.cicloId, segundo);
+});
+
+test('comAFila: o ciclo em edição, encerrado na outra aba, aparece encerrado, com a fila cheia ou já enviada', async () => {
+  for (const internet of [false, true]) {
+    const [a, b] = await duasAbas();
+    if (!internet) a.api.falha = semRede;
+    await a.mudar(doApp.estadoNovoCiclo(a.estado, { carregarSaldo: true }));
+    const agora = b.sinc.comAFila(b.estado);
+    assert.equal(doApp.mesmoCiclo(b.estado, agora), false);
+    assert.deepEqual([agora.configurado, agora.saldoAnterior, agora.ciclosAnteriores.length], [false, a.estado.saldoAnterior, 1]);
+  }
+});
+
+test('o ciclo novo é o seguinte do que encerrou por último, mesmo que ele tenha começado antes de outro', async () => {
+  const [, b] = await duasAbas();
+  const fechado = (n, dataInicio, dataFim) => ({ id: id(n), dataInicio, dataFim, diasDoMes: 30, valorMensal: 100, transacoes: [], totalGastos: 0, totalEntradas: 0, saldoFinal: 100 });
+  const ultimo = fechado(700, '2026-11-20T03:00:00.000Z', '2026-12-20T15:00:00.000Z'), outro = fechado(701, '2026-12-01T03:00:00.000Z', '2026-12-10T15:00:00.000Z');
+  const { cicloId, ...novo } = ciclo([]);
+  await b.mudar({ ...novo, ciclosAnteriores: [ultimo, outro] });
+  assert.equal(b.estado.cicloId, idDoProximo(uid, id(700), false));
 });

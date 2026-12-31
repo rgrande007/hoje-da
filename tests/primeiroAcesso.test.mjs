@@ -5,7 +5,7 @@ import { chaveBase, chaveEstado, chaveFila, chaveImportacao, chaveImportando, ch
 import { avisoAntesDeImportarBackup, avisoAntesDeTrocarCiclo, cicloAtualSeraEncerrado, desistirDeTrazer, lembrarModo, lerOferta, modoLembrado, podeDesistir, pularImportacao, salvarModo, textoDoErro, textoDoPeriodo, textoDoResumo, trazerDados } from '../src/dados/primeiroAcesso.js';
 import { criarSincronizador } from '../src/dados/sessaoSync.js';
 import { prepararRestauracao } from '../src/dados/sincronizar.js';
-import { apiFalsa, falharEm, memoria, semRede } from './apoio-sync.mjs';
+import { apiFalsa, falharEm, memoria, semRede, guardado } from './apoio-sync.mjs';
 
 const uid = '00000000-0000-4000-8000-00000000000a';
 const ANTIGA = 'orcamento_diario_v6';
@@ -23,7 +23,7 @@ async function aparelho({ antiga = copia(), api = apiFalsa(), arm = memoria() } 
   if (!(await api.lerPerfil())) await api.salvarPerfil({ nome: 'x' });
   if (antiga) arm.setItem(ANTIGA, JSON.stringify(antiga));
   const sinc = criarSincronizador({ api, armazenamento: arm, uid });
-  const lerEstado = () => JSON.parse(arm.getItem(chaveEstado(uid)));
+  const lerEstado = () => guardado(arm, chaveEstado(uid));
   const lerCopia = () => JSON.parse(arm.getItem(ANTIGA));
   await sinc.abrir(lerEstado());
   api.chamadas.length = 0;
@@ -47,33 +47,37 @@ test('oferece os dados enquanto a pessoa não respondeu; depois só se ela pulou
   assert.equal(ap.oferta(), null);
 });
 
-test('a resposta de uma pessoa não vale para outra no mesmo aparelho', async () => {
+// O aparelho pode ser do casal: os dados de uma pessoa não aparecem sozinhos para a outra.
+test('outra conta já respondeu neste aparelho, com qualquer resposta: só pelo menu, e com a pergunta antes', async () => {
+  const semLugar = memoria(); // a resposta não coube no aparelho, e vale até o app fechar
+  semLugar.setItem = () => { throw new Error('cheio'); };
+  const respostas = {
+    'Começar sem eles': async ap => pularImportacao(ap.arm, uid),
+    'sem lugar para gravar': async () => pularImportacao(semLugar, uid),
+    trouxe: ap => ap.trazer(),
+    'parou no meio': async ap => { ap.api.falha = falharEm('salvar', 'lancamentos'); await assert.rejects(ap.trazer()); },
+    desistiu: async ap => desistirDeTrazer(ap.arm, uid),
+  };
+  for (const [caso, responder] of Object.entries(respostas)) {
+    const ap = await aparelho();
+    await responder(ap);
+    const { automatica, confirmar } = lerOferta(caso.startsWith('sem lugar') ? semLugar : ap.arm, 'outra', () => copia());
+    assert.deepEqual([automatica, confirmar], [false, true], caso);
+  }
   const ap = await aparelho();
+  assert.deepEqual([ap.oferta().automatica, ap.oferta().confirmar], [true, false]); // ninguém respondeu ainda
   pularImportacao(ap.arm, uid);
-  assert.equal(lerOferta(ap.arm, 'outra', () => copia()).automatica, true);
+  assert.equal(ap.oferta().confirmar, false); // a própria resposta não pede a pergunta
 });
 
-test('quando outra pessoa já trouxe estes dados, a oferta fica só no menu', async () => {
+test('quem já tem uma parte dos dados na conta precisa terminar, seja de quem for a cópia', async () => {
   const ap = await aparelho();
   const paraOutra = () => lerOferta(ap.arm, 'outra', () => copia());
   await ap.trazer();
-  assert.equal(paraOutra().automatica, false);
-  // Quem já tem uma parte na conta precisa terminar, seja de quem for a cópia.
   ap.arm.setItem(chaveImportando('outra'), JSON.stringify(copia()));
-  assert.equal(paraOutra().automatica, true);
+  assert.deepEqual([paraOutra().automatica, paraOutra().confirmar], [true, false]);
   pularImportacao(ap.arm, 'outra');
-  assert.deepEqual([paraOutra().automatica, paraOutra().interrompida], [false, true]);
-});
-
-test('a importação de outra pessoa que parou no meio também tira a oferta automática', async () => {
-  const ap = await aparelho();
-  const paraOutra = () => lerOferta(ap.arm, 'outra', () => copia()).automatica;
-  ap.api.falha = falharEm('salvar', 'lancamentos');
-  await assert.rejects(ap.trazer());
-  assert.equal(paraOutra(), false);
-  pularImportacao(ap.arm, uid);
-  assert.equal(paraOutra(), false);
-  assert.equal(lerOferta(memoria(), 'outra', () => copia()).automatica, true);
+  assert.deepEqual([paraOutra().automatica, paraOutra().interrompida, paraOutra().confirmar], [false, true, false]);
 });
 
 test('trocar ou apagar o ciclo espera a importação terminar', async () => {
@@ -166,7 +170,7 @@ test('desistir libera o app e deixa a oferta no menu; tentar depois não duplica
   assert.equal(avisoAntesDeTrocarCiclo(depois), null);
   assert.equal(avisoAntesDeImportarBackup(depois), null);
   // Os dados continuam sendo de quem desistiu, e abrir a tela e voltar não traz os bloqueios de novo.
-  assert.equal(lerOferta(ap.arm, 'outra', () => copia()).automatica, false);
+  assert.equal(lerOferta(ap.arm, 'outra', () => copia()).confirmar, true);
   assert.equal(pularImportacao(ap.arm, uid), false);
   assert.equal(ap.oferta().interrompida, false);
 
@@ -213,14 +217,14 @@ test('trazer: a conta recebe tudo, o aparelho fica igual a ela e nenhuma operaç
   const antiga = ap.arm.getItem(ANTIGA);
   let maior = 0;
   const { setItem } = ap.arm;
-  ap.arm.setItem = (k, v) => { setItem(k, v); if (k === chaveFila(uid)) maior = Math.max(maior, JSON.parse(v).length); };
+  ap.arm.setItem = (k, v) => { setItem(k, v); if (k.startsWith(chaveFila(uid))) maior = Math.max(maior, JSON.parse(v).length); };
   assert.deepEqual(await ap.trazer(), { lancamentos: 3, ciclosAnteriores: 1, ignorados: 0, saldoPendente: 'nenhum' });
 
   assert.equal(maior, 0, 'a importação passou pela fila');
   assert.deepEqual(gravacoes(ap.api), [['salvar', 'ciclos', 2], ['salvar', 'lancamentos', 3]]);
   const estado = ap.lerEstado();
   assert.deepEqual([estado.configurado, estado.transacoes.map(t => t.descricao), estado.ciclosAnteriores.length], [true, ['t2', 't1'], 1]);
-  assert.deepEqual(JSON.parse(ap.arm.getItem(chaveBase(uid))), estado);
+  assert.deepEqual(guardado(ap.arm, chaveBase(uid)), estado);
   // O app abre com esse estado: registrá-lo e sincronizar também não gera nada.
   ap.sinc.registrarMudanca(estado);
   await ap.sinc.sincronizarAgora();

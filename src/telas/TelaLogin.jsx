@@ -125,13 +125,14 @@ export function Aviso({ T, children }) {
   );
 }
 
-// Rodapé das telas entre o login e o app: de quem é a conta e como sair dela. Sem `onSair`, só a conta.
-export function ContaAtual({ T, email, onSair }) {
+// Rodapé das telas entre o login e o app, e das de antes do primeiro ciclo: de quem é a conta e como sair dela. Sem
+// `onSair`, só a conta. `noFundo`: direto sobre o fundo claro, e não numa folha; `semLinha`: sem a linha que o separa.
+export function ContaAtual({ T, email, onSair, noFundo = false, semLinha = false }) {
   return (
-    <div style={{ marginTop: 16, paddingTop: 8, borderTop: T.border, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 4, fontSize: T.fTexto, color: T.textSec }}>
+    <div style={{ ...(!semLinha && { marginTop: 16, paddingTop: 8, borderTop: T.border }), display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 4, fontSize: T.fTexto, color: noFundo ? T.secNoFundo : T.textSec }}>
       <span style={{ overflowWrap: 'anywhere' }}>Entrou como {email || 'sua conta'}</span>
       {onSair && (
-        <button onClick={onSair} style={{ minHeight: 44, padding: '0 12px', border: 'none', background: 'none', cursor: 'pointer', color: T.marcaTexto, fontFamily: T.font, fontSize: T.fTexto, fontWeight: 700 }}>Sair</button>
+        <button onClick={onSair} style={{ minHeight: 44, padding: '0 12px', border: 'none', background: 'none', cursor: 'pointer', color: noFundo ? T.linkNoFundo : T.marcaTexto, fontFamily: T.font, fontSize: T.fTexto, fontWeight: 700 }}>Sair</button>
       )}
     </div>
   );

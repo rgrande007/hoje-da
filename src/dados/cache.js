@@ -1,9 +1,13 @@
+import { apagarFila } from './fila.js';
+
 // Nomes das chaves do armazenamento local que são de cada pessoa. A cópia antiga
 // (`orcamento_diario_v6`) não é de ninguém em especial e não passa por aqui.
 export const chaveEstado = uid => 'hd_estado_' + uid;
 export const chaveFila = uid => 'hd_fila_' + uid;
 // Último estado cujas mudanças já foram para a fila (ver sessaoSync.js).
 export const chaveBase = uid => 'hd_base_' + uid;
+// O que falta gravar na conta de um conserto que parou no meio (ver gravarCiclos, em sincronizar.js).
+export const chaveConserto = uid => 'hd_conserto_' + uid;
 // Quantos lançamentos ficavam só no aparelho no último aviso sobre isso.
 export const chaveIgnorados = uid => 'hd_ignorados_' + uid;
 // Modo de uso escolhido, como está na conta.
@@ -36,7 +40,8 @@ export function guardarOrdem(armazenamento, uid, formato, ordem) {
 
 // Apaga deste aparelho os dados da pessoa, inclusive o que ainda não foi enviado.
 export function apagarCopia(armazenamento, uid) {
-  for (const chave of [chaveFila(uid), chaveFila(uid) + '_corrompida', chaveBase(uid), chaveIgnorados(uid), chaveEstado(uid)]) {
+  apagarFila(armazenamento, chaveFila(uid));
+  for (const chave of [chaveBase(uid), chaveConserto(uid), chaveIgnorados(uid), chaveEstado(uid)]) {
     armazenamento.removeItem(chave);
   }
 }

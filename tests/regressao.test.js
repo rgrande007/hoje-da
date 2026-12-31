@@ -10,7 +10,7 @@ const { SCRIPT, carregar, criarLocalStorage, dateFixa } = require('./extrair');
 
 const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'diaDoApp', 'hojeDoApp', 'inicioDoCiclo', 'textoDoDiaDoCiclo', 'comLancamentosDepoisDoFim', 'pedacosDoUso', 'novoId', 'parseValorBR', 'dataLancamentoISO', 'dataEditadaISO',
   'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem', 'usoDoCiclo', 'contaDoDia', 'textosDaConta', 'comAlfa', 'TEMPO_AVISO_COM_ACAO',
-  'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'preferenciasDe', 'GRUPOS', 'emCentavos', 'grupoDaCategoria', 'planoDoEstado', 'totalDoPlano', 'mudancasDoPlano', 'aplicarPlano', 'contaDoPlanejado', 'textoDoPlanejado', 'gastosPorGrupo', 'porcentagensDosGrupos', 'planejadoDigitado', 'LIMITE_DO_PLANEJADO', 'cedoParaComparar', 'avisoDoPlanejado', 'categoriaMaisApertada', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado', 'saidaDoFormulario', 'ORDEM_DE_FECHAR', 'destinoDoVoltar', 'aposVoltar', 'niveisAbertos', 'ajusteDoHistorico', 'passosDaPessoa',
+  'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'preferenciasDe', 'GRUPOS', 'emCentavos', 'grupoDaCategoria', 'planoDoEstado', 'totalDoPlano', 'mudancasDoPlano', 'aplicarPlano', 'contaDoPlanejado', 'textoDoPlanejado', 'gastosPorGrupo', 'porcentagensDosGrupos', 'planejadoDigitado', 'LIMITE_DO_PLANEJADO', 'cedoParaComparar', 'avisoDoPlanejado', 'categoriaMaisApertada', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'mesmoCiclo', 'estadoRestaurado', 'saidaDoFormulario', 'ORDEM_DE_FECHAR', 'destinoDoVoltar', 'aposVoltar', 'niveisAbertos', 'ajusteDoHistorico', 'passosDaPessoa',
   'aplicarTecla', 'focoDoElemento', 'teclaDoValor', 'COR_DE_TEXTO', 'textoCor', 'corDoDinheiro', 'corDoSaldo', 'comSinal', 'semMais', 'ETIQUETAS', 'tamanhoDoNumeroGrande', 'parteQueCabe', 'cantosDaParte', 'parcelasDoResultado', 'maioresGastos', 'rotulosAoLado', 'decidirLayout', 'TELAS_EM_COLUNAS', 'TELAS_EM_DUAS_PARTES', 'emDuasPartes', 'larguraDoConteudo', 'avatarDaPessoa', 'escalaDaSemana', 'pontosDoAcumulado', 'desenhoDoCiclo', 'temPrevisao', 'colunaDoDia', 'TOPO_DO_PAINEL', 'linhasDoPainel', 'larguraDaGrade', 'valorDigitado', 'valorDeTexto', 'valorColado', 'entrouDeUmaVez', 'CATS', 'getCat', 'gastosPorCategoria', 'gastosPorDia', 'eixoDosDias', 'rotulosDasLinhas', 'janelaDoCiclo', 'lancamentosDoCiclo', 'porcentagem', 'diaNoPonto', 'lugarDoValor', 'getPlanRhythmStatus', 'fimDoCiclo', 'textosDoFechamento',
   'somarDias', 'diasEntre', 'ultimoDiaDoCiclo', 'periodoSugerido', 'periodoDoAtalho', 'quantosFicamFora', 'duracaoDoCiclo', 'contaDoFechamento', 'conclusaoDosGrupos', 'conclusaoDosDias', 'planejadoDoFechamento', 'conclusaoDoPlanejado', 'linhasNaColuna', 'destaquesDoFechamento', 'cicloAnteriorResumido', 'verboDoResultado', 'temGastoForaDosDias', 'notaDosDiasQueFaltam', 'categoriasDoFechamento', 'semGastoNoCiclo',
   'textoDosDiasFora', 'valorSugerido', 'gastosDoArquivado', 'getStatusDiario', 'fraseDoDia', 'avisoDeSucesso', 'linhaDaVolta', 'semAcento', 'combinaComBusca', 'somaDaLista', 'contar', 'textoDaSoma', 'semanaDoCiclo', 'valoresAcimaDaBarra', 'larguraDaDescricao', 'descricaoNaTabelaLarga', 'parteDaBarra', 'diaCurto', 'passouDaCota', 'resumoDoDia', 'textoDoResumo', 'resumoCurto', 'textoDosDiasRestantes',
@@ -389,6 +389,14 @@ test('o rodapé com a conta e "Sair" é o mesmo nas telas de trazer os dados e d
   for (const nome of ['TelaModoUso.jsx', 'TelaTrazerDados.jsx']) assert.ok(!lerTela(nome).includes('Entrou como'), nome);
 });
 
+test('TelaTrazerDados pergunta de quem são os dados antes de mostrar quantidade, data ou valor', () => {
+  const tela = lerTela('TelaTrazerDados.jsx');
+  const pergunta = tela.split('if (confirmar && !saoMeus) {')[1]?.split('\n  }\n')[0] || '';
+  for (const texto of ['titulo="Estes dados são seus?"', '>Sim, são meus</Botao>', '>Não são meus</Botao>', '<ContaAtual ']) assert.ok(pergunta.includes(texto), texto);
+  assert.ok(!/[Rr]esumo|periodo|encerraAtual|contaTemDados/.test(pergunta));
+  assert.ok(SCRIPT.includes('confirmar={oferta.confirmar}'));
+});
+
 test('TelaTrazerDados promete que a cópia do aparelho continua guardada', () => {
   const tela = lerTela('TelaTrazerDados.jsx');
   for (const texto of ['titulo="Dados neste aparelho"', 'Trazer para minha conta', 'Começar sem eles', 'A cópia deste aparelho continua guardada.',
@@ -495,6 +503,100 @@ test('cancelar o novo ciclo devolve o ciclo com o mesmo id e sem o arquivado', (
   assert.equal(volta.cicloId, 'c1');
   assert.deepEqual(plano(volta), cicloAtual());
   assert.equal(estadoAoCancelar(atual, null), atual);
+});
+
+test('cancelar o novo ciclo reabre o ciclo como ele está agora, e não como a tela estava antes', () => {
+  const { estadoNovoCiclo, estadoAoCancelar } = app();
+  const atual = cicloAtual(), encerrado = estadoNovoCiclo(atual, { carregarSaldo: true });
+  const deOutraAba = { id: 't-outra', tipo: 'gasto', valor: 77, categoria: 'outros', descricao: '', data: '2026-12-12T12:00:00-03:00' };
+  const mudar = fn => ({ ...encerrado, ciclosAnteriores: encerrado.ciclosAnteriores.map(c => c.id === 'c1' ? { ...c, ...fn(c) } : c) });
+  const volta = estadoAoCancelar(mudar(c => ({ transacoes: [deOutraAba, ...c.transacoes], valorMensal: 1234 })), atual);
+  assert.deepEqual(plano(volta), { ...cicloAtual(), transacoes: [deOutraAba, ...cicloAtual().transacoes], valorMensal: 1234 });
+  assert.deepEqual(plano(estadoAoCancelar(mudar(() => ({ transacoes: [] })), atual).transacoes), [], 'o que outra aba apagou não volta');
+  const apagado = { ...encerrado, ciclosAnteriores: [] };
+  assert.equal(estadoAoCancelar(apagado, atual), apagado, 'o ciclo apagado em outra aba não volta');
+  const { cicloId, ...semId } = atual; // sem login não há id
+  assert.equal(estadoAoCancelar(estadoNovoCiclo(semId, {}), semId), semId);
+  assert.equal(estadoAoCancelar(atual, atual), atual); // sair de "Editar ciclo"
+});
+
+test('iniciar com o próximo ciclo já iniciado em outra aba mostra esse ciclo, e não o apaga nem inicia outro', () => {
+  const vm = require('node:vm');
+  const parado = { configurado: false, saldoAnterior: 10, transacoes: [], ciclosAnteriores: [{ id: 'c1' }] };
+  const iniciar = (agora, editando = false) => {
+    const feito = { gravou: [], estados: [], telas: [], avisos: [] };
+    const ctx = vm.createContext({
+      TELAS: { config: 'config' }, state: parado, telaDoCiclo: 'painel', sinc: { comAFila: s => agora ?? s }, estadoIniciado: s => ({ de: s }),
+      bloqueadoSemInternet: () => false, contaNaoConferida: () => false, haptic() {}, persistir: e => { feito.gravou.push(e); return true; },
+      prevStateRef: { current: { configurado: true } }, isNovoCicloRef: { current: !editando },
+      setState: v => feito.estados.push(v), setTela: v => feito.telas.push(v), showSnackbar: m => feito.avisos.push(m),
+    });
+    vm.runInContext(`${corpoDe('function handleIniciar(', 'function handleEntrada(')}\nhandleIniciar({});`, ctx);
+    return { ...feito, refs: [ctx.prevStateRef.current, ctx.isNovoCicloRef.current] };
+  };
+  const outro = { ...parado, configurado: true, cicloId: 'c2' };
+  const r = iniciar(outro);
+  assert.deepEqual([r.gravou, r.estados, r.telas, r.refs, r.avisos.length], [[], [outro], ['painel'], [null, false], 1]);
+  const mudou = { ...parado, saldoAnterior: 3 }; // o valor digitado foi somado a outro saldo: a pessoa confere antes
+  const m = iniciar(mudou);
+  assert.deepEqual([m.gravou, m.estados, m.telas, m.refs[1], m.avisos.length], [[], [mudou], [], true, 1]);
+  const mais = { ...parado, ciclosAnteriores: [{ id: 'c1', transacoes: [1] }] };
+  assert.deepEqual([iniciar(mais).gravou[0].de, iniciar(null).gravou[0].de], [mais, parado]);
+});
+
+test('editar o ciclo que outra aba encerrou não grava, mostra o de agora e diz que não salvou', () => {
+  const vm = require('node:vm');
+  const { mesmoCiclo } = app();
+  const aberto = { configurado: true, cicloId: 'c1', transacoes: [], ciclosAnteriores: [] };
+  const salvar = agora => {
+    const feito = { gravou: [], estados: [], telas: [], avisos: [] };
+    const ctx = vm.createContext({
+      TELAS: { config: 'config' }, state: aberto, telaDoCiclo: 'historico', sinc: { comAFila: s => agora ?? s }, mesmoCiclo, estadoIniciado: (s, emEdicao) => ({ de: s, emEdicao }),
+      bloqueadoSemInternet: () => false, contaNaoConferida: () => false, haptic() {}, persistir: e => { feito.gravou.push(e); return true; },
+      prevStateRef: { current: aberto }, isNovoCicloRef: { current: false },
+      setState: v => feito.estados.push(v), setTela: v => feito.telas.push(v), showSnackbar: m => feito.avisos.push(m),
+    });
+    vm.runInContext(`${corpoDe('function handleIniciar(', 'function handleEntrada(')}\nhandleIniciar({});`, ctx);
+    return { ...feito, volta: ctx.prevStateRef.current };
+  };
+  const encerrado = { configurado: false, saldoAnterior: 5, transacoes: [], ciclosAnteriores: [{ id: 'c1' }] }, seguinte = { ...encerrado, configurado: true, cicloId: 'c2' };
+  for (const [agora, tela] of [[encerrado, 'config'], [seguinte, 'historico']]) {
+    const r = salvar(agora);
+    assert.deepEqual([r.gravou, r.estados, r.telas, r.volta, r.avisos.length], [[], [agora], [tela], null, 1]);
+    assert.match(r.avisos[0], /não foram salvas/);
+  }
+  // O mesmo ciclo, com um lançamento da outra aba: a edição parte dele, e o lançamento não some.
+  const comOutro = { ...aberto, transacoes: [1] }, r = salvar(comOutro);
+  assert.deepEqual([r.gravou, r.avisos], [[{ de: comOutro, emEdicao: comOutro }], []]);
+});
+
+test('encerrar parte do que outra aba já lançou; se ela trocou o ciclo, nada é encerrado', () => {
+  const vm = require('node:vm');
+  const { estadoNovoCiclo, mesmoCiclo } = app();
+  exige(mesmoCiclo, 'mesmoCiclo');
+  const atual = cicloAtual();
+  const encerrar = agora => {
+    const feito = { gravou: [], estados: [], telas: [], janela: [] };
+    const ctx = vm.createContext({
+      TELAS: { config: 'config' }, state: atual, sinc: { comAFila: s => agora ?? s, jaBaixou: () => true }, estadoNovoCiclo, mesmoCiclo,
+      faltaTerminarDeTrazer: () => false, contaNaoConferida: () => false, haptic() {}, persistir: e => { feito.gravou.push(e); return true; },
+      prevStateRef: { current: null }, isNovoCicloRef: { current: false }, trocaAdiadaRef: { current: false }, baixadoRef: { current: null },
+      setState: v => feito.estados.push(v), setShowNovoMes: v => feito.janela.push(v), setTela: v => feito.telas.push(v),
+    });
+    vm.runInContext(`${corpoDe('function handleNovoMes(', 'function confirmarNovoMes(')}\nhandleNovoMes({ carregarSaldo: true });`, ctx);
+    return { ...feito, anterior: ctx.prevStateRef.current, baixado: ctx.baixadoRef.current };
+  };
+  const comMais = { ...atual, transacoes: [{ id: 'z', tipo: 'gasto', valor: 77, categoria: 'outros', descricao: '', data: atual.dataInicio }, ...atual.transacoes] };
+  const r = encerrar(comMais);
+  assert.deepEqual(r.gravou[0].ciclosAnteriores.at(-1).transacoes.map(t => t.id), comMais.transacoes.map(t => t.id));
+  assert.equal(r.gravou[0].saldoAnterior, estadoNovoCiclo(comMais, { carregarSaldo: true }).saldoAnterior);
+  assert.deepEqual([r.anterior, r.telas], [comMais, ['config']]);
+  // a tela passa a mostrar o ciclo de agora; quem fecha a janela e avisa é o efeito de sempre (saiuDoCicloVisto)
+  for (const outro of [{ ...atual, cicloId: 'c2', transacoes: [] }, { ...estadoNovoCiclo(atual, {}) }]) {
+    const n = encerrar(outro);
+    assert.deepEqual([n.gravou, n.estados, n.telas, n.anterior, n.baixado], [[], [outro], [], null, outro]);
+  }
+  assert.deepEqual(encerrar(null).telas, ['config']);
 });
 
 test('restaurar backup com sessão passa pelo preparo; sem sessão entra como está', () => {
@@ -607,7 +709,7 @@ function rodar(nome, fim, contexto, ...args) {
   const anotar = nome => (...a) => { feito.push([nome, ...a]); };
   const base = Object.fromEntries(['haptic', 'persistir', 'setState', 'setTela', 'setImportPending', 'showSnackbar', 'handleCancelarNovoMes'].map(n => [n, anotar(n)]));
   const ctx = vm.createContext({
-    ...base, telaDoCiclo: 'painel', TELAS: { config: 'config', painel: 'painel' }, state: 'estado', bloqueadoSemInternet: () => false, contaNaoConferida: () => false,
+    ...base, sinc: null, telaDoCiclo: 'painel', TELAS: { config: 'config', painel: 'painel' }, state: 'estado', bloqueadoSemInternet: () => false, contaNaoConferida: () => false,
     faltaTerminarDeTrazer: () => false, avisoImportarBackup: null, trocaAdiadaRef: { current: false }, isNovoCicloRef: { current: false },
     prevStateRef: { current: null }, estadoIniciado: () => 'novo', estadoRestaurado: () => 'restaurado', ...contexto,
   });
@@ -617,17 +719,15 @@ function rodar(nome, fim, contexto, ...args) {
   return { feito: feito.map(f => f[0]), avisos: feito.filter(f => f[0] === 'showSnackbar').map(f => f[1]), ctx };
 }
 
-test('editar o ciclo: não grava com a conta por conferir nem com um download esperando', () => {
+test('editar o ciclo: não grava com a conta por conferir; com um download esperando, grava', () => {
   const editando = () => ({ prevStateRef: { current: { configurado: true } } });
   const iniciar = contexto => rodar('handleIniciar', 'function handleEntrada(', contexto, CONFIG);
   assert.ok(iniciar(editando()).feito.includes('persistir'));
   assert.ok(!iniciar({ ...editando(), contaNaoConferida: () => true }).feito.includes('persistir'));
 
-  // Outro aparelho encerrou o ciclo, por exemplo: gravar o reabriria. O formulário fecha, e o download entra.
+  // Outro aparelho encerrou o ciclo, por exemplo: o envio não o reabre (ver aparelhos.test.mjs), e o download entra depois.
   const esperando = iniciar({ ...editando(), trocaAdiadaRef: { current: true } });
-  assert.ok(!esperando.feito.includes('persistir'));
-  assert.ok(esperando.feito.includes('handleCancelarNovoMes'));
-  assert.deepEqual(esperando.avisos, ['Não foi salvo: sua conta mudou em outro aparelho. Confira o ciclo e edite de novo.']);
+  assert.ok(esperando.feito.includes('persistir'));
   assert.equal(esperando.ctx.trocaAdiadaRef.current, true); // é o que faz o download entrar ao sair da tela
 
   // Configurar o próximo ciclo não é edição: segue, e a conta é conferida depois.
@@ -1872,7 +1972,7 @@ test('aparelho que se recusa a gravar: só o aviso da falha, nada entra no app e
     const feito = { avisos: [], estado: antes };
     const ctx = vm.createContext({
       state: antes, chave: 'k', editandoItem: { id: 'a' }, aplicarEdicao, fmt, novoId: () => 'novo', dataLancamentoISO: d => d, campos,
-      saveState: () => grava, haptic() {}, bloqueadoSemInternet: () => false,
+      sinc: null, saveState: () => grava, haptic() {}, bloqueadoSemInternet: () => false,
       setState: v => { feito.estado = typeof v === 'function' ? v(feito.estado) : v; },
       showSnackbar: m => feito.avisos.push(m), avisarSalvo: m => feito.avisos.push(m),
     });
@@ -1956,7 +2056,7 @@ test('excluir e desfazer: com a gravação recusada só o aviso da falha, e cliq
     const ctx = vm.createContext({
       state: antes, estadoRef: { get current() { return feito.estado; } }, chave: 'k', exclusaoComDesfazer,
       excluiuEmRef: { current: -Infinity }, performance: { now: () => feito.agora },
-      saveState: () => feito.grava, haptic() {}, bloqueadoSemInternet: () => false, fecharAviso: () => { feito.fechou++; },
+      sinc: null, saveState: () => feito.grava, haptic() {}, bloqueadoSemInternet: () => false, fecharAviso: () => { feito.fechou++; },
       setState: v => { feito.estado = typeof v === 'function' ? v(feito.estado) : v; },
       showSnackbar: (m, acao, aoTocar) => { feito.avisos.push(m); feito.desfazer = aoTocar; },
     });
@@ -2331,7 +2431,7 @@ test('aparelho que se recusa a gravar: iniciar, editar, encerrar, cancelar, rest
     const feito = { avisos: [], mudou: [], vibrou: [], removidas: [] };
     const muda = nome => v => { feito.mudou.push(nome); feito[nome] = v; };
     const ctx = vm.createContext({
-      TELAS: { config: 'config', painel: 'painel' }, chave: 'k', state: estado, saveState: () => grava, showSnackbar: m => feito.avisos.push(m), haptic: h => feito.vibrou.push(h),
+      TELAS: { config: 'config', painel: 'painel' }, chave: 'k', state: estado, sinc: null, saveState: () => grava, showSnackbar: m => feito.avisos.push(m), haptic: h => feito.vibrou.push(h),
       bloqueadoSemInternet: () => false, contaNaoConferida: () => false, faltaTerminarDeTrazer: () => false, avisoImportarBackup: null, sinc: null, importPending: 'backup',
       telaDoCiclo: 'painel', trocaAdiadaRef: { current: false }, isNovoCicloRef: { current: novoCiclo }, prevStateRef: { current: anterior }, localStorage: { removeItem: k => feito.removidas.push(k) },
       estadoIniciado: () => 'iniciado', estadoNovoCiclo: () => 'encerrado', estadoRestaurado: () => 'restaurado', estadoAoCancelar: (s, a) => a ?? s,
@@ -3261,7 +3361,7 @@ test('texto colado ou ditado: lê o que só tem um sentido e não adivinha o res
 test('"Editar ciclo" no celular, aberto do Histórico: a busca, o filtro e a rolagem continuam na volta', () => {
   const noApp = corpoDe('function App(', 'function TrazerDados(');
   assert.ok(noApp.includes('[telaMostrada, noFormulario && editReturnTela, editandoCiclo && telaDoCiclo].includes(TELAS.historico)'));
-  assert.ok(noApp.includes('if (prevStateRef.current === state) voltaDoCicloRef.current = { tela: abaAtual, rolagem: scrollRef.current.scrollTop };')); // só se a edição abriu mesmo
+  assert.ok(noApp.includes('if (prevStateRef.current) voltaDoCicloRef.current = { tela: abaAtual, rolagem: scrollRef.current.scrollTop };')); // só se a edição abriu mesmo
   assert.ok(noApp.includes('const volta = voltaDaEdicaoRef.current ?? voltaDoCicloRef.current;'));
   assert.ok(noApp.includes('if (!editandoCiclo) voltaDoCicloRef.current = null;')); // não vale para a próxima troca de aba
 });
@@ -3628,7 +3728,7 @@ test('fechamento: o ciclo anterior só aparece com datas e totais que se possam 
 
 test('encerrar antes do fim: o menu mostra o resumo, que não grava nada, e a confirmação é uma só', () => {
   const casca = corpoDe('function App(', 'function TrazerDados(');
-  assert.match(casca, /action: \(\) => \{ setShowMenu\(false\); verFechamento\(\); \}/);
+  assert.match(casca, /action: \(\) => \{ setShowMenu\(false\); comContaConferida\(a => a\.verFechamento\(\)\); \}/);
   const [, corpo] = casca.match(/function verFechamento\(\) \{([\s\S]*?)\n  \}/) || [];
   assert.ok(corpo);
   assert.match(corpo, /^\s*if \(faltaTerminarDeTrazer\(\)\) return;/);

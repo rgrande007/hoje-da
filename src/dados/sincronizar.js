@@ -1,23 +1,41 @@
 // Envio da fila local, download do estado e importação do que já está no aparelho.
 // O acesso ao banco vem injetado em `api`:
 //   salvar(tabela, linhas)  insere ou atualiza pelo id
+//   inserir(tabela, linhas) só as que ainda não existem; devolve os ids que entraram
+//   atualizar(tabela, ids, campos, { se })  só estas colunas, só do que existe e ainda tem os valores de `se`; devolve os ids achados
 //   apagar(tabela, ids)     apagar um ciclo leva junto os lançamentos dele
-//   listar(tabela)          todas as linhas da conta
+//   listar(tabela, { ciclo }) todas as linhas da conta, ou só os lançamentos de um ciclo
 //   lerPerfil() / salvarPerfil(campos)
 // Falhas são lançadas; `erro.semRede === true` quando for falta de conexão.
-import { aplicarMudancas, ehUuid, estadoParaLinhas, garantirIds, linhasParaEstado, mapaDaConta, preferenciasDoPerfil } from './converter.js';
+import { consertar, idLivreDoProximo, origens } from './consertar.js';
+import { aplicarMudancas, ehUuid, estadoParaLinhas, garantirIds, linhaDeCicloJuntado, linhasParaEstado, mapaDaConta, preferenciasDoPerfil } from './converter.js';
 import { colunaDoPerfil, ehPreferencia } from './estadoLocal.js';
 import { ehIdFixo, idFixo } from './idFixo.js';
 
-// Operações do começo da fila que cabem numa só chamada: vizinhas, da mesma tabela e tipo, sem
+// O que a operação faz na conta. Um item novo só entra se ainda não está lá, e uma mudança leva só as colunas que a
+// pessoa mudou (`antes` é a linha que ela via): um aparelho atrasado não desfaz o que outro mudou nem traz de volta o
+// que ele apagou. Sem `antes`, a operação foi anotada por uma versão antiga e vai inteira.
+function gravacaoDe({ tipo, tabela, linha, antes }) {
+  if (tipo === 'apagar') return { modo: 'apagar' };
+  if (antes === undefined) return { modo: 'salvar' };
+  if (antes === null) return { modo: 'inserir' };
+  return {
+    modo: 'atualizar', campos: Object.fromEntries(Object.entries(linha).filter(([coluna, v]) => v !== antes[coluna])),
+    // Um ciclo que outro aparelho encerrou não muda nem reabre aqui.
+    ...(tabela === 'ciclos' && { se: { encerrado_em: antes.encerrado_em } }),
+  };
+}
+
+// Operações do começo da fila que cabem numa só chamada: vizinhas, da mesma tabela e com a mesma gravação, sem
 // repetir id (o banco recusa mexer duas vezes na mesma linha num único upsert).
 function proximoLote(ops) {
-  const [{ tipo, tabela }] = ops;
+  const [{ tabela }] = ops;
   if (tabela === 'perfis') return ops.slice(0, 1);
+  const gravacao = JSON.stringify(gravacaoDe(ops[0]));
   const ids = new Set();
   for (const op of ops) {
     const id = op.linha?.id ?? op.id;
-    if (op.tipo !== tipo || op.tabela !== tabela || ids.has(id)) break;
+    if (op.tabela !== tabela || ids.has(id) || JSON.stringify(gravacaoDe(op)) !== gravacao) break;
     ids.add(id);
   }
   return ops.slice(0, ids.size);
@@ -38,17 +56,94 @@ async function juntarAConta(api, op) {
   }
 }
 
-function enviarLote(api, lote) {
-  const [{ tipo, tabela, linha }] = lote;
-  if (tabela === 'perfis') return api.salvarPerfil(linha);
-  return tipo === 'salvar'
-    ? api.salvar(tabela, lote.map(op => op.linha))
-    : api.apagar(tabela, lote.map(op => op.id));
+// Devolve as operações do lote que não tiveram efeito: o item já não está na conta, ou (num ciclo) já está.
+async function enviarLote(api, lote, uid) {
+  const [{ tabela, linha, antes }] = lote;
+  if (tabela === 'perfis') { await api.salvarPerfil(linha); return []; }
+  const { modo, campos, se } = gravacaoDe(lote[0]);
+  const ids = lote.map(op => op.linha?.id ?? op.id);
+  if (uid && tabela === 'ciclos' && linha && antes && Boolean(linha.encerrado_em) !== Boolean(antes.encerrado_em)) {
+    const ciclos = await api.listar('ciclos'), origem = origens(uid, ciclos), { pai } = origem.get(linha.id) ?? {};
+    // Cancelar o encerramento não vale mais se o ciclo seguinte já foi iniciado em outro aparelho.
+    if (!linha.encerrado_em && ciclos.some(c => origem.get(c.id)?.pai === linha.id && !linhaDeCicloJuntado(c))) return lote;
+    // Encerrar apaga quanto ele levou do anterior: se o anterior tem outro saldo na conta, um dos dois é acertado agora.
+    const atual = ciclos.find(c => c.id === linha.id), anterior = ciclos.find(c => c.id === pai), levado = atual?.saldo_final_centavos;
+    if (linha.encerrado_em && atual && !atual.encerrado_em && levado != null && anterior && anterior.saldo_final_centavos !== levado) {
+      if (atual.valor_livre_centavos !== antes.valor_livre_centavos) {
+        // Outro aparelho está no meio de um conserto: o valor já mudou e o anterior ainda não.
+        await api.atualizar('ciclos', [pai], { saldo_final_centavos: levado }, { se: { saldo_final_centavos: anterior.saldo_final_centavos, encerrado_em: anterior.encerrado_em } });
+      } else {
+        const valor = Math.max(0, atual.valor_livre_centavos + anterior.saldo_final_centavos - levado);
+        campos.valor_livre_centavos = valor;
+        campos.saldo_final_centavos = valor + linha.total_entradas_centavos - linha.total_gastos_centavos;
+      }
+    }
+  }
+  if (modo === 'apagar') { await api.apagar(tabela, ids); return []; }
+  if (modo === 'salvar') { await api.salvar(tabela, lote.map(op => op.linha)); return []; }
+  const achados = new Set((modo === 'inserir' ? await api.inserir(tabela, lote.map(op => op.linha))
+    : Object.keys(campos).length ? await api.atualizar(tabela, ids, campos, { se }) : ids).map(minusculo));
+  if (modo === 'inserir' && tabela === 'lancamentos') return []; // já estava: era um reenvio
+  return lote.filter((op, i) => !achados.has(minusculo(ids[i])));
+}
+
+// As mesmas operações com o id de um ciclo trocado, nele e nos lançamentos dele.
+export const comIdTrocado = (ops, { de, para }) => JSON.parse(JSON.stringify(ops).replaceAll(`"${de}"`, `"${para}"`));
+
+const ehSaldo = op => colunaDoPerfil(op) === 'saldo_pendente_centavos';
+const mesmoInstante = (a, b) => new Date(a).getTime() === new Date(b).getTime();
+
+// O que dizer das operações sem efeito: { tipo: 'apagado' | 'encerrado' | 'iniciado', tabela, linha }. `semSaldo`: as
+// mudanças que tentaram encerrar ou reabrir um ciclo que outro aparelho encerrou, cujo saldo não vale. `trocar`: o ciclo
+// novo da pessoa tinha o id de um que já acabou, e a conta está sem nenhum aberto: entra com outro id. Lança se foi o
+// acesso que acabou: sem ele o banco também não acha linha nenhuma, e a mudança continua na fila.
+// Sem o saldo levado, se a linha o diz (ver consertar.js).
+const digitado = c => c.valor_livre_centavos - (!c.encerrado_em && c.saldo_final_centavos || 0);
+async function explicar(api, semEfeito, uid, ops) {
+  if (!semEfeito.length) return { avisos: [], semSaldo: [] };
+  if (!await api.lerPerfil()) throw Object.assign(new Error('Conta sem perfil'), { code: '42501' });
+  const naConta = new Map(semEfeito[0].tabela === 'ciclos' ? (await api.listar('ciclos')).map(c => [minusculo(c.id), c]) : []);
+  const avisos = [], semSaldo = [];
+  for (const { tabela, linha, antes, mudanca } of semEfeito) {
+    const atual = naConta.get(minusculo(linha.id));
+    const encerrando = tabela === 'ciclos' && antes && !antes.encerrado_em && linha.encerrado_em;
+    if (encerrando) {
+      // O mesmo instante: foi este aparelho, e a resposta é que se perdeu.
+      if (atual && mesmoInstante(atual.encerrado_em, linha.encerrado_em)) continue;
+      semSaldo.push(mudanca);
+    } else if (tabela === 'ciclos' && !antes) {
+      const igual = atual && mesmoInstante(atual.inicio, linha.inicio) && atual.dias === linha.dias && digitado(atual) === digitado(linha);
+      if (igual) continue;
+      const jaAcabou = ops.findLast(op => op.tabela === 'ciclos' && op.linha?.id === linha.id).linha.encerrado_em; // aqui também
+      if (uid && !jaAcabou && atual && [...naConta.values()].every(c => c.encerrado_em)) {
+        const ciclos = [...naConta.values()], { pai, levou } = origens(uid, ciclos).get(atual.id) ?? { pai: atual.id, levou: false };
+        return { avisos: [], semSaldo: [], trocar: { de: linha.id, para: idLivreDoProximo(uid, pai, levou, id => naConta.has(id)) } };
+      }
+      avisos.push({ tipo: 'iniciado', tabela, linha });
+    } else {
+      if (tabela === 'ciclos') semSaldo.push(mudanca);
+      avisos.push({ tipo: atual ? 'encerrado' : 'apagado', tabela, linha });
+    }
+  }
+  return { avisos, semSaldo };
 }
 
 // O banco recusou os dados (códigos do Postgres: 22 valor inválido, 23 restrição, 42 permissão). Falta
 // de rede, servidor fora do ar e sessão encerrada não são recusa: a mesma operação pode passar depois.
 export const foiRecusada = erro => Boolean(erro) && !erro.semRede && /^(22|23|42)\w{3}$/.test(erro.code);
+
+// O ciclo do lançamento já não está na conta. É o código da chave estrangeira, mas com a pessoa o banco responde pela
+// regra de acesso, igual à recusa por falta de acesso: só perguntando à conta dá para saber.
+export const SEM_CICLO = '23503';
+async function comMotivo(api, { tipo, tabela, linha }, erro) {
+  if (tipo !== 'salvar' || tabela !== 'lancamentos' || !['42501', SEM_CICLO].includes(erro.code)) return erro;
+  try {
+    if (!await api.lerPerfil() || (await api.listar('ciclos')).some(c => minusculo(c.id) === minusculo(linha.ciclo_id))) return erro;
+    return Object.assign(new Error('O ciclo do lançamento não está na conta', { cause: erro }), { code: SEM_CICLO });
+  } catch {
+    return erro;
+  }
+}
 
 // A conta ainda não tem a coluna: PGRST204 é a API dizendo isso, 42703 é o Postgres.
 const faltaColuna = erro => ['PGRST204', '42703'].includes(erro.code);
@@ -65,11 +160,13 @@ function adiar(fila, paradas, semColuna) {
 // ser lido, esperam no fim da fila, e cada envio tenta de novo; a falha de leitura é devolvida depois de o resto passar.
 // No mais, para na primeira falha: seguir adiante poderia, por exemplo, apagar um ciclo (e em cascata os
 // lançamentos) sem que o salvar anterior tivesse chegado ao banco.
-async function esvaziar(api, fila) {
+async function esvaziar(api, fila, uid) {
   let enviadas = 0;
   let maximo = Infinity;
   let ops;
   let erroDeLeitura = null;
+  const avisos = [], trocados = [];
+  const resto = () => ({ ...(avisos.length && { avisos }), ...(trocados.length && { trocados }) });
   const semColuna = new Set();
   const paradas = new Set(); // as de `semColuna` e as que não puderam ser lidas
   try {
@@ -88,8 +185,9 @@ async function esvaziar(api, fila) {
         }
         lote = [{ ...ops[0], linha }];
       }
+      let resultado;
       try {
-        await enviarLote(api, lote);
+        resultado = await explicar(api, await enviarLote(api, lote, uid), uid, ops);
       } catch (erro) {
         if (coluna && faltaColuna(erro)) {
           paradas.add(coluna);
@@ -98,12 +196,19 @@ async function esvaziar(api, fila) {
           continue;
         }
         // Uma linha ruim faz o banco recusar o lote todo: divide até ela ficar sozinha na frente.
-        if (lote.length === 1 || !foiRecusada(erro)) throw erro;
+        if (lote.length === 1 || !foiRecusada(erro)) throw await comMotivo(api, lote[0], erro);
         maximo = Math.ceil(lote.length / 2);
         continue;
       }
+      if (resultado.trocar) {
+        trocados.push(resultado.trocar);
+        fila.trocar(comIdTrocado(fila.ler(), resultado.trocar));
+        continue;
+      }
       enviadas += lote.length;
-      fila.retirar(lote.length);
+      fila.retirar(ops.slice(0, lote.length));
+      avisos.push(...resultado.avisos);
+      if (resultado.semSaldo.length) fila.trocar(fila.ler().filter(op => !ehSaldo(op) || !resultado.semSaldo.includes(op.mudanca)));
     }
     if (erroDeLeitura) throw erroDeLeitura;
   } catch (erro) {
@@ -112,31 +217,103 @@ async function esvaziar(api, fila) {
     try {
       pendentes = fila.tamanho();
     } catch { /* fica null */ }
-    return { enviadas, pendentes, erro };
+    return { enviadas, pendentes, erro, ...resto() };
   }
-  return { enviadas, pendentes: ops.length }; // só o que foi adiado
+  return { enviadas, pendentes: ops.length, ...resto() }; // só o que foi adiado
 }
 
 const emAndamento = new WeakMap();
 
 // Nunca lança. Chamada durante um envio da mesma fila devolve o envio em andamento: dois ao
 // mesmo tempo retirariam da fila operações que não foram enviadas.
-export function enviarFila(api, fila) {
+// `trocados`, no resultado: os ciclos novos que entraram com outro id (ver explicar). Só com `uid`.
+export function enviarFila(api, fila, uid = null) {
   let envio = emAndamento.get(fila);
   if (!envio) {
-    envio = esvaziar(api, fila).finally(() => emAndamento.delete(fila));
+    envio = esvaziar(api, fila, uid).finally(() => emAndamento.delete(fila));
     emAndamento.set(fila, envio);
   }
   return envio;
 }
 
-export async function baixarEstado(api) {
-  const [ciclos, lancamentos, perfil] = await Promise.all(
-    [api.listar('ciclos'), api.listar('lancamentos'), api.lerPerfil()]);
-  return {
-    ...linhasParaEstado({ ciclos, lancamentos, saldoPendenteCentavos: perfil?.saldo_pendente_centavos ?? 0 }),
-    ...preferenciasDoPerfil(perfil),
-  };
+// O que mudar em cada ciclo e, em `se`, o que a conta tinha nessas colunas quando foi lida.
+const gravacoesDoConserto = (ciclos, lidos) => ciclos.map(c => {
+  const lido = lidos.find(l => l.id === c.id), colunas = Object.keys(c).filter(coluna => c[coluna] !== lido[coluna]);
+  const de = linha => Object.fromEntries(colunas.map(coluna => [coluna, linha[coluna] ?? null]));
+  return { id: c.id, encerrado: Boolean(c.encerrado_em), campos: de(c), se: { ...de(lido), ...(colunas.includes('saldo_final_centavos') && { encerrado_em: lido.encerrado_em ?? null }) } };
+}).sort((a, b) => a.encerrado - b.encerrado); // o atual antes: ele diz quanto já levou (ver consertar.js)
+
+const temIsto = (linha, campos) => Object.entries(campos).every(([c, v]) => linha[c] === v || (typeof v === 'string' && mesmoInstante(linha[c], v)));
+
+// Um ciclo por vez, só o que existe e ainda está como foi lido: o que outra pessoa mudou nesse meio-tempo fica. Falso se
+// algo já não estava assim. O que falta fica em `guardado` até o fim: entre dois ciclos encerrados, parar depois do total
+// de um e antes do saldo do outro perderia a diferença, porque o próximo download já acharia o total certo.
+async function gravarCiclos(api, gravacoes, guardado) {
+  if (gravacoes.some(({ encerrado, campos }) => encerrado && campos.valor_livre_centavos)) guardado.gravar(gravacoes);
+  try {
+    for (const { id, campos, se } of gravacoes) {
+      if ((await api.atualizar('ciclos', [id], campos, { se })).length) continue;
+      const linha = (await api.listar('ciclos')).find(c => c.id === id);
+      if (linha && temIsto(linha, campos)) continue; // já tinha chegado; a resposta é que se perdeu
+      guardado.gravar(null);
+      return false;
+    }
+  } catch (erro) {
+    if (foiRecusada(erro)) guardado.gravar(null);
+    throw erro;
+  }
+  guardado.gravar(null);
+  return true;
+}
+
+// Grava o conserto direto, sem passar pela fila: guardado, ele seria aplicado depois por cima de dados mais novos.
+async function gravarConserto(api, { ciclos, mover }, lidos, guardado) {
+  for (const { de, para, ids } of mover) {
+    if ((await api.atualizar('lancamentos', ids, { ciclo_id: para }, { se: { ciclo_id: de } })).length < ids.length) return false;
+  }
+  return !ciclos.length || gravarCiclos(api, gravacoesDoConserto(ciclos, lidos), guardado);
+}
+
+// `uid`: também conserta, na conta, o que dois aparelhos deixaram em conflito (ver consertar.js).
+export const baixarEstado = async (api, uid = null) => (await baixarConta(api, uid)).estado;
+
+const montarEstado = ({ ciclos, lancamentos }, perfil) => ({
+  ...linhasParaEstado({ ciclos, lancamentos, saldoPendenteCentavos: perfil?.saldo_pendente_centavos ?? 0 }),
+  ...preferenciasDoPerfil(perfil),
+});
+
+// Leitura leve, para saber se algo mudou: os ciclos, o perfil e os lançamentos do ciclo aberto do aparelho; os dos
+// encerrados são os que o aparelho já tem. Serve só para comparar: havendo diferença, quem mostra é o download completo,
+// que não confunde um lançamento que trocou de ciclo com um apagado. Null se há o que consertar na conta.
+export async function espiarConta(api, uid, local) {
+  const aberto = local.configurado ? local.cicloId : null;
+  const [ciclos, doAberto, perfil] = await Promise.all([api.listar('ciclos'), aberto ? api.listar('lancamentos', { ciclo: aberto }) : [], api.lerPerfil()]);
+  const arquivados = estadoParaLinhas(local).lancamentos.filter(l => l.ciclo_id !== aberto);
+  const linhas = { ciclos, lancamentos: [...arquivados, ...doAberto] };
+  return consertar(linhas, uid).mudancas ? null : montarEstado(linhas, perfil);
+}
+
+const SEM_GUARDAR = { ler: () => null, gravar() {} };
+
+// { estado, juntados }: os ids dos ciclos repetidos que foram juntados a outro. `guardado`: { ler, gravar } do que faltar
+// gravar de um conserto, no aparelho.
+export async function baixarConta(api, uid = null, guardado = SEM_GUARDAR) {
+  const falta = uid ? guardado.ler() : null;
+  if (falta) await gravarCiclos(api, falta, guardado);
+  let linhas, perfil;
+  for (let vez = 1; vez <= 3; vez++) { // alguém mudou a conta durante o conserto: lê de novo
+    let ciclos, lancamentos;
+    [ciclos, lancamentos, perfil] = await Promise.all([api.listar('ciclos'), api.listar('lancamentos'), api.lerPerfil()]);
+    linhas = { ciclos, lancamentos };
+    const conserto = uid ? consertar(linhas, uid) : null;
+    if (!conserto?.mudancas) break;
+    try {
+      if (!await gravarConserto(api, conserto.mudancas, ciclos, guardado)) continue;
+      linhas = conserto;
+    } catch { /* mostra a conta como está; o próximo download tenta de novo */ }
+    break;
+  }
+  return { estado: montarEstado(linhas, perfil), juntados: new Set(linhas.ciclos.filter(linhaDeCicloJuntado).map(c => c.id)) };
 }
 
 // `periodo`: datas do primeiro e do último lançamento, ou null se não há nenhum.

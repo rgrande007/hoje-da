@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { garantirIds } from '../src/dados/converter.js';
 import { calcularOperacoes, contarIgnorados, criarFila } from '../src/dados/fila.js';
+import { memoria } from './apoio-sync.mjs';
 
 const tx = (n, tipo, valor, data) =>
   ({ id: `00000000-0000-4000-8000-0000000000${n}`, tipo, valor, descricao: '', categoria: 'outros', data });
@@ -32,14 +33,6 @@ const encerrar = (s, saldoAnterior = 0) => ({
     totalGastos: 19.99, totalEntradas: 150, saldoFinal: 3130.01,
   }],
 });
-
-function memoria(inicial = {}) {
-  const dados = new Map(Object.entries(inicial));
-  return {
-    getItem: k => dados.has(k) ? dados.get(k) : null,
-    setItem: (k, v) => { dados.set(k, String(v)); },
-  };
-}
 
 test('lançamento novo gera um salvar', () => {
   const antes = base();
@@ -177,16 +170,12 @@ test('fila com conteúdo corrompido no armazenamento volta vazia, sem lançar er
   }
 });
 
-test('conteúdo corrompido é copiado para outra chave antes de ser sobrescrito, só uma vez', () => {
+test('conteúdo corrompido da versão anterior fica como está: ninguém grava por cima', () => {
   const armazenamento = memoria({ fila: '{quebrado' });
   const fila = criarFila(armazenamento, 'fila');
-  fila.ler();
-  assert.equal(armazenamento.getItem('fila_corrompida'), null, 'ler não grava');
-  fila.acrescentar([op(1)]);
-  assert.equal(armazenamento.getItem('fila_corrompida'), '{quebrado');
-  armazenamento.setItem('fila', 'outro lixo');
-  fila.acrescentar([op(2)]);
-  assert.equal(armazenamento.getItem('fila_corrompida'), '{quebrado');
+  fila.acrescentar([op(1), op(2)]);
+  fila.retirar(1);
+  assert.equal(armazenamento.getItem('fila'), '{quebrado');
   assert.deepEqual(fila.ler(), [op(2)]);
 });
 
@@ -196,18 +185,6 @@ test('fila sã não cria cópia', () => {
   fila.acrescentar([op(1)]);
   fila.retirar(1);
   assert.equal(armazenamento.getItem('fila_corrompida'), null);
-});
-
-test('falha ao copiar o conteúdo corrompido não impede acrescentar', () => {
-  const armazenamento = memoria({ fila: '{quebrado' });
-  const gravar = armazenamento.setItem;
-  armazenamento.setItem = (k, v) => {
-    if (k !== 'fila') throw new Error('QuotaExceededError');
-    gravar(k, v);
-  };
-  const fila = criarFila(armazenamento, 'fila');
-  fila.acrescentar([op(1)]);
-  assert.deepEqual(fila.ler(), [op(1)]);
 });
 
 test('retirar(n) remove só os n primeiros', () => {
@@ -227,4 +204,56 @@ test('armazenamento cheio: acrescentar lança erro e a fila fica como estava', (
   armazenamento.setItem = () => { throw new Error('QuotaExceededError'); };
   assert.throws(() => fila.acrescentar([op(2)]), /QuotaExceededError/);
   assert.deepEqual(fila.ler(), [op(1)]);
+});
+
+// ─── Duas abas ──────────────────────────────────────────────────────────────
+// Uma aba que ainda não viu o que a outra gravou: lê uma foto do armazenamento e grava no de verdade.
+function abaAtrasada(real) {
+  const chaves = Array.from({ length: real.length }, (_, i) => real.key(i)), foto = memoria(Object.fromEntries(chaves.map(k => [k, real.getItem(k)])));
+  return { ...foto, get length() { return foto.length; }, setItem(k, v) { foto.setItem(k, v); real.setItem(k, v); }, removeItem(k) { foto.removeItem(k); real.removeItem(k); } };
+}
+
+test('duas abas: o que uma acrescenta não some quando a outra, atrasada, acrescenta, retira ou troca', () => {
+  const real = memoria(), a = criarFila(real, 'fila');
+  a.acrescentar([op(1), op(2)]);
+  const b = criarFila(abaAtrasada(real), 'fila'), lidas = b.ler();
+  a.acrescentar([op(3)]);
+  b.retirar(lidas.slice(0, 1));
+  assert.deepEqual(a.ler(), [op(2), op(3)]);
+  b.ler();
+  b.trocar([{ ...op(2), adiada: true }]);
+  b.acrescentar([op(4)]);
+  assert.deepEqual(a.ler().map(o => o.id).sort(), ['2', '3', '4']);
+});
+
+test('fila da versão anterior: vem antes, sai conforme é enviada, e a aba antiga continua podendo usá-la', () => {
+  const real = memoria({ fila: JSON.stringify([op(1), op(2), op(3)]) }), fila = criarFila(real, 'fila');
+  fila.acrescentar([op(4)]);
+  const lidas = fila.ler();
+  assert.deepEqual(lidas.map(o => o.id), ['1', '2', '3', '4']);
+  real.setItem('fila', JSON.stringify([...JSON.parse(real.getItem('fila')), op(5)])); // a aba antiga
+  fila.retirar(lidas.slice(0, 3));
+  assert.deepEqual([JSON.parse(real.getItem('fila')), fila.ler()], [[op(5)], [op(5), op(4)]]);
+  fila.trocar([op(4), { ...op(5), adiada: true }]);
+  assert.deepEqual([real.getItem('fila'), fila.ler()], [null, [op(4), { ...op(5), adiada: true }]]);
+});
+
+test('aba antiga que grava no instante em que a nova retira: a operação dela volta', () => {
+  const real = memoria({ fila: JSON.stringify([op(1)]) }), fila = criarFila(real, 'fila');
+  fila.retirar(fila.ler());
+  assert.equal(fila.mudouFora({ key: 'fila', newValue: JSON.stringify([op(1), op(2)]) }), true); // o aviso chega depois
+  assert.deepEqual(fila.ler(), [op(2)]);
+  fila.mudouFora({ key: 'fila', newValue: JSON.stringify([op(1), op(2)]) });
+  assert.equal(fila.tamanho(), 1);
+  assert.equal(fila.mudouFora({ key: 'outra', newValue: '[]' }), false);
+});
+
+test('a ordem não depende do relógio do aparelho', () => {
+  const real = memoria(), agora = Date.now;
+  try {
+    criarFila(real, 'fila').acrescentar([op(1)]);
+    Date.now = () => agora() - 864e5;
+    criarFila(real, 'fila').acrescentar([op(2)]);
+  } finally { Date.now = agora; }
+  assert.deepEqual(criarFila(real, 'fila').ler(), [op(1), op(2)]);
 });

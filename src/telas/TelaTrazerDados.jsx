@@ -1,4 +1,5 @@
 // Oferta de levar para a conta o que já está neste aparelho, e o resultado disso.
+import { useState } from 'react';
 import { textoDoPeriodo, textoDoResumo } from '../dados/primeiroAcesso.js';
 import { Aviso, Botao, ContaAtual, Emoji, Moldura } from './TelaLogin.jsx';
 
@@ -23,6 +24,7 @@ const ficaramDeFora = n => n === 1
 
 // email              conta que vai receber os dados
 // resumo, resultado  { lancamentos, ciclosAnteriores }; o resumo traz também { periodo }; o resultado, { ignorados, saldoPendente }
+// confirmar          outra pessoa já respondeu neste aparelho: pergunta de quem são antes de mostrar quantos e de quando
 // contaTemDados      a conta já tem ciclos
 // encerraAtual       a conta tem outro ciclo aberto, e o deste aparelho entra encerrado
 // pelaMetade         uma tentativa parou no meio, e a conta pode ter só uma parte
@@ -30,7 +32,18 @@ const ficaramDeFora = n => n === 1
 // reaberta           pelo menu: a saída é voltar
 // erro               texto a mostrar, ou null
 // onDesistir         só quando a conta recusa os dados e repetir não adianta
-export function TelaTrazerDados({ T, painel, email, resumo, contaTemDados, encerraAtual, pelaMetade, semCiclo, reaberta, ocupado, erro, resultado, onTrazer, onPular, onDesistir, onContinuar, onSair }) {
+export function TelaTrazerDados({ T, painel, email, resumo, confirmar, contaTemDados, encerraAtual, pelaMetade, semCiclo, reaberta, ocupado, erro, resultado, onTrazer, onPular, onDesistir, onContinuar, onSair }) {
+  const [saoMeus, setSaoMeus] = useState(false);
+  if (confirmar && !saoMeus) {
+    return (
+      <Moldura T={T} painel={painel} ancora={<Emoji T={T}>📦</Emoji>} titulo="Estes dados são seus?" apoio="Há dados guardados neste aparelho, e outra pessoa também já usou o app aqui.">
+        <Botao T={T} onClick={() => setSaoMeus(true)}>Sim, são meus</Botao>
+        <Botao T={T} discreto onClick={onPular}>Não são meus</Botao>
+        <ContaAtual T={T} email={email} onSair={onSair} />
+      </Moldura>
+    );
+  }
+
   if (resultado) {
     return (
       <Moldura T={T} painel={painel} ancora={<Emoji T={T}>✅</Emoji>} titulo="Dados trazidos" apoio="Agora eles estão na sua conta, em qualquer aparelho.">

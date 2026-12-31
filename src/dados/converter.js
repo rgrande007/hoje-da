@@ -218,15 +218,21 @@ const ordemLancamentos = (a, b) =>
 
 // Do início mais antigo para o mais recente; no empate, o ciclo aberto fica por último.
 const fim = c => c.encerrado_em ? instante(c.encerrado_em) : Infinity;
-const ordemCiclos = (a, b) => instante(a.inicio) - instante(b.inicio) || fim(a) - fim(b) || porId(a, b);
+export const ORDEM_DOS_CICLOS = (a, b) => instante(a.inicio) - instante(b.inicio) || fim(a) - fim(b) || porId(a, b);
 
-export function linhasParaEstado({ ciclos, lancamentos, saldoPendenteCentavos }) {
+// Ciclo repetido que já foi juntado a outro (ver consertar.js): encerrado no instante em que começou, sem valor.
+export const linhaDeCicloJuntado = c =>
+  Boolean(c.encerrado_em) && c.valor_livre_centavos === 0 && instante(c.encerrado_em) === instante(c.inicio);
+
+export function linhasParaEstado({ ciclos: todos, lancamentos, saldoPendenteCentavos }) {
+  const comLancamentos = new Set(lancamentos.map(l => l.ciclo_id));
+  const ciclos = todos.filter(c => !linhaDeCicloJuntado(c) || comLancamentos.has(c.id));
   const porCiclo = new Map(ciclos.map(c => [c.id, []]));
   for (const l of [...lancamentos].sort(ordemLancamentos)) {
     porCiclo.get(l.ciclo_id)?.push(lancamento(l));
   }
 
-  const ordenados = [...ciclos].sort(ordemCiclos);
+  const ordenados = [...ciclos].sort(ORDEM_DOS_CICLOS);
   const atual = ordenados.findLast(c => !c.encerrado_em);
   const ciclosAnteriores = ordenados
     .filter(c => c !== atual)

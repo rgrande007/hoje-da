@@ -4,6 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { chaveEstado } from '../src/dados/cache.js';
+import { idDoProximo } from '../src/dados/consertar.js';
+import { estadoParaLinhas } from '../src/dados/converter.js';
+import { descartarPrimeira } from '../src/dados/estadoLocal.js';
 import { criarSincronizador } from '../src/dados/sessaoSync.js';
 import { apiFalsa, memoria } from './apoio-sync.mjs';
 
@@ -82,6 +85,40 @@ test('tentar de novo, uma ou duas vezes, sem descartar: os totais ficam os do ci
   ap.api.falha = null;
   await ap.conferirConta();
   ap.confere(100, 1400, 1);
+});
+
+test('dois ciclos recusados seguidos: descartar o primeiro acerta os encerrados, e o gasto fica no ciclo em que está', async () => {
+  const lancar = (ap, ...ts) => ap.mudar({ ...ap.estado, transacoes: [...ts, ...ap.estado.transacoes] });
+  for (const aceita of [true, false]) {
+    const ap = await encerrado();
+    ap.api.falha = recusarNovo;
+    await ap.mudar(app.estadoIniciado(ap.estado, null, { valorMensal: 1500, diasDoMes: 1, dataInicio: '2027-01-31' }));
+    await lancar(ap, gasto(3, 7, '2027-01-31'));
+    await ap.mudar(app.estadoNovoCiclo(ap.estado, { carregarSaldo: false }));
+    await ap.mudar(app.estadoIniciado(ap.estado, null, { valorMensal: 900, diasDoMes: 30, dataInicio: '2027-02-02' }));
+    await lancar(ap, gasto(4, 5, '2027-02-02'));
+    assert.deepEqual(ap.estado.transacoes.map(t => t.valor), [5, 80]);
+    if (aceita) ap.api.falha = null;
+    await ap.descartar();
+    assert.deepEqual([ap.estado.valorMensal, ap.estado.transacoes.map(t => t.valor).sort(), ap.noAparelho()], [900, [5, 80], [100, 1400, 1]]);
+    if (!aceita) { await ap.descartar(); ap.confere(180, 1320, 2); continue; } // o segundo também sai: o gasto volta ao encerrado
+    await ap.conferirConta();
+    ap.confere(100, 1400, 1);
+    assert.deepEqual(ap.estado.transacoes.map(t => t.valor).sort(), [5, 80]);
+  }
+});
+
+test('descartar um ciclo soma de novo todos os encerrados de que ele veio', () => {
+  const b = idDoProximo(uid, id(901), true), c = idDoProximo(uid, b, false);
+  const ciclo = (cid, dia, encerrado_em, valores) => ({ id: cid, dataInicio: `2027-01-${dia}T03:00:00.000Z`, dataFim: encerrado_em, diasDoMes: 10, valorMensal: 1000, ...valores });
+  const estado = { configurado: true, cicloId: c, valorMensal: 500, diasDoMes: 10, dataInicio: '2027-01-21T03:00:00.000Z', transacoes: [], ciclosAnteriores: [
+    { ...ciclo(id(901), '01', '2027-01-10T15:00:00.000Z', { totalGastos: 0, totalEntradas: 0, saldoFinal: 1000 }), transacoes: [gasto(1, 40, '2027-01-05')] },
+    { ...ciclo(b, '11', '2027-01-20T15:00:00.000Z', { totalGastos: 0, totalEntradas: 0, saldoFinal: 1000 }), transacoes: [gasto(2, 60, '2027-01-15')] },
+  ] };
+  const linha = estadoParaLinhas(estado).ciclos.find(x => x.id === c);
+  const { estado: depois, ops } = descartarPrimeira(estado, [{ tipo: 'salvar', tabela: 'ciclos', linha, antes: null, em: '2027-01-21T03:00:00.000Z' }], false, uid);
+  assert.deepEqual(depois.ciclosAnteriores.map(c => [c.totalGastos, c.saldoFinal]), [[40, 960], [60, 940]]);
+  assert.deepEqual(ops.map(o => o.linha.id), [id(901), b]);
 });
 
 test('sem internet ao descartar, a correção dos totais espera na fila', async () => {

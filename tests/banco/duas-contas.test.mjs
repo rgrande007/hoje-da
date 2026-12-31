@@ -25,20 +25,25 @@ beforeEach(async () => {
 function apiDe({ uid, email }) {
   const como = (sql, params) => banco.como(uid, email, sql, params);
   const texto = linhas => JSON.parse(JSON.stringify(linhas)); // datas como texto, igual à API
-  const upsert = (tabela, linhas) => {
+  const upsert = (tabela, linhas, conflito) => {
     const colunas = Object.keys(linhas[0]);
     const valores = linhas.map((_, i) => `(${colunas.map((_, j) => `$${i * colunas.length + j + 1}`)})`);
-    return como(`insert into ${tabela} (${colunas}) values ${valores} on conflict (id) do update set ${colunas.map(c => `${c} = excluded.${c}`)}`,
+    return como(`insert into ${tabela} (${colunas}) values ${valores} on conflict (id) do ${conflito ?? `update set ${colunas.map(c => `${c} = excluded.${c}`)}`} returning id`,
       linhas.flatMap(l => colunas.map(c => l[c])));
+  };
+  const gravar = async (tabela, fn) => {
+    const erro = api.falha?.(tabela);
+    if (erro) throw erro;
+    try { return (await fn()).rows.map(l => l.id); } catch (e) { api.recusas.push(`${e.code} ${tabela}`); throw e; }
   };
   const api = {
     recusas: [],
     falha: null, // (tabela) => erro a lançar antes de gravar, ou nada
-    async salvar(tabela, linhas) {
-      const erro = api.falha?.(tabela);
-      if (erro) throw erro;
-      try { await upsert(tabela, linhas); } catch (e) { api.recusas.push(`${e.code} ${tabela}`); throw e; }
-    },
+    salvar: async (tabela, linhas) => { await gravar(tabela, () => upsert(tabela, linhas)); },
+    inserir: (tabela, linhas) => gravar(tabela, () => upsert(tabela, linhas, 'nothing')),
+    atualizar: (tabela, ids, campos, { se = {} } = {}) => gravar(tabela, () => como(
+      `update ${tabela} set ${Object.keys(campos).map((c, i) => `${c} = $${i + 2}`)} where id = any($1::uuid[])${Object.keys(se).map((c, i) => ` and ${c} is not distinct from $${Object.keys(campos).length + i + 2}`).join('')} returning id`,
+      [ids, ...Object.values(campos), ...Object.values(se)])),
     listar: async tabela => texto((await como(`select * from ${tabela} order by ${tabela === 'ciclos' ? 'inicio, id' : 'data, seq'}`)).rows),
     lerPerfil: async () => (await como('select * from perfis')).rows[0] ?? null,
     salvarPerfil: async campos => { await upsert('perfis', [{ ...campos, id: uid }]); },
@@ -60,7 +65,7 @@ async function entrar(quem, armazenamento, antiga) {
   const lerEstado = () => JSON.parse(armazenamento.getItem(chaveEstado(quem.uid)));
   await sinc.abrir(lerEstado());
   const oferta = () => lerOferta(armazenamento, quem.uid, () => antiga);
-  return { api, sinc, lerEstado, oferta, trazer: () => trazerDados({ api, sinc, armazenamento, uid: quem.uid, estado: oferta()?.estado, lerEstado }) };
+  return { api, sinc, lerEstado, oferta, trazer: (estado = oferta()?.estado) => trazerDados({ api, sinc, armazenamento, uid: quem.uid, estado, lerEstado }) };
 }
 const linhas = async ({ uid }) => ({
   ciclos: (await banco.admin('select * from ciclos where dono = $1 order by inicio', [uid])).rows,
@@ -88,12 +93,14 @@ for (const [nome, opcoes] of [['com id nos ciclos', {}], ['sem id nos ciclos, co
   });
 }
 
+// Só para quem já tinha começado a trazer: a oferta não aparece mais para a segunda conta.
 test('no mesmo aparelho, os ids são trocados antes e o banco não recusa nada', async () => {
   const arm = memoria();
   await (await entrar(A, arm, copia())).trazer();
   const deA = await linhas(A);
   const b = await entrar(B, arm, copia());
-  await b.trazer();
+  assert.equal(b.oferta().confirmar, true);
+  await b.trazer(copia());
   assert.deepEqual(b.api.recusas, []);
   await confere(deA);
 });

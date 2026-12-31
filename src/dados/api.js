@@ -8,6 +8,12 @@ const POR_EXCLUSAO = 100; // os ids vão no endereço do pedido, que tem limite 
 // Ordem sem empates: sem ela uma linha poderia se repetir ou faltar entre as páginas.
 const ORDEM = { ciclos: ['inicio', 'id'], lancamentos: ['data', 'seq'] };
 
+// Só o que o app usa: menos dados a cada leitura.
+const COLUNAS = {
+  ciclos: 'id,inicio,dias,valor_livre_centavos,encerrado_em,total_gastos_centavos,total_entradas_centavos,saldo_final_centavos,criado_em',
+  lancamentos: 'id,ciclo_id,tipo,valor_centavos,categoria,descricao,data,origem,seq',
+};
+
 const SEM_PERMISSAO = '42501'; // código do Postgres para a recusa do acesso por linha
 
 function semRede(erro) {
@@ -45,11 +51,13 @@ export function criarApi(supabase, uid) {
   }
 
   return {
-    async listar(tabela) {
+    // `ciclo`: só os lançamentos deste ciclo.
+    async listar(tabela, { ciclo } = {}) {
       const linhas = [];
       for (;;) {
         await idDaPessoa();
-        let consulta = supabase.from(tabela).select('*', { count: 'exact' });
+        let consulta = supabase.from(tabela).select(COLUNAS[tabela], { count: 'exact' });
+        if (ciclo) consulta = consulta.eq('ciclo_id', ciclo);
         for (const coluna of ORDEM[tabela]) consulta = consulta.order(coluna);
         const { data, count } = await executar(consulta.range(linhas.length, linhas.length + POR_PAGINA - 1));
         linhas.push(...data);
@@ -62,6 +70,31 @@ export function criarApi(supabase, uid) {
         await idDaPessoa();
         await executar(supabase.from(tabela).upsert(parte, { onConflict: 'id' }));
       }
+    },
+
+    // Só o que ainda não está na conta: repetir um envio não desfaz o que mudou lá. Devolve os ids que entraram.
+    async inserir(tabela, linhas) {
+      const ids = [];
+      for (const parte of emPartes(linhas, POR_GRAVACAO)) {
+        await idDaPessoa();
+        const { data } = await executar(supabase.from(tabela).upsert(parte, { onConflict: 'id', ignoreDuplicates: true }).select('id'));
+        ids.push(...data.map(l => l.id));
+      }
+      return ids;
+    },
+
+    // Troca só as colunas de `campos`. Nunca cria: devolve os ids que mudaram. `se`: só nas linhas em que estas colunas
+    // ainda têm estes valores, para não passar por cima do que outro aparelho mudou.
+    async atualizar(tabela, ids, campos, { se = {} } = {}) {
+      const achados = [];
+      for (const parte of emPartes(ids, POR_EXCLUSAO)) {
+        await idDaPessoa();
+        let consulta = supabase.from(tabela).update(campos).in('id', parte);
+        for (const [coluna, valor] of Object.entries(se)) consulta = valor === null ? consulta.is(coluna, null) : consulta.eq(coluna, valor);
+        const { data } = await executar(consulta.select('id'));
+        achados.push(...data.map(l => l.id));
+      }
+      return achados;
     },
 
     async apagar(tabela, ids) {

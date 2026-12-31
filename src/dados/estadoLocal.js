@@ -1,5 +1,7 @@
 // Ajustes no estado do aparelho em relação ao do banco. Funções puras; os estados já têm ids.
-import { aplicarMudancas, CAMPO_DA_COLUNA, estadoParaLinhas, linhasParaEstado, preferenciasDoEstado, preferenciasDoPerfil } from './converter.js';
+import { origens } from './consertar.js';
+import { calcularOperacoes } from './fila.js';
+import { aplicarMudancas, CAMPO_DA_COLUNA, estadoParaLinhas, linhaDeCicloJuntado, linhasParaEstado, preferenciasDoEstado, preferenciasDoPerfil } from './converter.js';
 
 // Ciclo que não existe mais no banco, só com os lançamentos que nunca foram para lá.
 function cicloSoLocal(ciclo, transacoes) {
@@ -64,6 +66,45 @@ export function manterPreferencias(local, baixado, ops) {
   return { ...baixado, ...comMudancas(campos, ops.filter(ehPreferencia).map(op => op.linha)) };
 }
 
+// O estado com as operações da fila que ele ainda não tem: outra aba da mesma pessoa as anotou. As que ele já tem não mudam
+// nada, e aí devolve o próprio estado. `uid`: para saber qual ciclo é o seguinte de qual.
+export function aplicarFila(estado, ops, uid) {
+  if (!estado || !ops.length) return estado;
+  const linhas = estadoParaLinhas(estado);
+  const ciclos = new Map(linhas.ciclos.map(l => [l.id, l])), lancamentos = new Map(linhas.lancamentos.map(l => [l.id, l]));
+  let saldoPendenteCentavos = linhas.saldoPendenteCentavos;
+  for (const op of ops) {
+    const { tipo, tabela, linha, antes } = op, id = idDe(op);
+    if (tabela === 'perfis') { saldoPendenteCentavos = linha.saldo_pendente_centavos ?? saldoPendenteCentavos; continue; }
+    const itens = tabela === 'ciclos' ? ciclos : lancamentos, atual = itens.get(id);
+    if (tipo === 'apagar') {
+      itens.delete(id);
+      if (tabela === 'ciclos') for (const l of lancamentos.values()) if (l.ciclo_id === id) lancamentos.delete(l.id);
+    } else if (atual) {
+      if (antes !== null) itens.set(id, { ...atual, ...Object.fromEntries(Object.entries(linha).filter(([coluna, v]) => v !== antes?.[coluna])) });
+    } else if (!antes && (tabela === 'ciclos' || ciclos.has(linha.ciclo_id))) {
+      // O mesmo ciclo, que entrou na conta com outro id (ver `trocar`, em sincronizar.js).
+      const outro = tabela === 'ciclos' && !linha.encerrado_em && [...ciclos.values()].find(c => !c.encerrado_em && c.inicio === linha.inicio && c.dias === linha.dias && c.valor_livre_centavos === linha.valor_livre_centavos);
+      if (outro) {
+        ciclos.delete(outro.id);
+        for (const l of lancamentos.values()) if (l.ciclo_id === outro.id) lancamentos.set(l.id, { ...l, ciclo_id: id });
+      }
+      itens.set(id, linha);
+    }
+  }
+  // Um ciclo que já tem o seguinte não reabre, como na conta (ver enviarLote): dois abertos esconderiam um deles.
+  if (ops.some(op => op.tabela === 'ciclos')) {
+    const pais = new Set([...origens(uid, [...ciclos.values()].filter(c => !linhaDeCicloJuntado(c))).values()].map(o => o.pai));
+    for (const c of [...ciclos.values()].filter(c => !c.encerrado_em && pais.has(c.id))) {
+      const fim = ops.findLast(op => op.tabela === 'ciclos' && idDe(op) === c.id && op.linha?.encerrado_em)?.linha ?? linhas.ciclos.find(l => l.id === c.id && l.encerrado_em);
+      if (fim) ciclos.set(c.id, { ...c, encerrado_em: fim.encerrado_em, total_gastos_centavos: fim.total_gastos_centavos, total_entradas_centavos: fim.total_entradas_centavos, saldo_final_centavos: fim.saldo_final_centavos });
+    }
+  }
+  const montado = linhasParaEstado({ ciclos: [...ciclos.values()], lancamentos: [...lancamentos.values()], saldoPendenteCentavos });
+  const novo = manterPreferencias(estado, manterIgnorados(estado, montado), ops);
+  return calcularOperacoes(estado, novo).length ? novo : estado;
+}
+
 const idDe = op => op.id ?? op.linha?.id;
 
 // Nunca chegou à conta: `antes` é a linha que a operação substituiria (ver registrarMudanca).
@@ -84,6 +125,10 @@ export function ehMudancaInteira(ops) {
   const [op] = ops;
   return Boolean(op?.mudanca) && op.tipo === 'salvar' && ops.some(o => o.mudanca === op.mudanca && o.tipo === 'apagar');
 }
+
+// Os lançamentos novos que esperam por um ciclo que a conta já não tem: a recusa de um vale para todos.
+export const doMesmoCiclo = (ops, { linha }) =>
+  ops.filter(o => o.tabela === 'lancamentos' && ehItemNovo(o) && o.linha.ciclo_id === linha.ciclo_id);
 
 const itemDe = op => op.tabela + ':' + (colunaDoPerfil(op) ?? idDe(op));
 const ehSaldo = op => colunaDoPerfil(op) === 'saldo_pendente_centavos';
@@ -127,12 +172,23 @@ function comTotais(ciclo, lancamentos) {
 // Desiste da primeira operação da fila (ou da mudança inteira dela, ver acima). O item novo sai do
 // estado; o que já estava na conta volta ao que era. Saem da fila também as operações seguintes dos
 // mesmos itens e as que dependem deles: os lançamentos de um ciclo novo e, com qualquer ciclo, o saldo
-// que passaria de um para o outro. Devolve { estado, ops }.
-export function descartarPrimeira(estado, ops) {
-  const alvos = ehMudancaInteira(ops) ? ops.filter(o => o.mudanca === ops[0].mudanca) : ops.slice(0, 1);
+// que passaria de um para o outro. `cicloApagado`: saem todos os que esperavam pelo ciclo. Devolve { estado, ops }.
+export function descartarPrimeira(estado, ops, cicloApagado = false, uid = null) {
+  const alvos = cicloApagado ? doMesmoCiclo(ops, ops[0]) : ehMudancaInteira(ops) ? ops.filter(o => o.mudanca === ops[0].mudanca) : ops.slice(0, 1);
   const itens = new Set(alvos.filter(o => !ehPreferencia(o)).map(itemDe)); // os do planejado e dos grupos: semPreferencias
   const ciclosNovos = new Set(alvos.filter(o => o.tabela === 'ciclos' && ehItemNovo(o)).map(idDe));
   const linhas = estadoParaLinhas(estado);
+  // Só passou pelo ciclo que sai e já está em outro: fica onde está, e a operação que o levou até lá parte do que está na conta.
+  const passaram = new Set(linhas.lancamentos.filter(l => !ciclosNovos.has(l.ciclo_id)).map(l => l.id));
+  const origem = new Map();
+  ops = ops.flatMap(o => {
+    if (o.tabela !== 'lancamentos' || !passaram.has(idDe(o))) return [o];
+    if (ciclosNovos.has(o.linha?.ciclo_id)) { if (!origem.has(idDe(o))) origem.set(idDe(o), o.antes); return []; }
+    if (!origem.has(idDe(o))) return [o];
+    const antes = origem.get(idDe(o));
+    origem.delete(idDe(o));
+    return [{ ...o, antes }];
+  });
   const doCicloNovo = new Set([...linhas.lancamentos, ...ops.filter(o => o.tabela === 'lancamentos' && o.linha).map(o => o.linha)]
     .filter(l => ciclosNovos.has(l.ciclo_id)).map(l => l.id));
   const sai = o => itens.has(itemDe(o))
@@ -151,10 +207,12 @@ export function descartarPrimeira(estado, ops) {
     ];
   };
   const saldo = [...salvas.values()].find(ehSaldo);
-  // O que tinha passado de um ciclo encerrado para o novo volta para ele. Os totais dele já estão na conta sem esses
-  // lançamentos: a correção vai para o fim da fila.
+  // O que tinha passado de um ciclo encerrado para o novo volta para ele, e os totais dele já estão na conta sem esses
+  // lançamentos. Os que vieram antes do que sai (ver origens) também são somados de novo. A correção vai para o fim da fila.
   const lancamentos = devolver('lancamentos');
   const recebem = new Set([...salvas.values()].filter(o => o.tabela === 'lancamentos' && o.antes && doCicloNovo.has(idDe(o))).map(o => o.antes.ciclo_id));
+  const de = uid && ciclosNovos.size ? origens(uid, linhas.ciclos) : new Map();
+  for (const novo of ciclosNovos) for (let c = de.get(novo); c; c = de.get(c.pai)) recebem.add(c.pai);
   const correcoes = [];
   const ciclos = devolver('ciclos').map(c => {
     if (!recebem.has(c.id) || !c.encerrado_em) return c;
