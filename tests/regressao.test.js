@@ -14,7 +14,7 @@ const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'diaDoApp', 'hojeDoA
   'aplicarTecla', 'focoDoElemento', 'teclaDoValor', 'COR_DE_TEXTO', 'textoCor', 'corDoDinheiro', 'corDoSaldo', 'comSinal', 'semMais', 'ETIQUETAS', 'tamanhoDoNumeroGrande', 'parteQueCabe', 'cantosDaParte', 'parcelasDoResultado', 'maioresGastos', 'rotulosAoLado', 'decidirLayout', 'TELAS_EM_COLUNAS', 'TELAS_EM_DUAS_PARTES', 'emDuasPartes', 'larguraDoConteudo', 'avatarDaPessoa', 'escalaDaSemana', 'pontosDoAcumulado', 'desenhoDoCiclo', 'temPrevisao', 'colunaDoDia', 'TOPO_DO_PAINEL', 'linhasDoPainel', 'larguraDaGrade', 'valorDigitado', 'valorDeTexto', 'valorColado', 'entrouDeUmaVez', 'CATS', 'getCat', 'gastosPorCategoria', 'gastosPorDia', 'eixoDosDias', 'rotulosDasLinhas', 'janelaDoCiclo', 'lancamentosDoCiclo', 'porcentagem', 'diaNoPonto', 'lugarDoValor', 'getPlanRhythmStatus', 'fimDoCiclo', 'textosDoFechamento',
   'somarDias', 'diasEntre', 'ultimoDiaDoCiclo', 'periodoSugerido', 'periodoDoAtalho', 'quantosFicamFora', 'duracaoDoCiclo', 'contaDoFechamento', 'conclusaoDosGrupos', 'conclusaoDosDias', 'planejadoDoFechamento', 'conclusaoDoPlanejado', 'linhasNaColuna', 'destaquesDoFechamento', 'cicloAnteriorResumido', 'verboDoResultado', 'temGastoForaDosDias', 'notaDosDiasQueFaltam', 'categoriasDoFechamento', 'semGastoNoCiclo',
   'textoDosDiasFora', 'valorSugerido', 'gastosDoArquivado', 'getStatusDiario', 'fraseDoDia', 'avisoDeSucesso', 'linhaDaVolta', 'semAcento', 'combinaComBusca', 'somaDaLista', 'contar', 'textoDaSoma', 'semanaDoCiclo', 'valoresAcimaDaBarra', 'larguraDaDescricao', 'descricaoNaTabelaLarga', 'parteDaBarra', 'diaCurto', 'passouDaCota', 'resumoDoDia', 'textoDoResumo', 'resumoCurto', 'textoDosDiasRestantes',
-  'ORDEM_PADRAO', 'colunasDoPainel', 'ordemDoPainel', 'trocarCartoes', 'moverCartao', 'poucosNoPainel', 'linhasComPoucos', 'painelComPoucos', 'trocarComPoucos', 'moverComPoucos'];
+  'ORDEM_PADRAO', 'colunasDoPainel', 'ordemDoPainel', 'trocarCartoes', 'moverCartao', 'poucosNoPainel', 'linhasComPoucos', 'painelComPoucos', 'painelAntesDoComeco', 'empilhaNaAnalise', 'trocarComPoucos', 'moverComPoucos'];
 
 function app(opts) {
   const a = carregar(NOMES, opts);
@@ -1715,6 +1715,11 @@ test('desenhoDoCiclo: a distância em hoje é o número do cartão, e a entrada 
   const dentro = desenhar(588.6), fora = desenhar(900);
   assert.equal(texto(dentro.d, 'distancia'), `${fmt(dentro.stats.disponivelHoje)} abaixo do planejado`);
   assert.equal(texto(fora.d, 'distancia'), `${fmt(240)} acima do planejado`);
+  // sem diferença, nem "R$ 0,00 abaixo"; um centavo já é diferença
+  const disponivel = dentro.stats.disponivelHoje + 588.6;
+  assert.equal(texto(desenhar(disponivel).d, 'distancia'), 'igual ao planejado');
+  assert.equal(texto(desenhar(disponivel - 0.01).d, 'distancia'), `${fmt(0.01)} abaixo do planejado`);
+  assert.equal(texto(desenhar(disponivel + 0.01).d, 'distancia'), `${fmt(0.01)} acima do planejado`);
   assert.equal(texto(dentro.d, 'fim'), `sobra ${fmt(dentro.stats.projecaoDiff)}`);
   assert.equal(texto(fora.d, 'fim'), `falta ${fmt(-fora.stats.projecaoDiff)}`);
   assert.equal(texto(dentro.d, 'planejado'), `Planejado + entradas: ${fmt(1560).replace(/,00$/, '')}`);
@@ -1751,11 +1756,13 @@ test('lançar no celular: três categorias por linha, maçã e títulos sem emoj
   }
 });
 
-test('aviso no formulário: pendurado na borda de baixo do cabeçalho, por cima, sem empurrar nada', () => {
+test('aviso no formulário: por cima do título, ao lado do botão de sair, nunca sobre o valor digitado', () => {
   const noApp = corpoDe('function App(', 'function TrazerDados(');
   assert.ok(noApp.includes("const noFormulario = ['gasto', 'extra', 'editar'].includes(telaMostrada);"));
-  assert.match(noApp, /new ResizeObserver\(medir\)/); // a pergunta "Sair sem salvar?" aumenta o cabeçalho
-  assert.ok(noApp.includes('topo={noFormulario ? alturaDoCabecalho + 8 : undefined}'));
+  assert.ok(noApp.includes('{...(noFormulario && { topo: 8, aoLadoDaSeta: true })}')); // o valor fica logo abaixo do cabeçalho
+  assert.ok(componente('Snackbar').includes("...(aoLadoDaSeta && { left: 48, right: 16, width: 'auto', margin: 0 })")); // a seta de voltar continua livre
+  assert.match(corpoDe('function TelaEntrada(', 'function TelaHistorico('), /<Janela titulo=\{titulo\} avisoNoTitulo /);
+  assert.ok(componente('Janela').includes('order: avisoNoTitulo ? -1 : 1, flexShrink: 0, height: 0, padding: `0 ${respiro + (avisoNoTitulo ? T.toque + 12 : 0)}px 0 ${respiro}px`')); // e o X
   assert.ok(noApp.includes('distancia={comBarra ? ALTURA_DA_BARRA + 16 : 24}'));
   assert.match(componente('Snackbar'), /position: 'absolute', \.\.\.\(topo === undefined \? \{ bottom: `calc\(\$\{distancia\}px \+ env\(safe-area-inset-bottom\)\)` \} : \{ top: topo \}\)/);
 });
@@ -1821,14 +1828,11 @@ test('lançar no computador: Janela sobre a tela de onde saiu, sem perder o que 
   assert.deepEqual(foraDaEscala(campo), []);
 });
 
-test('formulário em janela: o aviso é o da janela, e o cabeçalho só é medido no formulário que ocupa a tela', () => {
+test('formulário em janela: o aviso é o da janela', () => {
   const noApp = corpoDe('function App(', 'function TrazerDados(');
   assert.ok(noApp.includes("const fundo = noFormulario ? (layout.formato === 'celular' ? null : editReturnTela) : editandoCiclo ? (layout.formato === 'celular' ? null : telaDoCiclo) : telaMostrada;"));
   assert.ok(noApp.includes('const formEmJanela = noFormulario && fundo !== null;'));
   assert.ok(noApp.includes('{...(formEmJanela && { atrasDeJanela: true })}'));
-  // sem as boas-vindas por cima: com elas o cabeçalho ainda não existe
-  assert.ok(noApp.includes('const comCabecalho = noFormulario && fundo === null && onboardingVisto;'));
-  assert.match(noApp, /const cabecalho = comCabecalho && [\s\S]*?\}, \[comCabecalho\]\);/);
   assert.equal((noApp.match(/emJanela=\{formEmJanela\}/g) || []).length, 3); // os três formulários: o App decide o formato
 });
 
@@ -2388,7 +2392,8 @@ test('fechamento com entradas: a conta fecha com o resultado, e o uso é medido 
     assert.equal(cent(c.planejado) + cent(c.entradas) - cent(c.gasto), cent(c.resultado));
     assert.equal(cent(c.resultado), cent(stats.saldoTotalRestante));
   }
-  const tela = componente('TelaFechamentoCiclo');
+  const tela = corpoDe('function parcelasDoFechamento(', 'function conclusaoDosGrupos(');
+  for (const nome of ['TelaFechamentoCiclo', 'TelaPainel']) assert.ok(componente(nome).includes('parcelasDoFechamento('), `${nome}: as mesmas linhas`);
   for (const t of ["['Planejado', fmt(conta.planejado), T.text]", "conta.entradas > 0 ? [['Entradas', comSinal(conta.entradas), corDoDinheiro(conta.entradas)]] : []", "['Gastos', comSinal(-conta.gasto), corDoDinheiro(-conta.gasto)]"]) assert.ok(tela.includes(t), t);
 });
 
@@ -2459,9 +2464,9 @@ test('Janela aberta pelo teclado: o foco vai para um controle, nunca para o pain
 
 test('aviso dentro da janela: não ocupa altura, então nenhum botão muda de lugar, e vem depois da pergunta', () => {
   const janela = componente('Janela');
-  assert.match(janela, /<div style=\{\{ position: 'sticky', top: 8, zIndex: 1, order: 1, flexShrink: 0, height: 0, padding: `0 \$\{respiro\}px` \}\}>\s*<Snackbar/);
+  assert.match(janela, /<div style=\{\{ position: 'sticky', top: 8, zIndex: 1, order: avisoNoTitulo \? -1 : 1, flexShrink: 0, height: 0, padding: [^}]*\}[^}]*\}[^}]*\}\}>\s*<Snackbar/);
   // o que rola e o rodapé vêm depois do aviso também na ordem do desenho; a faixa `abaixo` fica antes
-  assert.equal((janela.match(/order: 1\b/g) || []).length, 3);
+  assert.equal((janela.match(/order: (avisoNoTitulo \? -1 : )?1\b/g) || []).length, 3);
   // no menu há botões logo abaixo do título: o aviso que viria por conta própria espera ele fechar
   assert.match(corpoDe('function App(', 'function TrazerDados('), /if \(!sinc \|\| snackbar \|\| showMenu\) return;[\s\S]*?\}, \[ignorados, snackbar, showMenu\]\);/);
 });
@@ -2836,6 +2841,14 @@ test('ciclo arquivado: conta só os gastos das datas dele', () => {
   assert.equal(gastosDoArquivado({ transacoes, dataInicio }), 4);
   assert.equal(gastosDoArquivado({ transacoes, dataInicio, dataFim: dataInicio }), 4);
   assert.equal(gastosDoArquivado({}), 0);
+});
+
+test('ciclo encerrado em zero: sem sobra e sem falta não é "Apertado"', () => {
+  const { getStatusDiario } = app();
+  const de = disponivelHoje => { const { pill, nivel } = getStatusDiario({ cicloEncerrado: true, diasRestantes: 0, diaAtual: 30, valorDiarioBase: 50, disponivelHoje }, { ratioMargem: disponivelHoje / 50 }); return [pill, nivel]; };
+  for (const zero of [0, -0]) assert.deepEqual(de(zero), ['No plano', 'azul']);
+  assert.deepEqual(de(0.01), ['Apertado', 'amarelo']); // com sobra, como sempre
+  assert.equal(de(-0.01)[1], 'vermelho');
 });
 
 test('ciclo encerrado e sem gasto: nenhum texto promete o que não acontece', () => {
@@ -3220,7 +3233,7 @@ test('Análise: o resultado no alto, e a coluna das categorias equilibrada pelas
 test('Hoje no computador largo: com poucos lançamentos uma dica completa a lista', () => {
   const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
   assert.ok(painel.includes("const comDica = juntas && !encerrado && recentes.length < linhas - 1;"));
-  assert.ok(painel.includes('const incompleta = juntas && !curta && !alta && recentes.length < cabem - 1;') && painel.includes('juntas && !incompleta && {'), 'a lista que não enche a coluna fica do tamanho dela');
+  assert.ok(painel.includes("(juntas || antes) && { flex: '1 0 auto', maxHeight: 100 }"), 'as linhas repartem a sobra: a lista termina com as outras colunas');
   assert.ok(painel.includes('{comDica && (') && painel.includes('fica como margem para os próximos'));
 });
 
@@ -3318,7 +3331,7 @@ test('Histórico e Análise no computador largo: a tabela ganha a altura, as col
   assert.ok(historico.includes('hojeKey, larguraDaColuna]'), 'a tabela acompanha a largura da janela');
   const analise = corpoDe('function TelaAnalise(', 'function DialogReiniciar(');
   assert.ok(analise.includes('minHeight: `min(100dvh - ${TOPO_DO_PAINEL + PE_DO_PAINEL}px, ${cresceAte}px)`'), 'mínima, e só até onde as linhas enchem');
-  assert.equal((analise.match(/ref=\{graficoRef\}/g) || []).length, 1);
+  assert.equal((analise.match(/ref=\{graficoRef\}/g) || []).length, 2); // um por arranjo, nunca os dois na tela
 });
 
 test('revisão da Task 18: resultado sem valor, aviso anunciado, altura do gráfico e uma rolagem só', () => {
@@ -3866,6 +3879,8 @@ test('painel com poucos lançamentos: a lista nunca fica com uma coluna só dela
   assert.deepEqual([7, 8].map(n => poucosNoPainel(n, 1080)), [true, false]);
   assert.deepEqual([6, 7].map(n => poucosNoPainel(n, 940)), [true, false]);
   assert.deepEqual([5, 6].map(n => poucosNoPainel(n, 900)), [true, false]);
+  // encerrado, a lista desce pela coluna do cartão do dia, que é curto: até oito, conforme a altura
+  assert.deepEqual([650, 780, 860, 900, 940, 1080].map(h => [4, 5, 6, 7, 8].filter(n => poucosNoPainel(n, h, true)).length), [1, 1, 2, 3, 4, 5]);
   for (const o of todasAsOrdens) {
     const ordem = plano(ordemDoPainel(o, 'largo'));
     const correndo = plano(painelComPoucos(ordem, false)), fim = plano(painelComPoucos(ordem, true));
@@ -4080,8 +4095,35 @@ test('letra ampliada: o nome quebra a linha em vez de sumir, e só os rótulos p
   assert.ok(componente('BalaoDoDia') && !componente('BalaoDoDia').includes('no-grafico')); // onde o valor é lido, a letra cresce
 });
 
+test('painel antes do começo do ciclo: cada cartão uma vez, e a lista ganha coluna a partir de quatro lançamentos', () => {
+  const { painelAntesDoComeco } = app();
+  exige(painelAntesDoComeco, 'painelAntesDoComeco');
+  for (const n of [0, 1, 3]) assert.deepEqual(plano(painelAntesDoComeco(n)), { doDia: [], inteiros: ['resumo', 'lista'], lado: [] }, `${n}`);
+  for (const n of [4, 7, 30]) assert.deepEqual(plano(painelAntesDoComeco(n)), { doDia: ['resumo'], inteiros: ['lista'], lado: [] }, `${n}`);
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  assert.ok(painel.includes("const antes = formato === 'largo' && naoComecou;") && painel.includes('antes ? painelAntesDoComeco(recentes.length)'));
+  assert.ok(painel.includes('const podeOrganizar = computador && !antes &&'), 'nesse arranjo não há o que trocar');
+});
+test('Análise com poucos gastos: as colunas se separam só onde tudo cabe sem rolar', () => {
+  const { empilhaNaAnalise } = app();
+  exige(empilhaNaAnalise, 'empilhaNaAnalise');
+  const grupos = (...quantas) => quantas.map(n => ({ categorias: Array(n).fill({}) }));
+  for (const [nome, lista, altura, esperado] of [
+    ['sem categoria', [], 1080, false],
+    ['uma categoria, janela baixa', grupos(1), 650, true],
+    ['uma categoria, janela alta', grupos(1), 940, true],
+    ['duas no mesmo grupo, no limite', grupos(2), 744, true],
+    ['duas no mesmo grupo, um pixel a menos', grupos(2), 743, false],
+    ['três em dois grupos, no limite', grupos(2, 1), 824, true],
+    ['três em dois grupos, um pixel a menos', grupos(2, 1), 823, false],
+    ['quatro em dois grupos, 1920×940', grupos(2, 2), 940, true],
+    ['quatro em dois grupos, 1440×780', grupos(2, 2), 780, false],
+  ]) assert.equal(empilhaNaAnalise(lista, altura), esperado, nome);
+  // só no `largo`, com "Próximos dias" para descer e sem "Maiores gastos", que já enche a coluna
+  assert.ok(componente('TelaAnalise').includes('const empilha = Boolean(largo && proximosDias && maiores.length === 0 && empilhaNaAnalise(grupos, altura));'));
+});
 test('painel em 1366×768: nove lançamentos e gráficos mais baixos, para caber sem rolar', () => {
   const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
   assert.ok(painel.includes("const baixinha = formato === 'largo' && altura < 800;"));
-  assert.ok(painel.includes('altura={baixinha ? 88 :') && painel.includes('minima={curta && altura >= 1000 ? (recentes.length > 5 ? 144 : 200) : baixinha || curta ? 144 : 168}'));
+  assert.ok(painel.includes('altura={baixinha ? 88 :') && painel.includes('minima={curta && altura >= 1000 ? (recentes.length > 5 ? 144 : 200) : encerrado && baixinha ? 136 : baixinha || curta ? 144 : 168}'));
 });

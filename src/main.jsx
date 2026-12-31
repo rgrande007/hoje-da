@@ -490,8 +490,9 @@ function getStatusDiario(stats, { gastosHoje = 0, ratioMargem = 0 } = {}) {
 
   // Ciclo encerrado com saldo positivo
   if (stats.cicloEncerrado) {
-    const pillName  = ratioMargem >= 1.5 ? 'Com folga' : ratioMargem >= 0.25 ? 'No plano' : 'Apertado';
-    const nivelName = ratioMargem >= 1.5 ? 'verde'     : ratioMargem >= 0.25 ? 'azul'     : 'amarelo';
+    const noPlano = ratioMargem >= 0.25 || margem === 0; // zero: sem sobra e sem falta, como no fechamento
+    const pillName  = ratioMargem >= 1.5 ? 'Com folga' : noPlano ? 'No plano' : 'Apertado';
+    const nivelName = ratioMargem >= 1.5 ? 'verde'     : noPlano ? 'azul'     : 'amarelo';
     return {
       titulo: 'Ciclo encerrado',
       pill: pillName,
@@ -862,8 +863,8 @@ const AvisoAtual = React.createContext(null);
 // `titulo`: o <h2> do alto (sem ele, `rotulo` é o nome lido). `abaixo`: faixa presa sob o título.
 // `rodape`: botões presos embaixo. `variante` 'lado': fora do celular, janela pequena ao lado do trilho.
 // O filho com `data-foco-inicial` recebe o foco ao abrir; sem ele (ou desativado), o X.
-// `onTecla`: as teclas apertadas em qualquer lugar da janela, menos o Esc.
-function Janela({ titulo, rotulo, onFechar, onTecla, variante = 'folha', largura = 480, abaixo = null, rodape = null, children }) {
+// `onTecla`: as teclas apertadas em qualquer lugar da janela, menos o Esc. `avisoNoTitulo`: o aviso fica por cima do título, ao lado do X, e não do conteúdo.
+function Janela({ titulo, rotulo, avisoNoTitulo = false, onFechar, onTecla, variante = 'folha', largura = 480, abaixo = null, rodape = null, children }) {
   const { formato, baixo, altura } = useLayout();
   const idTitulo = React.useId();
   const dialogRef = React.useRef(null);
@@ -931,7 +932,7 @@ function Janela({ titulo, rotulo, onFechar, onTecla, variante = 'folha', largura
         </div>
         {/* Por cima do texto, logo abaixo do título e da faixa `abaixo` (por isso o `order`): sem altura, não tira nenhum botão
             do lugar. Preso, para continuar à vista quando o painel inteiro rola */}
-        <div style={{ position: 'sticky', top: 8, zIndex: 1, order: 1, flexShrink: 0, height: 0, padding: `0 ${respiro}px` }}>
+        <div style={{ position: 'sticky', top: 8, zIndex: 1, order: avisoNoTitulo ? -1 : 1, flexShrink: 0, height: 0, padding: `0 ${respiro + (avisoNoTitulo ? T.toque + 12 : 0)}px 0 ${respiro}px` }}>
           <Snackbar {...React.useContext(AvisoAtual)} />
         </div>
         {abaixo}
@@ -2465,7 +2466,7 @@ function TelaFechamentoCiclo({ state, onNovoMes, onHistorico, onVerDia, onVoltar
   const faltam = notaDosDiasQueFaltam(stats);
   const { titulo, verbo, nota, destino } = textosDoFechamento(economizado, antesDoFim, semGasto);
   const conta = contaDoFechamento(state, stats);
-  const parcelas = [['Planejado', fmt(conta.planejado), T.text], ...(conta.entradas > 0 ? [['Entradas', comSinal(conta.entradas), corDoDinheiro(conta.entradas)]] : []), ['Gastos', comSinal(-conta.gasto), corDoDinheiro(-conta.gasto)]];
+  const parcelas = parcelasDoFechamento(conta);
   const valor = fmt(Math.abs(economizado));
   const trofeu = positivo && !antesDoFim; // só o ciclo completo e positivo comemora com movimento
 
@@ -2496,6 +2497,7 @@ function TelaFechamentoCiclo({ state, onNovoMes, onHistorico, onVerDia, onVoltar
   const livre = Math.min(largura - 2 * lado, 1768);
   const alta = largo && altura >= 1000, baixa = altura < 820;
   const empilha = largo && !pouco && quantasCategorias <= (planejadas.length > 0 ? 3 : alta ? 5 : 4); // ao lado do gráfico, quatro linhas (cinco, numa janela alta) ainda deixariam um quarto do cartão vazio
+  const apertado = baixa && empilha && quantasCategorias > 3; // 1366×768: um pouco menos em cada bloco, para não rolar
   // As colunas vão até o pé, enquanto as linhas da folha e as das categorias, de até 84 px, enchem essa altura
   const ateOPe = altura - 184; // o título, o respiro e o pé
   const quantas = !largo || empilha ? 4 : planejadas.length === 0 ? Math.min(7, Math.max(5, Math.floor((ateOPe - 185) / 62) - 1)) : alta ? 7 : baixa && planejadas.length > 3 ? 3 : 4;
@@ -2543,7 +2545,7 @@ function TelaFechamentoCiclo({ state, onNovoMes, onHistorico, onVerDia, onVoltar
   const grupos = <CartaoDosGrupos state={state} conta={conta} quantas={quantas} detalhe={!computador && daCompra} />;
   const dias = (
     <div style={{ display: 'flex', minWidth: 0, flexDirection: 'column', ...(empilha && { flex: '1 0 auto' }), ...(computador && !largo && !pouco && { gridColumn: '1 / -1' }) }}>
-      <GraficoPorDia state={state} stats={stats} altura={baixa && empilha && quantasCategorias > 3 ? 88 : computador && !(baixa && (empilha || pouco || planejadas.length > 3)) ? 160 : 120} largo={computador} cresce={computador} conclusao={conclusaoDosDias(gastosDosDias, stats.valorDiarioBase, quantosGastos, fora)} onVerDia={onVerDia}>
+      <GraficoPorDia state={state} stats={stats} altura={apertado ? 76 : computador && !(baixa && (empilha || pouco || planejadas.length > 3)) ? 160 : 120} largo={computador} cresce={computador} conclusao={conclusaoDosDias(gastosDosDias, stats.valorDiarioBase, quantosGastos, fora)} onVerDia={onVerDia}>
         {!computador && (dia || anterior) && <div style={{ marginTop: 16 }}>{doDia}{doAnterior}</div>}
       </GraficoPorDia>
     </div>
@@ -2563,7 +2565,7 @@ function TelaFechamentoCiclo({ state, onNovoMes, onHistorico, onVerDia, onVoltar
           {!semGasto && (
             <>
               {largo && !pouco ? (
-                <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 24 }}>
+                <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: apertado ? 16 : 24 }}>
                   <div style={{ flex: empilha ? '0 0 auto' : '1 0 auto', display: 'grid', gap: 24, gridTemplateColumns: empilha ? `repeat(${planejado ? 2 : 1}, minmax(0, 1fr))` : 'minmax(0, 1fr) minmax(0, 1.25fr)' }}>{grupos}{empilha ? planejado : dias}</div>
                   {empilha ? dias : planejado}
                 </div>
@@ -2885,16 +2887,20 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
   // embaixo do cartão do dia.
   const larguraPadrao = formato === 'largo' ? (larguraDaGrade(largura) - 48 - colunaDoDia(formato, largura)) / 2 : colunaDoDia(formato, largura);
   const juntas = formato === 'largo' && larguraPadrao >= 350 && !naoComecou; // sem o dia, o cartão é curto: cada coluna fica do tamanho dela
-  const paraPoucos = semDia ? Math.min(altura, 899) : altura;
-  const curta = juntas && poucosNoPainel(recentes.length, paraPoucos);
+  const curta = juntas && poucosNoPainel(recentes.length, altura, encerrado);
+  const antes = formato === 'largo' && naoComecou; // poucos cartões, e baixos: duas colunas do tamanho do conteúdo, ao centro
+  // Com poucos lançamentos e altura para isso, a conta do resumo do ciclo enche a coluna do dia, no lugar de papel vazio
+  const doCiclo = encerrado && curta && alta ? parcelasDoFechamento(contaDoFechamento(state, stats)) : [];
+  const contaDoCiclo = doCiclo.length > 0 && altura - TOPO_DO_PAINEL - PE_DO_PAINEL >= 472 + 44 * doCiclo.length + 52 * Math.max(2, recentes.length) ? doCiclo : [];
   // Encerrado, quem diz até onde as colunas vão é a lista: 100 por linha, e 400 do cartão do dia quando ela fica embaixo dele
-  const tetoDoPainel = !encerrado ? foraDaConta + altoDaLinha * linhasDaConta : !alta ? 700 : Math.max(700, Math.min(900, 80 + 100 * recentes.length + (curta ? 400 : 0)));
+  const tetoDoPainel = !encerrado ? foraDaConta + altoDaLinha * linhasDaConta : !alta ? Math.min(700, 80 + 100 * recentes.length) : Math.max(700, Math.min(curta ? 972 : 900, 80 + 100 * (recentes.length || 1) + (curta ? 392 : 0) + 96 * contaDoCiclo.length));
   const cabem = juntas ? linhasDoPainel(Math.min(altura, tetoDoPainel + TOPO_DO_PAINEL + PE_DO_PAINEL)) : 10;
-  const linhas = curta ? linhasComPoucos(paraPoucos) : cabem;
-  const incompleta = juntas && !curta && !alta && recentes.length < cabem - 1; // a lista não enche a coluna: ela fica do tamanho dela
-  const larguraDaLista = formato !== 'largo' ? larguraPadrao : !curta ? Math.min(larguraPadrao, 520) : encerrado ? colunaDoDia(formato, largura) : larguraPadrao;
+  const pesoDaLista = contaDoCiclo.length > 0 ? `${recentes.length || 1} 0 auto` : 1; // com a conta em cima, a sobra se reparte entre as linhas das duas
+  const linhas = curta ? linhasComPoucos(altura, encerrado) : antes ? 7 : cabem;
+  const larguraDaLista = formato !== 'largo' ? larguraPadrao : antes ? larguraPadrao : !curta ? Math.min(larguraPadrao, 520) : encerrado ? colunaDoDia(formato, largura) : larguraPadrao;
   const estreito = larguraDaLista < 350; // ao lado dos dois botões, o valor não caberia na linha do nome
   const valorEmCima = formato === 'celular' ? largura < 480 : larguraDaLista < 480; // o valor na linha do nome, para a categoria e a data caberem numa linha só
+  const maisLinhas = curta && encerrado; // embaixo do cartão do dia: uma linha a mais antes de a lista pedir uma coluna só dela
   const linhaInteira = !computador || estreito; // a linha é um botão que abre para editar, e excluir fica lá dentro
   const botaoDeLinha = {
     width: T.toque, height: T.toque, flexShrink: 0, padding: 0, border: 'none', borderRadius: T.rP, background: 'none', cursor: 'pointer',
@@ -2954,7 +2960,7 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
 
   const cartaoDoDia = (
     <div style={{
-      borderRadius: T.rG, background: T.card, ...(juntas && { flex: 1, display: 'flex', flexDirection: 'column' }), ...(semDia && { flex: 'none' }),
+      borderRadius: T.rG, background: T.card, ...(juntas && { flex: 1, display: 'flex', flexDirection: 'column' }), ...(semDia && { flex: contaDoCiclo.length > 0 ? `${contaDoCiclo.length} 0 auto` : 'none' }),
       boxShadow: flashColor ? `0 0 0 3px ${comAlfa(flashColor, '55')}, ${T.sombraFolha}` : T.sombraFolha, transition: 'box-shadow 0.4s cubic-bezier(.2,.8,.3,1)',
     }}>
       <CabecalhoDaFolha inteira={semDia && !computador} falta={emCentavos(margemAteHoje) < 0} numero={hoje.getDate()} titulo={diaDaSemana.charAt(0).toUpperCase() + diaDaSemana.slice(1)} apoio={hoje.toLocaleDateString('pt-BR', { month: 'long' })}
@@ -2970,10 +2976,19 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
           {frase && <div style={{ fontSize: T.fTexto, lineHeight: '20px' }}>{frase}</div>}
         </div>
       </CabecalhoDaFolha>
-      {(computador || !semDia) && <div style={{ padding: `0 20px ${semDia ? 20 : computador ? 8 : 12}px`, ...(juntas && { flex: 1, display: 'flex', flexDirection: 'column' }) }}>
+      {(computador || !semDia) && <div style={{ padding: `0 20px ${semDia && contaDoCiclo.length === 0 ? 20 : computador ? 8 : 12}px`, ...(juntas && { flex: 1, display: 'flex', flexDirection: 'column' }) }}>
         {comFaixa && <FaixaDaFolha><strong style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{fmt(deAntes)}</strong> vieram dos dias anteriores</FaixaDaFolha>}
 
         {computador && <div style={{ marginTop: entre }}>{botoesDoDia}</div>}
+        {contaDoCiclo.length > 0 && (
+          <section aria-label="Conta do ciclo" style={{ flex: '1 0 auto', marginTop: 8, display: 'flex', flexDirection: 'column' }}>
+            {contaDoCiclo.map(([nome, quanto, cor], i) => (
+              <div key={nome} style={{ flex: '1 0 auto', minHeight: 44, maxHeight: 96, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderTop: i > 0 ? T.border : 'none', fontSize: T.fTexto, lineHeight: '20px', color: T.textSec }}>
+                {nome}<strong style={{ ...VALOR_EM_COLUNA, fontWeight: 700, color: cor }}>{quanto}</strong>
+              </div>
+            ))}
+          </section>
+        )}
 
         {!semDia && (
           <div style={{ marginTop: entre, ...(juntas && { flexShrink: 0, padding: justo ? '8px 16px' : solta ? '20px 16px' : 16, borderRadius: T.rP, background: T.bgSuave, border: T.border }) }}>
@@ -3013,7 +3028,7 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
   const avisoDeBackup = lembrarBackup && <LembreteBackup onBackup={onBackup} onAdiar={onAdiarBackup} />;
 
   // Encerrado o ciclo, a semana de hoje costuma ficar fora dele: no computador o lugar dela é dos dias do ciclo inteiro
-  const semana = encerrado && computador ? stats.totalGastos > 0 && <GraficoPorDia state={state} stats={stats} altura={curta ? 140 : 108} cresce={formato === 'largo' && !curta} onVerDia={onVerDia} />
+  const semana = encerrado && computador ? stats.totalGastos > 0 && <GraficoPorDia state={state} stats={stats} altura={baixinha ? 64 : curta ? 140 : 108} cresce={formato === 'largo' && !curta} onVerDia={onVerDia} />
     : <WeeklyMiniChart state={state} valorDiarioBase={stats.valorDiarioBase} onAnalise={onAnalise} onVerDia={onVerDia} altura={baixinha ? 88 : formato === 'largo' && !justo ? (recentes.length === 1 ? 120 : 160) : 108} cresce={juntas} />;
 
   // Resumo do ciclo: ritmo + como deve fechar + quanto já foi gasto (a régua detalhada do ritmo fica na Análise)
@@ -3041,7 +3056,7 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
             : semGastoNoCiclo(stats) ? 'Nenhum gasto registrado neste ciclo.'
             : 'Com mais alguns dias de registros, o app mostra como o ciclo deve fechar.'}
         </div>
-        {formato !== 'celular' && !naoComecou && <GraficoDoCiclo state={state} stats={stats} cresce={juntas} minima={curta && altura >= 1000 ? (recentes.length > 5 ? 144 : 200) : baixinha || curta ? 144 : 168} />}
+        {formato !== 'celular' && !naoComecou && <GraficoDoCiclo state={state} stats={stats} cresce={juntas} minima={curta && altura >= 1000 ? (recentes.length > 5 ? 144 : 200) : encerrado && baixinha ? 136 : baixinha || curta ? 144 : 168} />}
         <div role="img" aria-label={`${Math.round(pct)}% do ciclo já foi gasto`}
           style={{ position: 'relative', height: 14, background: T.card, borderRadius: T.rBarra, overflow: 'hidden', marginTop: computador ? 16 : 12 }}>
           <div style={{ height: '100%', transform: parteDaBarra(pct / 100).transform, transition: 'transform 0.5s ease', background: T.marca }} />
@@ -3079,7 +3094,7 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
     <>
       {/* ── Estado vazio ─────────────────────────────────────── */}
       {state.transacoes.length === 0 && (
-        <Card style={{ padding: '24px 20px', textAlign: 'center', ...(juntas && { flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }) }}>
+        <Card style={{ padding: '24px 20px', textAlign: 'center', ...((juntas || antes) && { flex: pesoDaLista, display: 'flex', flexDirection: 'column', justifyContent: 'center' }) }}>
           <Flutua chave="painel vazio"><div style={{ width: 48, height: 48, margin: '0 auto 12px', borderRadius: '50%', background: T.marcaClara, color: T.marcaTexto, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icone nome="carteira" /></div></Flutua>
           <div ref={vazioRef} tabIndex={-1} data-lista-vazia style={{ fontSize: T.fForte, fontWeight: 800, color: T.text }}>Sem lançamentos ainda</div>
           <div style={{ fontSize: T.fTexto, color: T.textSec, lineHeight: 1.5, marginTop: 4 }}>
@@ -3091,7 +3106,7 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
 
       {/* ── Últimos lançamentos ────────────────────────────── */}
       {state.transacoes.length > 0 && (
-        <Card style={{ padding: '20px 20px 12px', ...(juntas && !incompleta && { flex: 1, display: 'flex', flexDirection: 'column' }) }}>
+        <Card style={{ padding: '20px 20px 12px', ...((juntas || antes) && { flex: pesoDaLista, display: 'flex', flexDirection: 'column' }) }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 12 }}>
             <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: 1.25, color: T.text }}>Últimos lançamentos</h2>
             <button onClick={onHistorico} style={LINK_DE_CARTAO}>Ver tudo</button>
@@ -3117,7 +3132,7 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
               </>
             );
             return (
-              <div key={t.id} data-lancamento={t.id} tabIndex={-1} className="linha-do-painel" style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 60, ...(juntas && !incompleta && { flex: '1 0 auto', maxHeight: alta ? 100 : 76 }), padding: '8px 0', borderTop: i > 0 ? T.border : 'none' }}>
+              <div key={t.id} data-lancamento={t.id} tabIndex={-1} className="linha-do-painel" style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: maisLinhas ? 52 : 60, ...((juntas || antes) && { flex: '1 0 auto', maxHeight: 100 }), padding: `${maisLinhas ? 4 : 8}px 0`, borderTop: i > 0 ? T.border : 'none' }}>
                 {linhaInteira ? (
                   <button aria-label={`Editar ${nome}${nome === categoria ? '' : `, ${categoria}`}, ${isGasto ? 'gasto' : 'entrada'} de ${fmt(t.valor)}, ${quando}`} onClick={() => onEditar && onEditar(t)} style={{
                     flex: 1, minWidth: 0, minHeight: T.toque, padding: 0, border: 'none', background: 'none', cursor: 'pointer',
@@ -3155,7 +3170,7 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
   const mover = (id, lado) => curta ? moverComPoucos(ordem, encerrado, presentes, id, lado) : moverCartao(ordem, formato, encerrado, presentes, id, lado);
   const trocar = (id, alvo) => curta ? trocarComPoucos(ordem, encerrado, presentes, id, alvo) : trocarCartoes(ordem, formato, encerrado, presentes, id, alvo);
   const saidasDe = id => LADOS.map(l => l[0]).filter(lado => mover(id, lado));
-  const podeOrganizar = computador && presentes.some(id => saidasDe(id).length > 0);
+  const podeOrganizar = computador && !antes && presentes.some(id => saidasDe(id).length > 0);
   const organizando = podeOrganizar && modoOrganizar;
   const lugares = () => Object.fromEntries([...telaRef.current.querySelectorAll('[data-cartao]')].map(e => [e.dataset.cartao, e.getBoundingClientRect()]));
   // Cada cartão desliza de onde estava até o lugar dele
@@ -3214,12 +3229,12 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
 
   const coluna = { minWidth: 0, display: 'flex', flexDirection: 'column', gap: formato === 'celular' ? 16 : 24 };
   const cartoes = { resumo, semana, lista: <>{movimentos}</> };
-  const pesos = !juntas ? {} : curta ? { resumo: '1 0 auto', semana: '1 0 auto', lista: 1 } : { resumo: '2 0 auto', semana: encerrado ? 1 : '1 0 auto', lista: incompleta ? 'none' : 1 }; // os dos cartões: organizar não muda a altura de nenhum
+  const pesos = antes ? { lista: 1 } : !juntas ? {} : curta ? { resumo: '1 0 auto', semana: '1 0 auto', lista: pesoDaLista } : { resumo: '2 0 auto', semana: encerrado ? 1 : '1 0 auto', lista: 1 }; // os dos cartões: organizar não muda a altura de nenhum
   const naColuna = lista => lista.map(id => (
     <CartaoMovel key={id} id={id} nome={nomesDosCartoes[id]} barra={T.toque} organizando={organizando} flex={pesos[id]}
       saidas={organizando ? saidasDe(id) : []} onMover={(qual, lado) => porNoLugar(qual, mover(qual, lado))} onPegar={pegar} arrasto={arrasto}>{cartoes[id]}</CartaoMovel>
   ));
-  const arranjo = curta ? painelComPoucos(ordem, encerrado, presentes) : null;
+  const arranjo = curta ? painelComPoucos(ordem, encerrado, presentes) : antes ? painelAntesDoComeco(recentes.length) : null;
   const [colunaUm, ...outrasColunas] = computador ? colunasDoPainel(ordem, formato, encerrado, presentes) : [[]];
   const listaNoMeio = formato === 'largo' && ordem[0] === 'lista'; // a largura da coluna vai com ela
   const lado = { largo: 36, trilho: 24, celular: 16 }[formato];
@@ -3256,8 +3271,8 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
       ) : (
         <div style={{ position: 'relative', padding: `0 ${lado}px calc(32px + env(safe-area-inset-bottom))` }}>
           <div style={{
-            display: 'grid', gap: 24, maxWidth: larguraDoConteudo(formato, 'painel') ?? 'none', margin: '0 auto',
-            gridTemplateColumns: curta ? 'clamp(340px, 32%, 400px) minmax(0, 1fr)' : listaNoMeio ? 'clamp(340px, 32%, 400px) min((100% - 48px - clamp(340px, 32%, 400px)) / 2, 520px) minmax(0, 1fr)' : formato === 'largo' ? 'clamp(340px, 32%, 400px) minmax(0, 1fr) min((100% - 48px - clamp(340px, 32%, 400px)) / 2, 520px)' : 'minmax(0, 1fr) minmax(0, 1fr)', alignItems: juntas ? 'stretch' : 'start',
+            display: 'grid', gap: 24, maxWidth: antes ? 1040 : larguraDoConteudo(formato, 'painel') ?? 'none', margin: `${antes ? Math.max(0, Math.round((altura - 640) / 4)) : 0}px auto 0`,
+            gridTemplateColumns: antes ? `${colunaDoDia(formato, largura)}px minmax(0, 1fr)` : curta ? 'clamp(340px, 32%, 400px) minmax(0, 1fr)' : listaNoMeio ? 'clamp(340px, 32%, 400px) min((100% - 48px - clamp(340px, 32%, 400px)) / 2, 520px) minmax(0, 1fr)' : formato === 'largo' ? 'clamp(340px, 32%, 400px) minmax(0, 1fr) min((100% - 48px - clamp(340px, 32%, 400px)) / 2, 520px)' : 'minmax(0, 1fr) minmax(0, 1fr)', alignItems: juntas || antes ? 'stretch' : 'start',
             ...(juntas && (alta || !curta) && { minHeight: `min(100dvh - ${TOPO_DO_PAINEL + PE_DO_PAINEL}px, ${tetoDoPainel}px)` }), // com poucos numa janela mais baixa, só o conteúdo
           }}>
             <div style={coluna}>{avisosDoNumero}{cartaoDoDia}{avisoDeBackup}{naColuna(arranjo ? arranjo.doDia : colunaUm)}</div>
@@ -3526,7 +3541,7 @@ function TelaEntrada({ state, tipo, onSalvar, onVoltar, voltarRef, initialData =
   );
 
   if (emJanela) return (
-    <Janela titulo={titulo} onFechar={handleBack} onTecla={teclaNaJanela} largura={680} abaixo={pergunta} rodape={
+    <Janela titulo={titulo} avisoNoTitulo onFechar={handleBack} onTecla={teclaNaJanela} largura={680} abaixo={pergunta} rodape={
       perguntaDeExcluir || <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12 }}>
         {botaoExcluir}
         <button onClick={handleBack} style={{
@@ -3995,6 +4010,12 @@ function TelaHistorico({ state, onExcluir, onEditar, botaoDaConta = null, memori
 // ═══════════════════════════════════════════════════════════════
 // TELA 6 — Análise (previsão, ritmo, gasto por dia e por categoria, próximos dias)
 // ═══════════════════════════════════════════════════════════════
+// Análise em duas colunas independentes: só onde cabe sem rolar (com uma categoria só, a altura é a mesma do outro arranjo).
+function empilhaNaAnalise(grupos, altura) {
+  const linhas = grupos.reduce((n, g) => n + g.categorias.length, 0);
+  return linhas === 1 || (linhas > 1 && altura >= 620 + 36 * grupos.length + 44 * linhas);
+}
+
 function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia, onRegistrarGasto }) {
   const hojeKey = fmtDateKey(hojeDoApp());
   const stats = React.useMemo(() => calcStats(state), [state, hojeKey]);
@@ -4052,6 +4073,15 @@ function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia, onRegis
   const esquerda = (grade - 24) * 0.4, direita = (grade - 24) * 0.6; // as duas colunas do computador largo
 
   // A folha do resultado: como o ciclo termina e a conta que leva até ele. Sem ritmo ao lado, ela ocupa a linha toda
+  const blocoDosProximos = (
+    <div>
+      <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: '24px', color: T.text }}>Próximos dias</h2>
+      <div style={{ marginTop: 4, fontSize: T.fTexto, lineHeight: '20px', color: T.text }}>{proximosDias}</div>
+    </div>
+  );
+  // Com menos de cinco gastos não há "Maiores gastos", e as categorias não enchem a altura do gráfico: "Próximos dias" sai do ritmo e vai
+  // para baixo delas, e cada coluna segue por conta própria.
+  const empilha = Boolean(largo && proximosDias && maiores.length === 0 && empilhaNaAnalise(grupos, altura));
   const vazia = categorias.length === 0 && !temDados; // nada a mostrar além dela: uma folha do tamanho do conteúdo, com a ação
   const convida = vazia && !encerrado && !naoComecou;
   const estreita = computador && vazia && grupos.length === 0;
@@ -4087,19 +4117,14 @@ function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia, onRegis
         )}
       </CabecalhoDaFolha>
       <div style={{ flex: 1, padding: '16px 20px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-        {!computador && proximosDias ? (
-          <div>
-            <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: '24px', color: T.text }}>Próximos dias</h2>
-            <div style={{ marginTop: 4, fontSize: T.fTexto, lineHeight: '20px', color: T.text }}>{proximosDias}</div>
-          </div>
-        ) : conta}
+        {!computador && proximosDias ? blocoDosProximos : conta}
         {convida && <div style={{ display: 'flex', marginTop: 16 }}><BotaoDeJanela principal onClick={onRegistrarGasto}>Registrar gasto</BotaoDeJanela></div>}
       </div>
     </section>
   );
 
   const anterior = computador && (largo ? grade >= 1180 : grade >= 800) ? cicloAnteriorResumido(state.ciclosAnteriores) : null;
-  const ritmo = temDados && <SpendingGauge stats={stats} aoLado={largo || grade >= 800} anterior={anterior} margem={computador ? proximosDias : null} />;
+  const ritmo = temDados && <SpendingGauge stats={stats} aoLado={largo || grade >= 800} anterior={anterior} margem={computador && !empilha ? proximosDias : null} />;
 
   const totalCat = categorias.reduce((s, c) => s + c.total, 0);
   const quantosGastos = categorias.reduce((s, c) => s + c.lancamentos.length, 0);
@@ -4203,7 +4228,7 @@ function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia, onRegis
     );
   };
   const porCategoria = grupos.length > 0 && (
-    <Card style={{ padding: '20px 20px 8px', ...(largo && { flex: temDados ? '1 0 auto' : 'none', display: 'flex', flexDirection: 'column' }) }}>
+    <Card style={{ padding: '20px 20px 8px', ...(largo && { flex: temDados && !empilha ? '1 0 auto' : 'none', display: 'flex', flexDirection: 'column' }) }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: '24px', color: T.text }}>Para onde foi</h2>
         <button onClick={onPlanejar} style={LINK_DE_CARTAO}>Planejar</button>
@@ -4272,6 +4297,11 @@ function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia, onRegis
           </div>
         ) : !largo ? (
           <div style={coluna}>{!computador ? <>{comoTermina}{ritmo}{porDia}{porCategoria}</> : <>{comoTermina}{ritmo}{porCategoria}{porDia}</>}</div>
+        ) : empilha ? (
+          <div style={{ display: 'grid', columnGap: 24, gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 3fr)' }}>
+            <div style={coluna}>{comoTermina}{porCategoria}<Card style={{ padding: 20, flex: '1 0 auto' }}>{blocoDosProximos}</Card></div>
+            <div ref={graficoRef} style={{ ...coluna, ...(catExpandida !== null && alturaPresa && { alignSelf: 'start', minHeight: alturaPresa }) }}>{ritmo}{porDia}</div>
+          </div>
         ) : (
           <div style={{ display: 'grid', columnGap: 24, rowGap: justa ? 12 : 16, gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 3fr)', gridTemplateRows: 'auto minmax(0, 1fr)', ...(cresceAte && { minHeight: `min(100dvh - ${TOPO_DO_PAINEL + PE_DO_PAINEL}px, ${cresceAte}px)` }) }}>
             {comoTermina}{ritmo}
@@ -4654,7 +4684,7 @@ const TEMPO_AVISO_COM_ACAO = 7000; // com botão, dá tempo de ler e tocar
 // `distancia`: quanto o aviso fica acima do fundo da tela. Sem ela (dentro de uma janela), quem o contém decide o lugar.
 // `topo`: no formulário, a que altura ele começa, por cima do conteúdo (nada muda de lugar sob o dedo).
 // `atrasDeJanela`: há uma janela aberta, que mostra o aviso dentro dela (ver AvisoAtual); este fica vazio.
-function Snackbar({ message: texto, action, onAction, distancia, topo, naDireita, atrasDeJanela }) {
+function Snackbar({ message: texto, action, onAction, distancia, topo, naDireita, aoLadoDaSeta, atrasDeJanela }) {
   const message = atrasDeJanela ? undefined : texto;
   // O botão some com o aviso: o foco vai para o lançamento que voltou (o `onAction` devolve o id) ou, sem ele à vista, para a aba
   // (no formulário do celular, sem abas, para a seta). Com uma janela aberta, fica nela: a linha está atrás.
@@ -4680,6 +4710,7 @@ function Snackbar({ message: texto, action, onAction, distancia, topo, naDireita
       ...(distancia === undefined ? { marginBottom: 8 } : {
         position: 'absolute', ...(topo === undefined ? { bottom: `calc(${distancia}px + env(safe-area-inset-bottom))` } : { top: topo }), left: naDireita ? '55%' : 0, right: 0,
         width: naDireita ? 'calc(45% - 64px)' : 'calc(100% - 32px)', maxWidth: 480, margin: '0 auto', zIndex: 300,
+        ...(aoLadoDaSeta && { left: 48, right: 16, width: 'auto', margin: 0 }),
       }),
     } : undefined}>
       <span role="status" style={{ fontSize: T.fTexto, color: '#FFFFFF', fontWeight: 500, flex: 1, padding: message ? '8px 0' : 0 }}>{message}</span>
@@ -5393,6 +5424,11 @@ function contaDoFechamento(state, stats) {
   return { planejado: planejado / 100, entradas: entradas / 100, gasto: gasto / 100, resultado: resultado / 100, pct: usoDoCiclo(stats.totalGastos, state.valorMensal + stats.totalEntradas).pct };
 }
 
+// As linhas dela: [nome, valor escrito, cor]
+function parcelasDoFechamento(conta) {
+  return [['Planejado', fmt(conta.planejado), T.text], ...(conta.entradas > 0 ? [['Entradas', comSinal(conta.entradas), corDoDinheiro(conta.entradas)]] : []), ['Gastos', comSinal(-conta.gasto), corDoDinheiro(-conta.gasto)]];
+}
+
 // O grupo que levou mais da metade do gasto. "Outros" não é um grupo: não vira conclusão.
 function conclusaoDosGrupos(grupos) {
   const total = grupos.reduce((soma, g) => soma + emCentavos(g.total), 0);
@@ -5629,10 +5665,12 @@ function colunasDoPainel(ordem, formato, encerrado, presentes = ORDEM_PADRAO) {
 
 // Poucos lançamentos para uma coluna inteira: sobraria um vazio embaixo.
 // No arranjo de poucos cabem `linhasComPoucos`: nenhum lançamento some, e um a mais não troca a tela toda de lugar antes da hora.
-function poucosNoPainel(quantos, altura) {
-  return quantos <= linhasComPoucos(altura);
+// Encerrado, ela fica embaixo do cartão do dia, com linhas de 52, e quem diz quantas cabem é a altura.
+function poucosNoPainel(quantos, altura, encerrado) {
+  return quantos <= linhasComPoucos(altura, encerrado);
 }
-function linhasComPoucos(altura) {
+function linhasComPoucos(altura, encerrado = false) {
+  if (encerrado && altura >= 860) return Math.min(8, Math.floor((altura - 572) / 52));
   return altura < 820 ? 4 : altura < 910 ? 5 : altura < 960 ? 6 : 7; // numa janela baixa, uma linha a menos em vez de rolar
 }
 
@@ -5643,6 +5681,12 @@ function painelComPoucos(ordem, encerrado, presentes = ORDEM_PADRAO) {
   const lista = ordem.filter(id => presentes.includes(id));
   if (encerrado) return { doDia: ['lista'], inteiros: lista.filter(id => id !== 'lista'), lado: [] };
   return { doDia: [], inteiros: ['resumo'], lado: lista.filter(id => id !== 'resumo') };
+}
+
+// Antes do começo do ciclo: a lista embaixo do resumo ou, a partir de quatro linhas, numa coluna ao lado dos outros dois,
+// para as duas terminarem perto.
+function painelAntesDoComeco(quantos) {
+  return quantos > 3 ? { doDia: ['resumo'], inteiros: ['lista'], lado: [] } : { doDia: [], inteiros: ['resumo', 'lista'], lado: [] };
 }
 
 // Com poucos, só trocam os que estão lado a lado (ou, encerrado, os dois gráficos, um em cima do outro): o resto não muda de lugar.
@@ -5913,7 +5957,7 @@ function desenhoDoCiclo({ dias, hoje, planejado, gasto, projecao, teto: tetoComP
   const naPonta = w => [450 - w];
   const pedidos = [
     { id: 'gasto', antes: '', valor: fmt(gasto[hoje]), depois: stats.cicloEncerrado ? ' gastos no ciclo' : ' até hoje', alvo: hojeReal, xs: aoLado },
-    { id: 'distancia', antes: '', valor: fmt(Math.abs(stats.disponivelHoje)), depois: stats.disponivelHoje < 0 ? ' acima do planejado' : ' abaixo do planejado', alvo: meio, xs: aoLado },
+    { id: 'distancia', antes: '', ...(emCentavos(stats.disponivelHoje) === 0 ? { valor: '', depois: 'igual ao planejado' } : { valor: fmt(Math.abs(stats.disponivelHoje)), depois: stats.disponivelHoje < 0 ? ' acima do planejado' : ' abaixo do planejado' }), alvo: meio, xs: aoLado },
     ...(comProjecao ? [{ id: 'fim', antes: sobra ? 'sobra ' : 'falta ', valor: fmt(Math.abs(stats.projecaoDiff)), depois: '', alvo: projetada[1], xs: naPonta }] : []),
     { id: 'planejado', antes: stats.totalEntradas > 0 ? 'Planejado + entradas: ' : 'Planejado: ', valor: fmt(planejado[dias]).replace(/,00$/, ''), depois: '', alvo: [6, yPlanejado - 6 * u], xs: w => [6, 450 - w] },
   ].map(medir);
@@ -6055,7 +6099,6 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   const telaDoCiclo = state.configurado ? origemDoCiclo : TELAS.painel; // um ciclo novo sempre leva ao painel
   const voltarDoCicloRef                            = React.useRef(null); // o "voltar" de "Editar ciclo", que pode perguntar
   const voltarDoFormularioRef                       = React.useRef(null); // o "voltar" da tela de lançamento aberta
-  const [alturaDoCabecalho, setAlturaDoCabecalho]   = React.useState(0); // só no formulário
   const [comMovimento, setComMovimento]             = React.useState(movimentoLigado);
   const layout = useLayout();
 
@@ -6647,18 +6690,6 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     showSnackbar(...aviso);
   }, [noFormulario]);
 
-  // No formulário que ocupa a tela, o aviso fica pendurado no cabeçalho, que cresce com a pergunta "Sair sem salvar?"
-  const comCabecalho = noFormulario && fundo === null && onboardingVisto;
-  React.useLayoutEffect(() => {
-    const cabecalho = comCabecalho && scrollRef.current?.querySelector('header');
-    if (!cabecalho) return;
-    const medir = () => setAlturaDoCabecalho(cabecalho.offsetHeight);
-    medir();
-    const observador = new ResizeObserver(medir);
-    observador.observe(cabecalho);
-    return () => observador.disconnect();
-  }, [comCabecalho]);
-
   // Com trilho, a foto fica no rodapé dele
   const botaoDaConta = layout.formato === 'celular' ? <BotaoDaConta pessoa={pessoa} onAbrir={() => setShowMenu(true)} /> : null;
 
@@ -6738,8 +6769,8 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
                 action={snackbar?.action}
                 onAction={snackbar?.onAction}
                 distancia={comBarra ? ALTURA_DA_BARRA + 16 : 24}
-                topo={noFormulario ? alturaDoCabecalho + 8 : undefined}
                 atrasDeJanela={algoAberto}
+                {...(noFormulario && { topo: 8, aoLadoDaSeta: true })} /* por cima do título: abaixo dele cobriria o valor */
                 {...(telaMostrada === TELAS.config && { topo: 76 })} /* embaixo cobriria "Salvar alterações" */
                 {...(telaMostrada === TELAS.config && !editandoCiclo && emDuasPartes(layout.largura) && { topo: 16, naDireita: true })} /* em duas partes: à esquerda cobriria o título */
                 {...(telaMostrada === TELAS.fechamento && { topo: 64 })} /* embaixo cobriria "Iniciar próximo ciclo" */
