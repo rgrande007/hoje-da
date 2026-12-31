@@ -82,6 +82,17 @@ test('A não pendura lançamento em ciclo de B', async () => {
   await assert.rejects(como(A, 'update lancamentos set ciclo_id = $1 where id = $2', [CICLO.B, LANC.A]), RECUSA_RLS);
 });
 
+test('A move um lançamento seu para outro ciclo seu', async () => {
+  // o gasto depois do fim passa para o próximo ciclo com o mesmo id
+  const proximo = '10000000-0000-0000-0000-0000000000a2';
+  await banco.admin('update ciclos set encerrado_em = now() where id = $1', [CICLO.A]);
+  await como(A, INSERIR_CICLO, [proximo, A.uid]);
+  assert.equal((await como(A, 'update lancamentos set ciclo_id = $1 where id = $2', [proximo, LANC.A])).affectedRows, 1);
+  await como(A, 'update lancamentos set ciclo_id = $1 where id = $2', [CICLO.A, LANC.A]);
+  await como(A, 'delete from ciclos where id = $1', [proximo]);
+  await banco.admin('update ciclos set encerrado_em = null where id = $1', [CICLO.A]);
+});
+
 test('A não lê perfil nem ciclo de B', async () => {
   assert.deepEqual((await como(A, 'select id from perfis')).rows, [{ id: A.uid }]);
   assert.deepEqual((await como(A, 'select id from ciclos')).rows, [{ id: CICLO.A }]);

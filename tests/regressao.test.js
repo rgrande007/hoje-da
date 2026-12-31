@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { SCRIPT, carregar, criarLocalStorage, dateFixa } = require('./extrair');
 
-const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'novoId', 'parseValorBR', 'dataLancamentoISO', 'dataEditadaISO',
+const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'diaDoApp', 'hojeDoApp', 'inicioDoCiclo', 'textoDoDiaDoCiclo', 'comLancamentosDepoisDoFim', 'novoId', 'parseValorBR', 'dataLancamentoISO', 'dataEditadaISO',
   'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem', 'usoDoCiclo', 'contaDoDia', 'textosDaConta', 'comAlfa', 'TEMPO_AVISO_COM_ACAO',
   'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'preferenciasDe', 'GRUPOS', 'emCentavos', 'grupoDaCategoria', 'planoDoEstado', 'totalDoPlano', 'mudancasDoPlano', 'aplicarPlano', 'contaDoPlanejado', 'textoDoPlanejado', 'gastosPorGrupo', 'porcentagensDosGrupos', 'planejadoDigitado', 'LIMITE_DO_PLANEJADO', 'cedoParaComparar', 'avisoDoPlanejado', 'categoriaMaisApertada', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'estadoRestaurado', 'saidaDoFormulario', 'ORDEM_DE_FECHAR', 'destinoDoVoltar', 'aposVoltar', 'niveisAbertos', 'ajusteDoHistorico', 'passosDaPessoa',
   'aplicarTecla', 'focoDoElemento', 'teclaDoValor', 'COR_DE_TEXTO', 'textoCor', 'decidirLayout', 'TELAS_EM_COLUNAS', 'TELAS_EM_DUAS_PARTES', 'emDuasPartes', 'larguraDoConteudo', 'avatarDaPessoa', 'tamanhoDoNumero', 'escalaDaSemana', 'pontosDoAcumulado', 'desenhoDoCiclo', 'temPrevisao', 'colunaDoDia', 'TOPO_DO_PAINEL', 'linhasDoPainel', 'larguraDaGrade', 'valorDigitado', 'valorDeTexto', 'valorColado', 'entrouDeUmaVez', 'CATS', 'getCat', 'gastosPorCategoria', 'gastosPorDia', 'eixoDosDias', 'rotulosDasLinhas', 'janelaDoCiclo', 'lancamentosDoCiclo', 'porcentagem', 'diaNoPonto', 'lugarDoValor', 'getPlanRhythmStatus', 'fimDoCiclo', 'textosDoFechamento',
@@ -1495,7 +1495,7 @@ test('Hoje no celular: frase e links em 14, "Recebi" verde-claro e até cinco mo
   const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
   assert.match(SCRIPT, /const LINK_DE_CARTAO = \{[^}]*fontSize: T\.fTexto/);
   assert.match(painel, /fontSize: T\.fTexto[^}]*\}\}>\s*Como chegamos aqui\?/);
-  assert.match(painel, /fontSize: T\.fTexto[^}]*\}\}>\s*\{noTx \?/);
+  assert.match(painel, /fontSize: T\.fTexto[^}]*\}\}>\s*\{naoComecou \? [^\n]* : noTx \?/);
   assert.match(painel, /background: T\.greenLight, border: `2px solid \$\{T\.green\}`, color: T\.greenText/);
   assert.ok(painel.includes('.slice(0, 5)'));
 });
@@ -1549,7 +1549,7 @@ test('Hoje no computador: colunas, conta aberta e gráfico novo', () => {
   const { larguraDoConteudo } = app();
   assert.deepEqual([larguraDoConteudo('largo', 'painel'), larguraDoConteudo('trilho', 'painel'), larguraDoConteudo('celular', 'painel')], [1768, null, 560]);
   const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
-  for (const t of ["titulo={formato === 'celular' ? 'Hoje Dá' : 'Hoje'}", "{formato !== 'celular' && <GraficoDoCiclo ", '<LinhasDaConta ', 'useLayout()', "larguraDoConteudo(formato, 'painel')"]) assert.ok(painel.includes(t), t);
+  for (const t of ["titulo={formato === 'celular' ? 'Hoje Dá' : 'Hoje'}", "{formato !== 'celular' && !naoComecou && <GraficoDoCiclo ", '<LinhasDaConta ', 'useLayout()', "larguraDoConteudo(formato, 'painel')"]) assert.ok(painel.includes(t), t);
   const grafico = componente('GraficoDoCiclo');
   for (const t of ['pontosDoAcumulado(state, stats)', 'role="img"', 'aria-label="Gasto acumulado no ciclo comparado com o planejado"', 'Gasto real', 'Planejado', 'No ritmo atual']) assert.ok(grafico.includes(t), t);
   assert.doesNotMatch(grafico, /T\.(green|yellow|red)/);
@@ -2050,7 +2050,7 @@ test('Análise: a barra da categoria é a parte dela no total, a mesma da porcen
   exige(porcentagem, 'porcentagem');
   assert.deepEqual([porcentagem(46, 100), porcentagem(100, 100), porcentagem(0.4, 100), porcentagem(0.5, 100), porcentagem(0.01, 9999)], ['46%', '100%', '<1%', '1%', '<1%']);
   const tela = componente('TelaAnalise');
-  assert.ok(tela.includes('...parteDaBarra(c.total / totalCat)') && tela.includes('{porcentagem(c.total, totalCat)}'));
+  assert.ok(tela.includes('...parteDaBarra(c.total / totalCat)') && tela.includes('?? porcentagem(c.total, totalCat)}'));
   assert.ok(!tela.includes('categorias[0].total'));
 });
 
@@ -2107,7 +2107,7 @@ test('Análise: ciclo encerrado fala no passado, e o último dia não promete te
   assert.equal(fimDoCiclo(s(1500, 0)), null);
   assert.equal(fimDoCiclo(s(10, 40, { diaAtual: 2 })), null);
   const tela = componente('TelaAnalise');
-  assert.match(tela, /const proximosDias = !stats\.cicloEncerrado && \(/);
+  assert.match(tela, /const proximosDias = !stats\.cicloEncerrado && !naoComecou && \(/);
   assert.ok(componente('SpendingGauge').includes('Como foi meu ritmo?'));
   const grafico = componente('GraficoPorDia');
   assert.doesNotMatch(grafico, /'Média do ciclo'|'Média atual'|'Cota por dia'/); // já estão escritas sobre as linhas
@@ -2245,9 +2245,9 @@ test('fechamento com resultado zero não fala em economia nem sugere guardar R$ 
 test('fechamento: "Onde o dinheiro foi" usa os totais da Análise, e a barra é a parte do gasto todo', () => {
   const tela = componente('CartaoDosGrupos');
   assert.ok(tela.includes('const doCiclo = lancamentosDoCiclo(state);') && tela.includes('gastosPorCategoria(doCiclo)') && tela.includes('gastosPorGrupo(doCiclo, state)'));
-  assert.ok(tela.includes('parteDaBarra(c.total / totalCat)') && tela.includes('{porcentagem(c.total, totalCat)}'));
+  assert.ok(tela.includes('parteDaBarra(c.total / totalCat)') && tela.includes('{dasCategorias[i]}'));
   assert.match(tela, /totalCat = categorias\.reduce\(/); // de todas, não só das que aparecem
-  assert.ok(tela.includes('const maiores = categoriasDoFechamento(categorias);') && tela.includes('{maiores.map(c => ('));
+  assert.ok(tela.includes('const maiores = categoriasDoFechamento(categorias);') && tela.includes('{maiores.map((c, i) => ('));
 });
 
 test('aparelho que se recusa a gravar não prende a pessoa nas boas-vindas', () => {
@@ -2574,7 +2574,7 @@ test('sem gasto nenhum: só depois da metade do ciclo o texto deixa de pedir mai
   exige(semGastoNoCiclo, 'semGastoNoCiclo');
   const s = (diaAtual, dias, totalGastos = 0) => semGastoNoCiclo({ totalGastos, diaAtual, diasRestantes: dias - diaAtual });
   assert.deepEqual([s(1, 30), s(15, 30), s(16, 30), s(16, 30, 1), s(4, 7), s(3, 7)], [false, false, true, false, true, false]);
-  assert.ok(componente('TelaAnalise').includes("{semGastoNoCiclo(stats) ? 'Nenhum gasto registrado neste ciclo.' : "));
+  assert.ok(componente('TelaAnalise').includes(" : semGastoNoCiclo(stats) ? 'Nenhum gasto registrado neste ciclo.' : "));
 });
 
 test('configuração do ciclo: a cota uma vez, o botão responde sem valor e fica preso ao pé', () => {
@@ -2592,10 +2592,10 @@ test('configuração do ciclo: a cota uma vez, o botão responde sem valor e fic
 
 test('ciclo encerrado no painel: saldo do ciclo, nada sobre hoje e um botão só', () => {
   const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
-  assert.ok(painel.includes("{encerrado ? 'Saldo do ciclo' : isNeg ? 'Saiu do plano' : 'Disponível hoje'}"));
+  assert.ok(painel.includes(" : encerrado ? 'Saldo do ciclo' : isNeg ? 'Saiu do plano' : 'Disponível hoje'}"));
   assert.equal((painel.match(/onClick=\{onFechamento\}/g) || []).length, 1);
   assert.match(painel, /onClick=\{onFechamento\}[^\n]*>Ver resumo do ciclo<\/button>/);
-  assert.ok(painel.includes('{!encerrado && (computador ? <div') && painel.includes('{!encerrado && (computador ? (\n'));
+  assert.ok(painel.includes('{!semDia && (computador ? <div') && painel.includes('{!semDia && (computador ? (\n'));
 });
 
 test('Histórico: os totais são os do ciclo, e o que ficou fora aparece marcado', () => {

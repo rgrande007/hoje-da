@@ -66,8 +66,47 @@ const fmt = v => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: '
 const fmtDate    = d => new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 const diaCurto   = (d, comAno) => new Date(d).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', ...(comAno && { year: 'numeric' }) });
 const fmtDateKey = d => { const dt = new Date(d); return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`; };
+
+// O "hoje" de tudo o que aparece na tela: conta, data, gastos do dia, gráficos e textos mudam juntos, só quando o App
+// confere a data (useDiaDoApp). O que é gravado usa a hora real. Fora do App (testes, telas de entrada), é o do relógio.
+let diaDoApp = null;
+function hojeDoApp() {
+  return diaDoApp ? new Date(diaDoApp + 'T12:00:00') : new Date();
+}
+// Até a próxima conferência, em ms: logo depois da meia-noite, ou em 5 minutos (um relógio pode atrasar ou dormir com o aparelho)
+function esperaDoDia(agora) {
+  const meiaNoite = new Date(agora);
+  meiaNoite.setHours(24, 0, 1, 0);
+  return Math.min(300000, meiaNoite - agora);
+}
+// Confere a data na volta ao app, no toque, na tecla e pelo relógio, que só anda com o app à vista. Virou o dia: o App redesenha.
+function useDiaDoApp() {
+  const [dia, setDia] = React.useState(() => (diaDoApp = fmtDateKey(new Date())));
+  React.useEffect(() => {
+    let relogio;
+    const conferir = () => {
+      clearTimeout(relogio);
+      const agora = new Date(), hoje = fmtDateKey(agora);
+      if (hoje !== diaDoApp) { diaDoApp = hoje; setDia(hoje); }
+      if (!document.hidden) relogio = setTimeout(conferir, esperaDoDia(agora));
+    };
+    const eventos = ['focus', 'pageshow', 'pointerdown', 'keydown'];
+    conferir();
+    document.addEventListener('visibilitychange', conferir);
+    eventos.forEach(e => window.addEventListener(e, conferir, true));
+    return () => {
+      clearTimeout(relogio);
+      document.removeEventListener('visibilitychange', conferir);
+      eventos.forEach(e => window.removeEventListener(e, conferir, true));
+      diaDoApp = null;
+    };
+  }, []);
+  return dia;
+}
+// fim do dia do app
+
 function fmtDateLabel(dateStr) {
-  const hoje = new Date(); hoje.setHours(0,0,0,0);
+  const hoje = hojeDoApp(); hoje.setHours(0,0,0,0);
   const ontem = new Date(hoje); ontem.setDate(ontem.getDate() - 1);
   const d = new Date(dateStr); d.setHours(0,0,0,0);
   if (d.getTime() === hoje.getTime()) return 'Hoje';
@@ -304,12 +343,22 @@ function lerPreferencia(chave) {
 }
 
 // ─── Lógica central ───────────────────────────────────────────────────────────
+// O primeiro dia do ciclo, à meia-noite do aparelho. Ele é guardado como instante (a meia-noite de onde o ciclo foi criado),
+// mas é um dia: lida como instante, a meia-noite de Brasília cairia na véspera num aparelho a oeste. 3, 4 e 5 h em ponto,
+// em UTC, são as meias-noites de Brasília, de Manaus e do Acre, e o dia certo é o de UTC.
+function inicioDoCiclo(dataInicio) {
+  const d = new Date(dataInicio);
+  return d % 3600000 === 0 && [3, 4, 5].includes(d.getUTCHours())
+    ? new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
+    : new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
 // Do primeiro dia do ciclo até hoje, os dois à meia-noite. Sem data de início válida, o ciclo começa hoje.
 function janelaDoCiclo(state) {
   const semHora = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const hojeDate = semHora(new Date());
-  const inicioRaw = new Date(state.dataInicio);
-  return { hojeDate, inicioDate: !state.dataInicio || isNaN(inicioRaw.getTime()) ? hojeDate : semHora(inicioRaw) };
+  const hojeDate = semHora(hojeDoApp());
+  const inicio = inicioDoCiclo(state.dataInicio);
+  return { hojeDate, inicioDate: !state.dataInicio || isNaN(inicio.getTime()) ? hojeDate : inicio };
 }
 
 // Os lançamentos que contam: os de antes do início e os de depois de hoje ficam fora dos totais.
@@ -329,7 +378,7 @@ function calcStats(state) {
   // Math.round: no dia da troca do horário de verão a diferença tem 23h ou 25h
   const rawDia = Math.round((hojeDate - inicioDate) / 86400000) + 1;
   const cicloEncerrado = rawDia > safeDias;
-  const diaAtual = Math.max(1, Math.min(rawDia, safeDias));
+  const diaAtual = Math.max(0, Math.min(rawDia, safeDias)); // 0: o ciclo ainda não começou, e não há cota nem margem
   const diasRestantes    = safeDias - diaAtual;
   const valorDiarioBase  = state.valorMensal / safeDias;
   const txValidas = lancamentosDoCiclo(state);
@@ -353,6 +402,7 @@ function calcStats(state) {
   return {
     cicloEncerrado,
     diaAtual, diasRestantes,
+    diasParaComecar: Math.max(0, 1 - rawDia),
     valorDiarioBase:       r2(valorDiarioBase),
     totalGastos:           r2(totalGastos),
     totalEntradas:         r2(totalEntradas),
@@ -360,6 +410,7 @@ function calcStats(state) {
     disponivelHoje:        r2(disponivelHoje),
     projecaoDiff:          r2(projecaoDiff),
     mediaGastoPorDia:      r2(mediaGastoPorDia),
+    sobraPorDia:           valorDiarioBase - mediaGastoPorDia, // sem arredondar: é multiplicada pelos dias
     metaRecuperacaoDiaria: metaRecuperacaoDiaria != null ? r2(metaRecuperacaoDiaria) : null,
   };
 }
@@ -483,14 +534,16 @@ function getStatusDiario(stats, { gastosHoje = 0, ratioMargem = 0 } = {}) {
 
 // Margem prevista daqui a `dias` dias, mantendo a média de gasto atual
 function projecaoMargem(stats, dias) {
-  const v = stats.disponivelHoje + (stats.valorDiarioBase - stats.mediaGastoPorDia) * dias;
+  if (dias > 0 && dias === stats.diasRestantes) return stats.projecaoDiff; // o último dia é o fim do ciclo: um número só
+  const v = stats.disponivelHoje + (stats.sobraPorDia ?? stats.valorDiarioBase - stats.mediaGastoPorDia) * dias;
   return Math.round(v * 100) / 100;
 }
 
-// Uso do ciclo no fechamento: `pct` é a porcentagem real; só a barra para em 100%
+// Uso do ciclo no fechamento: `pct` é a porcentagem real; só a barra para em 100%. 100 é só quando foi tudo, ao centavo
 function usoDoCiclo(totalGastos, valorMensal) {
   const razao = valorMensal > 0 ? totalGastos / valorMensal : 1;
-  return { pct: Math.round(razao * 100), barra: Math.min(razao, 1) };
+  const pct = Math.round(razao * 100), falta = valorMensal > 0 ? emCentavos(valorMensal) - emCentavos(totalGastos) : 0;
+  return { pct: pct === 100 ? 100 - Math.sign(falta) : pct, barra: Math.min(razao, 1) };
 }
 
 // A soma que chega ao "Disponível hoje" do painel, em centavos inteiros. A folga é o que falta
@@ -510,6 +563,17 @@ function contaDoDia(stats, gastosHoje = 0, entradasHoje = 0) {
   linhas.push({ id: 'cota', rotulo: 'Cota de hoje', valor: cota / 100 });
   linhas.push({ id: 'gasto', rotulo: 'Gasto de hoje', valor: (0 - gasto) / 100 });
   return { total: total / 100, linhas };
+}
+
+// "Uso do dia" com a mesma conta: a margem é a de lá, a entrada de hoje soma à cota, e o que passou nos outros dias sai
+// dela. `base`: o que hoje tinha para gastar além da margem; `divida`: o que nem isso cobriu.
+// base + margem − dívida − gasto é sempre o "Disponível hoje".
+function partesDoUso(stats, gastosHoje = 0, entradasHoje = 0) {
+  const { linhas } = contaDoDia(stats, gastosHoje, entradasHoje);
+  const centavos = id => emCentavos(linhas.find(l => l.id === id)?.valor ?? 0);
+  const folga = centavos('folga'), entradas = centavos('entradas');
+  const deHoje = centavos('cota') + entradas + Math.min(0, folga);
+  return { cota: stats.valorDiarioBase, base: Math.max(0, deHoje) / 100, accBufferStart: Math.max(0, folga) / 100, divida: Math.max(0, -deHoje) / 100, gastosHoje: emCentavos(gastosHoje) / 100, comEntrada: entradas > 0 };
 }
 
 // O que "Como chegamos aqui?" diz sobre a conta de `contaDoDia`. Só cita folga ou cota que as linhas
@@ -1111,20 +1175,20 @@ function mudarMovimento(ligado) {
 
 // De que ciclo são os números da tela: no computador, ao lado do título; no celular (`emLinha`), na segunda linha da faixa
 function PilulasDoCiclo({ state, stats, emLinha = false }) {
-  const inicio = new Date(state.dataInicio);
+  const inicio = inicioDoCiclo(state.dataInicio);
   const fim = new Date(inicio);
   fim.setDate(fim.getDate() + state.diasDoMes - 1);
   const pilula = { flexShrink: 0, padding: '4px 12px', borderRadius: T.rPilula, background: comAlfa(T.tinta, '42'), color: '#FFFFFF', fontSize: T.fPeq, fontWeight: 700, lineHeight: '20px' };
   if (emLinha) return (
     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '4px 12px' }}>
       <span style={{ fontSize: T.fTexto, fontWeight: 700 }}>{state.dataInicio && !isNaN(inicio) && <>{diaCurto(inicio)} a {diaCurto(fim)}</>}</span>
-      <span style={pilula}>Dia {stats.diaAtual} de {state.diasDoMes}</span>
+      <span style={pilula}>{textoDoDiaDoCiclo(stats, state.diasDoMes)}</span>
     </div>
   );
   return (
     <>
       {state.dataInicio && !isNaN(inicio) && <span style={pilula}>Ciclo de {diaCurto(inicio)} a {diaCurto(fim)}</span>}
-      <span style={pilula}>Dia {stats.diaAtual} de {state.diasDoMes}</span>
+      <span style={pilula}>{textoDoDiaDoCiclo(stats, state.diasDoMes)}</span>
     </>
   );
 }
@@ -1573,7 +1637,7 @@ function NativeDatePicker({ label, value, onChange, minValue, maxValue, emLinha 
 // `sugerido`: o valor que já vem no campo, ou o que só é oferecido (ver valorSugerido).
 // `emJanela`: "Editar ciclo" fora do celular, em duas colunas numa Janela. O App decide.
 function TelaConfig({ emJanela = false, voltarRef, onIniciar, saldoAnterior = 0, onCancelar = null, initialConfig = null, anterior, sugerido = { valor: 0, oferta: 0 } }) {
-  const hoje = fmtDateKey(new Date());
+  const hoje = fmtDateKey(hojeDoApp());
   const [sugestao] = React.useState(() => periodoSugerido(anterior, hoje));
   const inicial = initialConfig
     ? { valor: initialConfig.valorMensal || 0, inicio: fmtDateKey(janelaDoCiclo(initialConfig).inicioDate), dias: Math.max(1, initialConfig.diasDoMes || 1) }
@@ -2266,6 +2330,7 @@ function CartaoDosGrupos({ state, conta, compra }) {
   const maiores = categoriasDoFechamento(categorias);
   const grupos = gastosPorGrupo(doCiclo, state).filter(g => g.total > 0);
   const partes = porcentagensDosGrupos(grupos.map(g => g.total));
+  const dasCategorias = porcentagensDoFechamento(maiores, grupos);
   const fundo = id => ({ essencial: { background: T.marca }, desejos: { background: T.marcaMedia } }[id] ?? { background: T.card, border: `2px solid ${T.marca}` }); // "Outros" vazado, como na Análise
   return (
     <Card style={{ padding: 20, display: 'flex', flexDirection: 'column' }}>
@@ -2287,11 +2352,11 @@ function CartaoDosGrupos({ state, conta, compra }) {
         </>
       )}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', margin: '8px 0' }}>
-        {maiores.map(c => (
+        {maiores.map((c, i) => (
           <div key={c.id} style={{ flex: '1 0 auto', maxHeight: 72, padding: '8px 0', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 8, fontSize: T.fTexto, lineHeight: 1.4, color: T.text }}>
               <span style={{ fontWeight: 600 }}><span aria-hidden="true">{c.emoji} </span>{c.label}</span>
-              <span style={{ marginLeft: 'auto', whiteSpace: 'nowrap', fontWeight: 700 }}>{fmt(c.total)} <span style={{ display: 'inline-block', minWidth: 32, textAlign: 'right', fontSize: T.fPeq, fontWeight: 600, color: T.textSec }}>{porcentagem(c.total, totalCat)}</span></span>
+              <span style={{ marginLeft: 'auto', whiteSpace: 'nowrap', fontWeight: 700 }}>{fmt(c.total)} <span style={{ display: 'inline-block', minWidth: 32, textAlign: 'right', fontSize: T.fPeq, fontWeight: 600, color: T.textSec }}>{dasCategorias[i]}</span></span>
             </div>
             <div style={{ height: 8, marginTop: 4, borderRadius: T.rPilula, overflow: 'hidden' }}><div style={{ ...parteDaBarra(c.total / totalCat), background: T.marca }} /></div>
           </div>
@@ -2358,7 +2423,8 @@ function PeDoFechamento({ destino, encerrado, emLinha, emCartao = false, onNovoM
 function TelaFechamentoCiclo({ state, onNovoMes, onHistorico, onVerDia, onVoltar }) {
   const { formato, largura, altura } = useLayout();
   const computador = formato !== 'celular', largo = formato === 'largo';
-  const stats = React.useMemo(() => calcStats(state), [state]);
+  const hojeKey = fmtDateKey(hojeDoApp());
+  const stats = React.useMemo(() => calcStats(state), [state, hojeKey]);
   const economizado = stats.saldoTotalRestante;
   const encerrado = stats.cicloEncerrado;
   const semGasto = stats.totalGastos === 0;
@@ -2553,7 +2619,7 @@ function LinhasDaConta({ stats, gastosHoje, entradasHoje, cor, simples = false, 
   };
   const SUBTITULOS = {
     cota: 'Valor planejado para hoje',
-    gasto: `lançamentos de hoje, ${new Date().toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'})}`,
+    gasto: `lançamentos de hoje, ${hojeDoApp().toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'})}`,
   };
 
   return (
@@ -2600,21 +2666,22 @@ function LinhasDaConta({ stats, gastosHoje, entradasHoje, cor, simples = false, 
 }
 
 // ─── UsoDoDiaBar — barra de uso do dia (drena direita → esquerda) ─────────────
-function UsoDoDiaBar({ base, accBufferStart, gastosHoje }) {
+// `cota`, `divida` e `comEntrada`: ver partesDoUso
+function UsoDoDiaBar({ base, accBufferStart, gastosHoje, cota = base, divida = 0, comEntrada = false }) {
   const totalCapacity = base + accBufferStart;
-  if (totalCapacity === 0) return null;
+  if (cota + totalCapacity === 0) return null;
 
-  const passou       = Math.round((gastosHoje - totalCapacity) * 100) > 0; // em centavos: um resto de conta não é excedente
+  const passou       = Math.round((divida + gastosHoje - totalCapacity) * 100) > 0; // em centavos: um resto de conta não é excedente
   const emMargem     = gastosHoje > base && !passou;
   const semGastos    = gastosHoje === 0;
-  const excedente    = Math.max(0, gastosHoje - totalCapacity);
+  const excedente    = Math.max(0, divida + gastosHoje - totalCapacity);
   const cotaRestante = Math.max(0, base - gastosHoje);
   const margRestante = Math.max(0, accBufferStart - Math.max(0, gastosHoje - base));
 
   // buffZonePct: posição do delimitador margem/cota (% da esquerda, fixo)
-  const buffZonePct  = (accBufferStart / totalCapacity) * 100;
+  const buffZonePct  = (accBufferStart / (totalCapacity || 1)) * 100;
   // remainingPct: onde termina a parte colorida (borda direita do restante)
-  const remainingPct = Math.max(0, (totalCapacity - gastosHoje) / totalCapacity * 100);
+  const remainingPct = Math.max(0, (totalCapacity - gastosHoje) / (totalCapacity || 1) * 100);
   const balloonColor = passou ? T.red : emMargem ? T.yellow : T.marca;
   const gastei = `Gastei ${fmt(gastosHoje)}`;
   // O balão fica centrado no fim do restante e encosta na borda em vez de sair da barra (em "passou", à esquerda)
@@ -2625,7 +2692,7 @@ function UsoDoDiaBar({ base, accBufferStart, gastosHoje }) {
 
   const pes = passou
     ? (accBufferStart > 0
-        ? [[excedente, 'excedente', T.redText], [accBufferStart, 'margem usada', T.redText], [base, 'cota do dia', T.redText]]
+        ? [[excedente, 'excedente', T.redText], [accBufferStart, 'margem usada', T.redText], [base, comEntrada ? 'cota + entradas' : 'cota do dia', T.redText]]
         : [[excedente, 'excedente', T.redText], [0, 'margem', T.text], [0, 'restante de hoje', T.text]])
     : [
         ...(accBufferStart > 0 ? [margemAcabou ? [accBufferStart, 'margem usada', T.yellowText] : [margRestante, 'margem', textoCor(emMargem ? T.yellow : T.green)]] : []),
@@ -2858,27 +2925,30 @@ function GraficoDoCiclo({ state, stats, cresce = false }) {
 }
 
 function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrganizar, alternarModoRef, flashType, onRegistrarGasto, onAdicionarExtra, onHistorico, onVerDia, botaoDaConta = null, onAnalise, onEditar, onExcluir, onFechamento, lembrarBackup = false, onBackup, onAdiarBackup, avisoEnvio = null, onReenviar, onTerminarDeTrazer, contaAberta = false, onAbrirConta, onFecharConta }) {
-  const stats = React.useMemo(() => calcStats(state), [state]);
+  const hojeKey = fmtDateKey(hojeDoApp());
+  const stats = React.useMemo(() => calcStats(state), [state, hojeKey]);
   const { formato, largura, altura } = useLayout();
   const computador = formato !== 'celular';
-  const hoje = new Date();
+  const hoje = hojeDoApp();
   const dataHoje = hoje.toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'long' });
   const dataHojeDisplay = (dataHoje.charAt(0).toUpperCase() + dataHoje.slice(1)).replace('.,', ',').replace(/\.(\s|$)/, '$1');
   const margemAteHoje = stats.disponivelHoje;
   const ratioMargem = stats.valorDiarioBase > 0 ? margemAteHoje / stats.valorDiarioBase : 0;
   const orcamentoUsadoPct = state.valorMensal > 0 ? (stats.totalGastos / (state.valorMensal + stats.totalEntradas)) * 100 : 0;
-  const hojeKey = fmtDateKey(new Date().toISOString());
-  const gastosHoje = state.transacoes.filter(t => t && t.tipo === 'gasto' && fmtDateKey(t.data) === hojeKey).reduce((s, t) => s + t.valor, 0);
-  const entradasHoje = state.transacoes.filter(t => t && t.tipo === 'extra' && fmtDateKey(t.data) === hojeKey).reduce((s, t) => s + t.valor, 0);
+  const lancados = lancamentosDoCiclo(state).filter(t => fmtDateKey(t.data) === hojeKey); // antes de o ciclo começar, nenhum conta
+  const gastosHoje = lancados.filter(t => t.tipo === 'gasto').reduce((s, t) => s + t.valor, 0);
+  const entradasHoje = lancados.filter(t => t.tipo === 'extra').reduce((s, t) => s + t.valor, 0);
   React.useEffect(() => onFecharConta, []); // a conta não fica aberta depois que o painel sai da tela
-  const accBufferStart = Math.max(0, margemAteHoje + gastosHoje - stats.valorDiarioBase);
 
   const statusObj = getStatusDiario(stats, { gastosHoje, ratioMargem });
   const encerrado = stats.cicloEncerrado; // não há mais "hoje": o cartão mostra o saldo, e a saída é o resumo
-  const statusLabel = state.transacoes.length === 0 && !encerrado ? 'Hoje' : (statusObj.pill || 'No plano');
-  const statusColor = { vermelho: T.red, amarelo: T.yellow, azul: T.noPlano, verde: T.green, navy: T.tinta }[statusObj.nivel] || T.noPlano;
+  const naoComecou = stats.diasParaComecar > 0; // ainda não há "hoje": o cartão diz quando começa
+  const semDia = encerrado || naoComecou;
+  React.useEffect(() => { if (contaAberta && semDia) onFecharConta(); }, [contaAberta, semDia]); // o dia virou com a conta aberta
+  const statusLabel = naoComecou ? textoDosDiasRestantes(stats) : state.transacoes.length === 0 && !encerrado ? 'Hoje' : (statusObj.pill || 'No plano');
+  const statusColor = naoComecou ? T.noPlano : { vermelho: T.red, amarelo: T.yellow, azul: T.noPlano, verde: T.green, navy: T.tinta }[statusObj.nivel] || T.noPlano;
 
-  const corDoNumero = state.transacoes.length === 0 && !encerrado ? T.text : statusColor; // a do número grande e a do resultado da conta
+  const corDoNumero = naoComecou || (state.transacoes.length === 0 && !encerrado) ? T.text : statusColor; // a do número grande e a do resultado da conta
 
   const pct          = Math.min(orcamentoUsadoPct, 100);
   const flashColor   = flashType ? T.marca : null;
@@ -2893,9 +2963,10 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
   // e 58 do conselho para equilibrar. Numa janela mais alta, sobra fundo embaixo das três.
   const linhasDaConta = contaDoDia(stats, gastosHoje, entradasHoje).linhas.length;
   const tetoDoPainel = encerrado ? 700 : 680 + 72 * linhasDaConta + (stats.disponivelHoje < 0 && stats.metaRecuperacaoDiaria !== null ? 58 : 0);
+  const numero = naoComecou ? janelaDoCiclo(state).inicioDate.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' }) : fmt(stats.disponivelHoje);
   const tamanhoNumero = formato === 'celular'
-    ? tamanhoDoNumero(fmt(stats.disponivelHoje), T.fNumero, Math.min(largura, 560) - 80)
-    : tamanhoDoNumero(fmt(stats.disponivelHoje), justo ? 64 : 84, Math.floor(colunaDoDia(formato, largura)) - 2 * respiro);
+    ? tamanhoDoNumero(numero, T.fNumero, Math.min(largura, 560) - 80)
+    : tamanhoDoNumero(numero, justo ? 64 : 84, Math.floor(colunaDoDia(formato, largura)) - 2 * respiro);
   // Celular deitado, com recorte: `innerWidth` inclui os dois lados, e cada coluna perde metade deles; o número perde na mesma proporção
   const recorte = formato === 'trilho' ? (tamanhoNumero / (colunaDoDia(formato, largura) - 64) / 2).toFixed(4) : 0;
   const recentes = [...state.transacoes].sort((a, b) => new Date(b.data) - new Date(a.data));
@@ -2904,7 +2975,7 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
   const linhaInteira = !computador || estreito; // a linha é um botão que abre para editar, e excluir fica lá dentro
   // As três colunas vão juntas até o pé da janela, ou até a mais alta: os gráficos crescem e a lista mostra mais linhas.
   // Com o ciclo encerrado o cartão do dia é curto: "Esta semana" desce para baixo dele, e o resumo fica com a altura toda.
-  const juntas = formato === 'largo' && !estreito;
+  const juntas = formato === 'largo' && !estreito && !naoComecou; // sem o dia, o cartão é curto: cada coluna fica do tamanho dela
   const linhas = juntas ? linhasDoPainel(Math.min(altura, tetoDoPainel + TOPO_DO_PAINEL + PE_DO_PAINEL)) : 10;
   const botaoDeLinha = {
     width: T.toque, height: T.toque, flexShrink: 0, padding: 0, border: 'none', borderRadius: T.rP, background: 'none', cursor: 'pointer',
@@ -2971,11 +3042,11 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
     const avail = margemAteHoje; // disponivelHoje = saldo vivo do ciclo
     const isNeg = avail < 0;
     const noTx  = state.transacoes.length === 0 && !encerrado;
-    const usoDoDia = <UsoDoDiaBar base={stats.valorDiarioBase} accBufferStart={accBufferStart} gastosHoje={gastosHoje} />;
+    const usoDoDia = <UsoDoDiaBar {...partesDoUso(stats, gastosHoje, entradasHoje)} />;
 
     return (
     <div style={{
-      borderRadius: T.rG, padding: computador ? respiro : 24, background: T.card, border: T.border, ...(juntas && { flex: 1, display: 'flex', flexDirection: 'column' }), ...(encerrado && { flex: 'none' }),
+      borderRadius: T.rG, padding: computador ? respiro : 24, background: T.card, border: T.border, ...(juntas && { flex: 1, display: 'flex', flexDirection: 'column' }), ...(semDia && { flex: 'none' }),
       boxShadow: flashColor ? `0 0 0 3px ${comAlfa(flashColor, '55')}, ${T.sombraAlta}` : T.sombraAlta,
       transition: 'box-shadow 0.4s cubic-bezier(.2,.8,.3,1)',
     }}>
@@ -2984,26 +3055,26 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
 
         <div style={{ marginTop: justo ? 8 : 12 }} aria-live="polite" aria-atomic="true">
           <div style={{ fontSize: T.fTexto, fontWeight: 600, color: T.textSec }}>
-            {encerrado ? 'Saldo do ciclo' : isNeg ? 'Saiu do plano' : 'Disponível hoje'}
+            {naoComecou ? 'O ciclo começa em' : encerrado ? 'Saldo do ciclo' : isNeg ? 'Saiu do plano' : 'Disponível hoje'}
           </div>
           <div style={{
             fontSize: recorte ? `calc(${tamanhoNumero}px - (env(safe-area-inset-left) + env(safe-area-inset-right)) * ${recorte})` : tamanhoNumero, fontWeight: 800, lineHeight: 1.125, letterSpacing: computador ? '-0.03em' : -1.5,
             whiteSpace: 'nowrap', color: textoCor(corDoNumero), transition: 'color 0.3s',
           }}>
-            {isNeg ? `−${fmt(Math.abs(avail))}` : fmt(avail)}
+            {isNeg ? `−${fmt(Math.abs(avail))}` : numero}
           </div>
           <div style={{ fontSize: T.fTexto, fontWeight: 500, lineHeight: 1.4, color: T.textSec, marginTop: 4 }}>
-            {noTx ? 'Registre seu primeiro gasto para acompanhar o dia.' : statusObj.frase}
+            {naoComecou ? `Sua cota vai ser de ${fmt(stats.valorDiarioBase)} por dia. O que você lançar antes disso fica fora do ciclo.` : noTx ? 'Registre seu primeiro gasto para acompanhar o dia.' : statusObj.frase}
           </div>
         </div>
       </div>
 
       {computador
         ? <div style={{ marginTop: entre }}>{botoesDoDia}</div>
-        : !encerrado && <div style={{ height: 1, background: T.sep, margin: '16px 0' }} />}
+        : !semDia && <div style={{ height: 1, background: T.sep, margin: '16px 0' }} />}
 
       {/* Numa coluna estreita a caixa sai: com ela, três valores grandes não cabem */}
-      {!encerrado && (computador ? <div style={{ marginTop: entre, ...(juntas && { flex: '1 0 auto', display: 'flex', flexDirection: 'column', justifyContent: 'center' }), ...(colunaDoDia(formato, largura) >= 360 && { padding: 16, borderRadius: T.rM, background: T.bgSuave, border: T.border }) }}>{usoDoDia}</div> : usoDoDia)}
+      {!semDia && (computador ? <div style={{ marginTop: entre, ...(juntas && { flex: '1 0 auto', display: 'flex', flexDirection: 'column', justifyContent: 'center' }), ...(colunaDoDia(formato, largura) >= 360 && { padding: 16, borderRadius: T.rM, background: T.bgSuave, border: T.border }) }}>{usoDoDia}</div> : usoDoDia)}
 
       {/* Meta de recuperação — só quando saiu do plano e ainda há dias restantes */}
       {stats.disponivelHoje < 0 && stats.metaRecuperacaoDiaria !== null && (
@@ -3018,7 +3089,7 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
       )}
 
       {/* No computador a conta fica aberta; no celular, numa folha */}
-      {!encerrado && (computador ? (
+      {!semDia && (computador ? (
         // O que sobra da altura vai primeiro para as linhas da conta, até 72 cada, e o resto para a caixa "Uso do dia"
         <div style={{ marginTop: entre, ...(juntas && { flex: '1000 0 auto', display: 'flex', flexDirection: 'column', maxHeight: 80 + 72 * linhasDaConta }) }}>
           <div style={{ fontSize: T.fPeq, fontWeight: 700, color: T.textSec, marginBottom: 4 }}>Como chegamos aqui</div>
@@ -3063,10 +3134,11 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
             ? (sobra
                 ? <>No ritmo atual, deve sobrar {previsao} no fim do ciclo.</>
                 : <>No ritmo atual, o ciclo pode sair do plano em {previsao}.</>)
+            : naoComecou ? 'O planejado já está pronto. O gasto aparece aqui quando o ciclo começar.'
             : semGastoNoCiclo(stats) ? 'Nenhum gasto registrado neste ciclo.'
             : 'Com mais alguns dias de registros, o app mostra como o ciclo deve fechar.'}
         </div>
-        {formato !== 'celular' && <GraficoDoCiclo state={state} stats={stats} cresce={juntas} />}
+        {formato !== 'celular' && !naoComecou && <GraficoDoCiclo state={state} stats={stats} cresce={juntas} />}
         <div role="img" aria-label={`${Math.round(pct)}% do ciclo já foi gasto`}
           style={{ height: 12, background: T.trilhoDaBarra, borderRadius: T.rPilula, overflow: 'hidden', marginTop: computador ? 20 : 12 }}>
           <div style={{ ...parteDaBarra(pct / 100), background: T.marca }} />
@@ -3174,7 +3246,7 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
   const [anuncio, setAnuncio] = React.useState('');
   const mudancaRef = React.useRef(null); // onde os cartões estavam, e onde pôr o foco
   const ordem = ordemDoPainel(ordens[formato], formato);
-  const presentes = encerrado && !(stats.totalGastos > 0) ? ['resumo', 'lista'] : ORDEM_PADRAO; // sem "Gasto por dia"
+  const presentes = naoComecou || (encerrado && !(stats.totalGastos > 0)) ? ['resumo', 'lista'] : ORDEM_PADRAO; // sem "Gasto por dia"
   const nomesDosCartoes = { resumo: 'Resumo do ciclo', semana: encerrado ? 'Gasto por dia' : 'Esta semana', lista: 'Últimos lançamentos' };
   const mover = (id, lado) => moverCartao(ordem, formato, encerrado, presentes, id, lado);
   const saidasDe = id => LADOS.map(l => l[0]).filter(lado => mover(id, lado));
@@ -3255,7 +3327,7 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
           <>
             {organizando
               ? <span style={{ flex: 1, minWidth: 0, fontSize: T.fTexto, fontWeight: 600, lineHeight: 1.4 }}>Arraste os cartões ou use as setas deles.</span>
-              : <><span style={pilulaDaFaixa}>{dataHojeDisplay}</span><span style={pilulaDaFaixa}>Dia {stats.diaAtual} de {state.diasDoMes}</span></>}
+              : <><span style={pilulaDaFaixa}>{dataHojeDisplay}</span><span style={pilulaDaFaixa}>{textoDoDiaDoCiclo(stats, state.diasDoMes)}</span></>}
             {organizando && ordem.some((id, i) => id !== ORDEM_PADRAO[i]) && (
               <button onClick={() => mudarOrdem(ORDEM_PADRAO, '[data-organizar]', 'Cartões na ordem padrão.')} style={botaoDaFaixa}><span style={pilulaDaFaixa}>Voltar ao padrão</span></button>
             )}
@@ -3272,7 +3344,7 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
             <span style={{ fontSize: T.fTexto, fontWeight: 700 }}>{dataHojeDisplay}</span>
             <span style={pilulaDaFaixa}>
               <span style={{ width: 8, height: 8, borderRadius: '50%', background: T.acento }} />
-              Dia {stats.diaAtual} de {state.diasDoMes}
+              {textoDoDiaDoCiclo(stats, state.diasDoMes)}
             </span>
           </div>
         )} />
@@ -3280,7 +3352,7 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
       {/* O primeiro bloco sobe sobre a faixa */}
       {formato === 'celular' ? (
         <div style={{ ...coluna, position: 'relative', marginTop: -80, padding: '0 16px 32px' }}>
-          {avisosDoNumero}{cartaoDoDia}{botoesDoDia}{avisoDeBackup}{semana}{resumo}{movimentos}
+          {avisosDoNumero}{cartaoDoDia}{botoesDoDia}{avisoDeBackup}{!naoComecou && semana}{resumo}{movimentos}
         </div>
       ) : (
         <div style={{ position: 'relative', marginTop: -68, padding: `0 ${formato === 'largo' ? 36 : 24}px calc(32px + env(safe-area-inset-bottom))` }}>
@@ -3295,7 +3367,7 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
         </div>
       )}
 
-      {contaAberta && (
+      {contaAberta && !semDia && (
         <CalculationBreakdownSheet
           stats={stats}
           gastosHoje={gastosHoje}
@@ -3369,7 +3441,7 @@ function TelaEntrada({ state, tipo, onSalvar, onVoltar, voltarRef, initialData =
   const voltaRef = React.useRef(null); // a volta marcada para depois de "Pronto, anotado"
   React.useEffect(() => () => clearTimeout(voltaRef.current), []); // já saiu: ela fecharia o próximo formulário
 
-  const todayStr = fmtDateKey(new Date().toISOString());
+  const todayStr = fmtDateKey(hojeDoApp());
   const [dataLancamento, setDataLancamento] = React.useState(
     initialData?.data ? fmtDateKey(initialData.data) : todayStr
   );
@@ -3500,7 +3572,7 @@ function TelaEntrada({ state, tipo, onSalvar, onVoltar, voltarRef, initialData =
         label="Data do lançamento"
         value={dataLancamento}
         onChange={setDataLancamento}
-        minValue={minDate || undefined}
+        minValue={minDate && minDate <= todayStr ? minDate : undefined}
         maxValue={todayStr}
         emLinha={emJanela}
         curto={!emJanela}
@@ -3682,7 +3754,7 @@ function TelaHistorico({ state, onExcluir, onEditar, botaoDaConta = null, memori
 
   // Os totais são os do painel. O que está fora do ciclo continua na lista, marcado, para a soma fechar.
   const stats = calcStats(state);
-  const hojeKey = fmtDateKey(new Date());
+  const hojeKey = fmtDateKey(hojeDoApp());
   const doCiclo = React.useMemo(() => new Set(lancamentosDoCiclo(state)), [state, hojeKey]);
 
   function apagar(t) {
@@ -3816,7 +3888,7 @@ function TelaHistorico({ state, onExcluir, onEditar, botaoDaConta = null, memori
           : { padding: '12px 16px', borderRadius: T.rM, background: T.card }),
       }}>
         <div>
-          <div style={{ fontSize: computador ? T.fPeq : T.fTexto, fontWeight: 800, color: T.text }}>{c.dataInicio ? diaCurto(c.dataInicio) : '?'} – {c.dataFim ? diaCurto(c.dataFim, true) : '?'}</div>
+          <div style={{ fontSize: computador ? T.fPeq : T.fTexto, fontWeight: 800, color: T.text }}>{c.dataInicio ? diaCurto(inicioDoCiclo(c.dataInicio)) : '?'} – {c.dataFim ? diaCurto(c.dataFim, true) : '?'}</div>
           <div style={{ fontSize: T.fPeq, fontWeight: 500, color: T.textSec }}>
             {contar(gastosDoArquivado(c), 'gasto', 'gastos')} · {fmt(c.valorMensal / Math.max(1, c.diasDoMes))}/dia
           </div>
@@ -4016,9 +4088,10 @@ function TelaHistorico({ state, onExcluir, onEditar, botaoDaConta = null, memori
 // TELA 6 — Análise (previsão, ritmo, gasto por dia e por categoria, próximos dias)
 // ═══════════════════════════════════════════════════════════════
 function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia }) {
-  const stats = React.useMemo(() => calcStats(state), [state]);
-  const categorias = React.useMemo(() => gastosPorCategoria(lancamentosDoCiclo(state)), [state]);
-  const grupos = React.useMemo(() => gastosPorGrupo(lancamentosDoCiclo(state), state), [state]);
+  const hojeKey = fmtDateKey(hojeDoApp());
+  const stats = React.useMemo(() => calcStats(state), [state, hojeKey]);
+  const categorias = React.useMemo(() => gastosPorCategoria(lancamentosDoCiclo(state)), [state, hojeKey]);
+  const grupos = React.useMemo(() => gastosPorGrupo(lancamentosDoCiclo(state), state), [state, hojeKey]);
   const { formato, largura, altura, baixo } = useLayout();
   const computador = formato !== 'celular';
   const largo = formato === 'largo';
@@ -4040,6 +4113,7 @@ function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia }) {
     setAlturaPresa(medida);
   }, [catExpandida, largura, altura]);
   const temDados = temPrevisao(stats);
+  const naoComecou = stats.diasParaComecar > 0;
   const fim = fimDoCiclo(stats);
 
   // ── Próximos dias: margem prevista daqui a até 7 dias (limitado ao fim do ciclo) ──
@@ -4048,7 +4122,7 @@ function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia }) {
   // "amanhã", "no sábado (14/11)", "na próxima quinta-feira (19/11)"
   const diaPrevisto = (() => {
     if (diasParaProjetar === 1) return 'amanhã';
-    const d = new Date();
+    const d = hojeDoApp();
     d.setDate(d.getDate() + diasParaProjetar);
     const semana = d.toLocaleDateString('pt-BR', { weekday: 'long' });
     const masculino = semana === 'sábado' || semana === 'domingo';
@@ -4065,7 +4139,7 @@ function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia }) {
   // A largura do cartão, menos o respiro dele e a borda
   const larguraDoValor = (largo ? larguraDaGrade(largura) - 24 - Math.min((larguraDaGrade(largura) - 24) * 0.4, 600) : computador ? colunaDoDia(formato, largura) : Math.min(largura, 560) - 32) - 42;
   // Um ciclo encerrado não tem próximos dias
-  const proximosDias = !stats.cicloEncerrado && (
+  const proximosDias = !stats.cicloEncerrado && !naoComecou && (
     <div style={computador ? { alignSelf: 'center', paddingLeft: 24, borderLeft: T.border } : { marginTop: 16, paddingTop: 16, borderTop: T.border }}>
       <h2 style={{ fontSize: T.fTitulo, fontWeight: 800, lineHeight: 1.25, color: T.text }}>Próximos dias</h2>
       <div style={{ marginTop: 8, fontSize: T.fTexto, fontWeight: 500, lineHeight: 1.5, color: T.text }}>
@@ -4099,8 +4173,8 @@ function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginTop: 12 }}>
             <span style={{ width: 48, height: 48, flexShrink: 0, borderRadius: '50%', background: T.marcaClara, color: T.marcaTexto, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icone nome="grafico" /></span>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: T.fTexto, fontWeight: 600, lineHeight: 1.5, color: T.text }}>{semGastoNoCiclo(stats) ? 'Nenhum gasto registrado neste ciclo.' : 'Continue registrando por pelo menos 3 dias para uma projeção confiável.'}</div>
-              <div style={{ marginTop: 4, fontSize: T.fPeq, fontWeight: 500, color: T.textSec }}>Dia {stats.diaAtual} de {state.diasDoMes}</div>
+              <div style={{ fontSize: T.fTexto, fontWeight: 600, lineHeight: 1.5, color: T.text }}>{naoComecou ? `O ciclo começa em ${janelaDoCiclo(state).inicioDate.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}. A previsão aparece depois dos primeiros dias.` : semGastoNoCiclo(stats) ? 'Nenhum gasto registrado neste ciclo.' : 'Continue registrando por pelo menos 3 dias para uma projeção confiável.'}</div>
+              <div style={{ marginTop: 4, fontSize: T.fPeq, fontWeight: 500, color: T.textSec }}>{textoDoDiaDoCiclo(stats, state.diasDoMes)}</div>
             </div>
           </div>
         )}
@@ -4117,11 +4191,14 @@ function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia }) {
   const alturaDoGrafico = largo && !baixo ? 240 : computador && !baixo ? 200 : 140;
   const ritmo = temDados && <SpendingGauge stats={stats} largo={largo && poucas && !encerrado} />;
 
-  const porDia = <GraficoPorDia state={state} stats={stats} altura={alturaDoGrafico} largo={largo} cresce={computador} onVerDia={onVerDia} />;
+  const porDia = !naoComecou && <GraficoPorDia state={state} stats={stats} altura={alturaDoGrafico} largo={largo} cresce={computador} onVerDia={onVerDia} />;
 
   const totalCat = categorias.reduce((s, c) => s + c.total, 0);
   // No começo do ciclo a parte de cada um muda a cada gasto: só os valores
   const cedo = totalCat === 0 || cedoParaComparar(lancamentosDoCiclo(state), stats);
+  const comGasto = grupos.filter(g => g.total > 0);
+  const partes = porcentagensDosGrupos(comGasto.map(g => g.total));
+  const sozinhaNoGrupo = new Map(comGasto.flatMap((g, i) => { const [c, outra] = g.categorias.filter(c => c.total > 0); return outra ? [] : [[c.id, partes[i]]]; })); // a mesma porcentagem nos dois
   const linhaDaCategoria = c => {
     const aberta = catExpandida === c.id;
     const conta = contaDoPlanejado(c.total, c.planejado);
@@ -4137,7 +4214,7 @@ function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia }) {
           <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8, fontSize: T.fTexto, lineHeight: 1.4, color: T.text }}>
             <span style={{ marginRight: 'auto', fontWeight: 700 }}>{c.label}</span>
             <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'baseline', gap: 8, whiteSpace: 'nowrap' }}>
-              {!conta && !cedo && <span style={{ fontSize: T.fPeq, fontWeight: 600, color: T.textSec }}>{porcentagem(c.total, totalCat)}</span>}
+              {!conta && !cedo && <span style={{ fontSize: T.fPeq, fontWeight: 600, color: T.textSec }}>{sozinhaNoGrupo.get(c.id) ?? porcentagem(c.total, totalCat)}</span>}
               <span style={{ fontWeight: 800 }}>{fmt(c.total)}{conta && <span style={{ fontSize: T.fPeq, fontWeight: 600, color: T.textSec }}> de {fmt(conta.planejado)}</span>}</span>
             </span>
           </span>
@@ -4181,8 +4258,6 @@ function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia }) {
   // "Outros" não tem grupo: vazado, para não parecer um tom de Desejos
   const doGrupo = { essencial: { background: T.marca }, desejos: { background: T.marcaMedia } };
   const semGrupo = { background: T.card, border: `2px solid ${T.marca}` };
-  const comGasto = grupos.filter(g => g.total > 0);
-  const partes = porcentagensDosGrupos(comGasto.map(g => g.total));
   const comNome = grupos.filter(g => g.id);
   const maisLinhas = Math.max(...comNome.map(g => g.categorias.length));
   const porCategoria = grupos.length > 0 && (
@@ -4918,16 +4993,37 @@ function estadoNovoCiclo(state, { carregarSaldo }) {
   };
 }
 
+// O que foi lançado depois do último dia do ciclo anterior, num dia do ciclo novo, é do novo. Só quando ele começa do
+// zero: com o saldo levado, esses lançamentos já estão no saldo. Os totais do arquivo acompanham: cada um conta uma vez.
+function comLancamentosDepoisDoFim(state, inicio) {
+  const lista = state.ciclosAnteriores || [], anterior = lista.at(-1);
+  const fim = anterior && !state.saldoAnterior ? ultimoDiaDoCiclo(anterior) : null;
+  const doNovo = t => fmtDateKey(t.data) > fim && fmtDateKey(t.data) >= inicio;
+  const transacoes = fim ? (anterior.transacoes || []).filter(doNovo) : [];
+  if (!transacoes.length) return { transacoes, ciclosAnteriores: lista };
+  // Somados de novo, nunca descontados: se a conta recusar o ciclo novo, isto pode acontecer mais de uma vez.
+  const ficam = anterior.transacoes.filter(t => !doNovo(t)), inicioDele = fmtDateKey(inicioDoCiclo(anterior.dataInicio));
+  const contou = t => fmtDateKey(t.data) >= inicioDele && fmtDateKey(t.data) <= fmtDateKey(anterior.dataFim || t.data);
+  const soma = tipo => ficam.reduce((s, t) => s + (t.tipo === tipo && contou(t) ? emCentavos(t.valor) : 0), 0);
+  const gastos = soma('gasto'), entradas = soma('extra');
+  const total = (campo, centavos) => typeof anterior[campo] === 'number' && { [campo]: centavos / 100 };
+  const arquivado = { ...anterior, transacoes: ficam,
+    ...total('totalGastos', gastos), ...total('totalEntradas', entradas), ...total('saldoFinal', emCentavos(anterior.valorMensal) + entradas - gastos) };
+  return { transacoes, ciclosAnteriores: [...lista.slice(0, -1), arquivado] };
+}
+
 // `emEdicao`: o ciclo cuja configuração está sendo editada, ou null para um ciclo novo.
 function estadoIniciado(state, emEdicao, { valorMensal, diasDoMes, dataInicio }) {
+  const { transacoes, ciclosAnteriores } = emEdicao ? { transacoes: emEdicao.transacoes ?? [], ciclosAnteriores: state.ciclosAnteriores || [] }
+    : comLancamentosDepoisDoFim(state, dataInicio || fmtDateKey(new Date()));
   return {
     configurado: true,
     // O mesmo ciclo mantém o id; sem isso o banco ficaria com dois ciclos abertos.
     ...(emEdicao?.cicloId && { cicloId: emEdicao.cicloId }),
     valorMensal, diasDoMes,
     dataInicio: dataInicio ? new Date(dataInicio + 'T00:00:00').toISOString() : new Date().toISOString(),
-    transacoes: emEdicao?.transacoes ?? [],
-    ciclosAnteriores: state.ciclosAnteriores || [],
+    transacoes,
+    ciclosAnteriores,
     ...preferenciasDe(state),
   };
 }
@@ -5075,6 +5171,23 @@ function porcentagensDosGrupos(totais) {
   return inteiros.map((n, i) => minimas[i] ? '<1%' : `${n}%`);
 }
 
+// As porcentagens das categorias do fechamento, em inteiros que somam 100. A categoria sozinha num grupo tem a do grupo.
+function porcentagensDoFechamento(itens, grupos) {
+  const partes = porcentagensDosGrupos(grupos.map(g => g.total));
+  const soma = itens.reduce((s, c) => s + emCentavos(c.total), 0);
+  const lista = itens.map(c => {
+    const i = grupos.findIndex(g => g.categorias.filter(x => x.total > 0).length === 1 && g.categorias.some(x => x.id === c.id && x.total > 0));
+    const exata = emCentavos(c.total) * 100 / soma;
+    return { texto: partes[i], exata, n: i < 0 ? Math.max(1, Math.floor(exata)) : parseInt(partes[i], 10) || 1 }; // "<1%" conta 1
+  });
+  const livres = lista.filter(x => !x.texto && x.exata >= 1);
+  for (let falta = 100 - lista.reduce((s, x) => s + x.n, 0); falta && livres.length; falta -= Math.sign(falta)) {
+    const peso = x => falta > 0 ? x.exata - x.n : x.n;
+    livres.reduce((a, b) => peso(b) > peso(a) ? b : a).n += Math.sign(falta);
+  }
+  return lista.map(x => x.texto ?? (x.exata < 1 ? '<1%' : `${x.n}%`));
+}
+
 // O que se digita num campo do planejado: o texto que fica nele e o valor. Null acima do limite, e o campo não muda.
 const LIMITE_DO_PLANEJADO = 999999.99;
 function planejadoDigitado(texto) {
@@ -5208,7 +5321,7 @@ function diasEntre(de, ate) {
 function ultimoDiaDoCiclo({ dataInicio, diasDoMes, dataFim }) {
   const valida = d => Boolean(d) && !isNaN(new Date(d).getTime());
   if (!valida(dataInicio)) return null;
-  const planejado = somarDias(fmtDateKey(dataInicio), Math.max(1, Math.round(Number(diasDoMes)) || 1) - 1);
+  const planejado = somarDias(fmtDateKey(inicioDoCiclo(dataInicio)), Math.max(1, Math.round(Number(diasDoMes)) || 1) - 1);
   const encerrado = valida(dataFim) ? fmtDateKey(dataFim) : planejado;
   return encerrado < planejado ? encerrado : planejado;
 }
@@ -5246,8 +5359,8 @@ function valorSugerido(ciclosAnteriores) {
 // início é o de um ciclo que nunca foi encerrado (ver fecharAbertoAntigo), e o total dele também soma todos.
 function gastosDoArquivado({ transacoes, dataInicio, dataFim }) {
   const gastos = (transacoes || []).filter(t => t?.tipo === 'gasto');
-  const [de, ate] = [new Date(dataInicio || NaN), new Date(dataFim || NaN)];
-  if (isNaN(de) || isNaN(ate) || +de === +ate) return gastos.length;
+  const [de, ate] = [inicioDoCiclo(dataInicio || NaN), new Date(dataFim || NaN)];
+  if (isNaN(de) || isNaN(ate) || +new Date(dataInicio) === +ate) return gastos.length;
   return gastos.filter(t => fmtDateKey(t.data) >= fmtDateKey(de) && fmtDateKey(t.data) <= fmtDateKey(ate)).length;
 }
 
@@ -5268,7 +5381,12 @@ function quantosFicamFora(state, inicio) {
 }
 
 // A duração no fechamento: "30 dias" ou, encerrado antes do fim, "12 de 30 dias"
-function textoDosDiasRestantes({ diasRestantes, cicloEncerrado }) {
+function textoDoDiaDoCiclo({ diaAtual }, dias) {
+  return diaAtual === 0 ? 'Ainda não começou' : `Dia ${diaAtual} de ${dias}`;
+}
+
+function textoDosDiasRestantes({ diasRestantes, cicloEncerrado, diasParaComecar }) {
+  if (diasParaComecar > 0) return diasParaComecar === 1 ? 'Começa amanhã' : `Começa em ${diasParaComecar} dias`;
   if (cicloEncerrado) return 'Ciclo encerrado';
   return diasRestantes === 0 ? 'Último dia do ciclo' : contar(diasRestantes, 'dia restante', 'dias restantes');
 }
@@ -5276,6 +5394,7 @@ function textoDosDiasRestantes({ diasRestantes, cicloEncerrado }) {
 function duracaoDoCiclo({ diaAtual, diasRestantes }) {
   const antesDoFim = diasRestantes > 0;
   const total = contar(diaAtual + diasRestantes, 'dia', 'dias');
+  if (diaAtual === 0) return { antesDoFim, texto: `${total}, ainda não começou` };
   return { antesDoFim, texto: antesDoFim ? `${diaAtual} de ${total}` : total };
 }
 
@@ -5313,7 +5432,7 @@ function conclusaoDosDias(gastos, cota, quantosGastos, fora = false) {
 
 // Gasto com data depois do último dia do gráfico: conta no resultado e em nenhum dos dias
 function temGastoForaDosDias(state, dias) {
-  return lancamentosDoCiclo(state).some(t => t.tipo === 'gasto' && diasEntre(fmtDateKey(state.dataInicio), fmtDateKey(t.data)) >= dias);
+  return lancamentosDoCiclo(state).some(t => t.tipo === 'gasto' && diasEntre(fmtDateKey(inicioDoCiclo(state.dataInicio)), fmtDateKey(t.data)) >= dias);
 }
 
 // Antes do fim, a sobra inclui a cota dos dias que ainda vêm: "Disponível hoje" (o mesmo do painel) é a parte até aqui.
@@ -5356,7 +5475,7 @@ function cicloAnteriorResumido(ciclosAnteriores) {
   const c = ciclosAnteriores?.at(-1);
   const fim = c?.dataFim && +new Date(c.dataFim) !== +new Date(c.dataInicio) ? ultimoDiaDoCiclo(c) : null;
   if (!fim || !(c.totalGastos > 0) || typeof c.saldoFinal !== 'number') return null;
-  const dias = diasEntre(fmtDateKey(c.dataInicio), fim) + 1;
+  const dias = diasEntre(fmtDateKey(inicioDoCiclo(c.dataInicio)), fim) + 1;
   return dias < 3 ? null : { media: Math.round(c.totalGastos / dias * 100) / 100, saldo: c.saldoFinal };
 }
 
@@ -5435,7 +5554,7 @@ function escalaDaSemana(valores, cota, altura) {
 // Quanto foi gasto em cada dia do ciclo, do primeiro até hoje. O que foi lançado depois do último dia entra nas somas
 // do ciclo, mas não é gasto de nenhum dia dele.
 function gastosPorDia(state, stats) {
-  const fim = new Date(state.dataInicio);
+  const fim = inicioDoCiclo(state.dataInicio);
   fim.setDate(fim.getDate() + Math.round(state.diasDoMes) - 1);
   const noCiclo = state.transacoes.filter(t => fmtDateKey(t.data) <= fmtDateKey(fim));
   const { dias, hoje, gasto } = pontosDoAcumulado({ ...state, transacoes: noCiclo }, stats);
@@ -5575,7 +5694,7 @@ const DICA_DO_BALAO = { mouse: 'Clique para abrir no Histórico', teclado: 'Ente
 // real e ela não empata com outra: sem isso a ordem não é conhecida. Fora das três, essa compra entra na lista também.
 // O dia de hoje ainda não acabou: nada nele é dito como resultado. `ultimo`: o id do gasto mais novo do dia.
 function resumoDoDia(state, { data, gasto }, cota) {
-  const chave = fmtDateKey(data), hoje = chave === fmtDateKey(new Date());
+  const chave = fmtDateKey(data), hoje = chave === fmtDateKey(hojeDoApp());
   const quando = t => new Date(t.data).getTime();
   const gastos = lancamentosDoCiclo(state).filter(t => t.tipo === 'gasto' && fmtDateKey(t.data) === chave).sort((a, b) => quando(a) - quando(b));
   const total = emCentavos(gasto), limite = emCentavos(cota);
@@ -5876,6 +5995,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   const [envio, setEnvio]                           = React.useState(() => sinc?.situacao());
   const { pedirSaida, fecharSaida, janelaSair }     = useSaida(sinc, onSair);
   const [showRecusa, setShowRecusa]                 = React.useState(false); // 'ciclo': impediu trocar ou apagar o ciclo
+  useDiaDoApp(); // o dia virou: tudo é redesenhado com a data nova
   const [, setMinuto]                               = React.useState(0);
   const [contaAberta, setContaAberta]               = React.useState(false); // "Como chegamos aqui?"
   const [pops, setPops]                             = React.useState(0); // quantas vezes o histórico andou
@@ -6280,11 +6400,11 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
       case TELAS.config:    return <TelaConfig emJanela={cicloEmJanela} voltarRef={voltarDoCicloRef} onIniciar={handleIniciar} saldoAnterior={state.saldoAnterior || 0} onCancelar={prevStateRef.current ? handleCancelarNovoMes : handleVoltarParaOnboarding} initialConfig={state.configurado ? state : null} anterior={state.ciclosAnteriores?.at(-1)} sugerido={valorSugerido(state.ciclosAnteriores)} />;
       case TELAS.painel:    return <TelaPainel state={state} uid={uid} ordensRef={ordensRef} onAvisar={showSnackbar} modoOrganizar={modoOrganizar} setModoOrganizar={setModoOrganizar} alternarModoRef={alternarModoRef} onVerDia={abrirDia} flashType={flashType} onRegistrarGasto={() => abrirLancamento('gasto')} onAdicionarExtra={() => abrirLancamento('extra')} onHistorico={() => setTela(TELAS.historico)} botaoDaConta={botaoDaConta} onAnalise={() => setTela(TELAS.analise)} onEditar={item => handleEditar(item, TELAS.painel)} onExcluir={handleExcluir} onFechamento={() => { cicloVistoRef.current = state; setTelaDoFechamento(TELAS.painel); setTela(TELAS.fechamento); }} lembrarBackup={deveLembrarBackup(state, backupInfo, new Date(), Boolean(sinc))} onBackup={handleExportarDados} onAdiarBackup={handleAdiarBackup} avisoEnvio={envio ? avisoDeEnvio(envio, Date.now()) : null} onReenviar={envio?.bloqueada ? () => setShowRecusa(true) : handleReenviar} onTerminarDeTrazer={onTerminarDeTrazer} contaAberta={contaAberta} onAbrirConta={() => setContaAberta(true)} onFecharConta={() => setContaAberta(false)} />;
       case TELAS.fechamento: return <TelaFechamentoCiclo state={state} onVerDia={abrirDia} onNovoMes={pedirNovoCiclo} onHistorico={() => setTela(TELAS.historico)} onVoltar={() => setTela(telaDoFechamento)} />;
-      case TELAS.gasto:     return <TelaEntrada state={state} emJanela={formEmJanela} voltarRef={voltarDoFormularioRef} tipo="gasto"  minDate={state.dataInicio ? fmtDateKey(new Date(state.dataInicio).toISOString()) : null} onSalvar={v => handleEntrada('gasto', v)}  onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setTela(editReturnTela); }} />;
-      case TELAS.extra:     return <TelaEntrada state={state} emJanela={formEmJanela} voltarRef={voltarDoFormularioRef} tipo="extra"  minDate={state.dataInicio ? fmtDateKey(new Date(state.dataInicio).toISOString()) : null} onSalvar={v => handleEntrada('extra', v)}  onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setTela(editReturnTela); }} />;
+      case TELAS.gasto:     return <TelaEntrada state={state} emJanela={formEmJanela} voltarRef={voltarDoFormularioRef} tipo="gasto"  minDate={state.dataInicio ? fmtDateKey(inicioDoCiclo(state.dataInicio)) : null} onSalvar={v => handleEntrada('gasto', v)}  onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setTela(editReturnTela); }} />;
+      case TELAS.extra:     return <TelaEntrada state={state} emJanela={formEmJanela} voltarRef={voltarDoFormularioRef} tipo="extra"  minDate={state.dataInicio ? fmtDateKey(inicioDoCiclo(state.dataInicio)) : null} onSalvar={v => handleEntrada('extra', v)}  onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setTela(editReturnTela); }} />;
       case TELAS.historico: return <TelaHistorico state={state} onExcluir={handleExcluir} onEditar={handleEditar} botaoDaConta={botaoDaConta} memoria={filtrosDoHistoricoRef} />;
       case TELAS.analise:    return <TelaAnalise state={state} onVerDia={abrirDia} botaoDaConta={botaoDaConta} onPlanejar={abrirPlanejar} />;
-      case TELAS.editar:    return <TelaEntrada state={state} emJanela={formEmJanela} voltarRef={voltarDoFormularioRef} tipo={editandoItem?.tipo || 'gasto'} initialData={editandoItem} minDate={state.dataInicio ? fmtDateKey(new Date(state.dataInicio).toISOString()) : null} onSalvar={handleSalvarEdicao} onExcluir={handleExcluirNaEdicao} onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setEditandoItem(null); setTela(editReturnTela); }} />;
+      case TELAS.editar:    return <TelaEntrada state={state} emJanela={formEmJanela} voltarRef={voltarDoFormularioRef} tipo={editandoItem?.tipo || 'gasto'} initialData={editandoItem} minDate={state.dataInicio ? fmtDateKey(inicioDoCiclo(state.dataInicio)) : null} onSalvar={handleSalvarEdicao} onExcluir={handleExcluirNaEdicao} onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setEditandoItem(null); setTela(editReturnTela); }} />;
       default: return null;
     }
   };

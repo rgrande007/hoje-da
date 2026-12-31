@@ -802,7 +802,7 @@ test('envio que falha com a fila vazia não faz o download ser repetido sem para
 
 // ─── Encerrar o ciclo que a pessoa estava vendo, e nenhum outro ─────────────
 const { SCRIPT, carregar } = createRequire(import.meta.url)('./extrair.js');
-const doApp = carregar(['emCentavos', 'calcStats', 'arquivarCiclo', 'preferenciasDe', 'estadoNovoCiclo', 'mesmoCiclo', 'fmtDateKey', 'janelaDoCiclo', 'lancamentosDoCiclo']);
+const doApp = carregar(['emCentavos', 'calcStats', 'arquivarCiclo', 'preferenciasDe', 'estadoNovoCiclo', 'mesmoCiclo', 'fmtDateKey', 'diaDoApp', 'hojeDoApp', 'inicioDoCiclo', 'janelaDoCiclo', 'lancamentosDoCiclo']);
 const trecho = (de, ate) => { const i = SCRIPT.indexOf(de); assert.ok(i >= 0, de); return SCRIPT.slice(i, SCRIPT.indexOf(ate, i)); };
 // "Iniciar próximo ciclo" na janela "Novo ciclo": as funções do App, com o resumo aberto em `visto` e o estado de agora em `state`
 function confirmar(visto, state, sinc) {

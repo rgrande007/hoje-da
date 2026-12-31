@@ -109,6 +109,21 @@ function semPreferencias(ops, alvos) {
   return { ops: mantidas, voltam };
 }
 
+// Os totais de um ciclo encerrado, somados dos lançamentos dele, do primeiro dia ao do encerramento (como em calcStats).
+// `inicio` é a meia-noite de Brasília do primeiro dia.
+function comTotais(ciclo, lancamentos) {
+  const dia = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const i = new Date(ciclo.inicio), deBrasilia = i % 3600000 === 0 && [3, 4, 5].includes(i.getUTCHours());
+  const inicio = deBrasilia ? new Date(i.getUTCFullYear(), i.getUTCMonth(), i.getUTCDate()).getTime() : dia(i);
+  const fim = dia(new Date(ciclo.encerrado_em));
+  const soma = tipo => lancamentos.reduce((s, l) => {
+    const d = dia(new Date(l.data));
+    return s + (l.ciclo_id === ciclo.id && l.tipo === tipo && d >= inicio && d <= fim ? l.valor_centavos : 0);
+  }, 0);
+  const gastos = soma('gasto'), entradas = soma('extra');
+  return { ...ciclo, total_gastos_centavos: gastos, total_entradas_centavos: entradas, saldo_final_centavos: ciclo.valor_livre_centavos + entradas - gastos };
+}
+
 // Desiste da primeira operação da fila (ou da mudança inteira dela, ver acima). O item novo sai do
 // estado; o que já estava na conta volta ao que era. Saem da fila também as operações seguintes dos
 // mesmos itens e as que dependem deles: os lançamentos de um ciclo novo e, com qualquer ciclo, o saldo
@@ -136,10 +151,22 @@ export function descartarPrimeira(estado, ops) {
     ];
   };
   const saldo = [...salvas.values()].find(ehSaldo);
+  // O que tinha passado de um ciclo encerrado para o novo volta para ele. Os totais dele já estão na conta sem esses
+  // lançamentos: a correção vai para o fim da fila.
+  const lancamentos = devolver('lancamentos');
+  const recebem = new Set([...salvas.values()].filter(o => o.tabela === 'lancamentos' && o.antes && doCicloNovo.has(idDe(o))).map(o => o.antes.ciclo_id));
+  const correcoes = [];
+  const ciclos = devolver('ciclos').map(c => {
+    if (!recebem.has(c.id) || !c.encerrado_em) return c;
+    const certo = comTotais(c, lancamentos);
+    if (['total_gastos_centavos', 'total_entradas_centavos', 'saldo_final_centavos'].every(k => certo[k] === c[k])) return c;
+    correcoes.push({ tipo: 'salvar', tabela: 'ciclos', linha: certo, antes: c, em: ops[0].em });
+    return certo;
+  });
   const salvo = linhasParaEstado({
-    ciclos: devolver('ciclos'),
+    ciclos,
     // `seq`: sem ele, lançamentos do mesmo horário mudariam de ordem na tela.
-    lancamentos: devolver('lancamentos').map((l, seq) => ({ ...l, seq })),
+    lancamentos: lancamentos.map((l, seq) => ({ ...l, seq })),
     saldoPendenteCentavos: saldo ? saldo.antes?.saldo_pendente_centavos ?? 0 : linhas.saldoPendenteCentavos,
   });
 
@@ -150,5 +177,5 @@ export function descartarPrimeira(estado, ops) {
     ciclosAnteriores: (estado.ciclosAnteriores || []).filter(c => !ciclosNovos.has(c.id)),
   };
   const { ops: mantidas, voltam } = semPreferencias(ops.filter(o => !sai(o)), alvos);
-  return { estado: { ...manterIgnorados(local, salvo), ...comMudancas(estado, voltam) }, ops: mantidas };
+  return { estado: { ...manterIgnorados(local, salvo), ...comMudancas(estado, voltam) }, ops: [...mantidas, ...correcoes] };
 }

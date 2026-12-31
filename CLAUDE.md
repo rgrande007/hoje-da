@@ -11,7 +11,7 @@
 - `npm run dev` — servidor local (porta 5173). Service worker só roda no build.
 - `npm run build` — build de produção em `dist/`
 - `npm run preview` — serve o build (porta 4173), com service worker e modo offline
-- `npm test` — testes em `tests/` (`*.test.js`, `*.test.mjs` e `tests/banco/*.test.mjs`; os de banco rodam localmente em PGlite, sem Docker nem nuvem). `tests/extrair.js` carrega as funções puras de `src/main.jsx` (o código real, não uma cópia) e roda no fuso de Brasília. Uma função nova usada por outra também precisa entrar na lista `NOMES` do teste. O `test-scenarios.js` antigo testa uma *cópia* do `calcStats`.
+- `npm test` — testes em `tests/` (`*.test.js`, `*.test.mjs` e `tests/banco/*.test.mjs`; os de banco rodam localmente em PGlite, sem Docker nem nuvem). `tests/extrair.js` carrega as funções puras de `src/main.jsx` (o código real, não uma cópia) e roda no fuso de Brasília. Uma função nova usada por outra também precisa entrar na lista `NOMES` do teste. O `test-scenarios.js` antigo testa uma *cópia* do `calcStats`. `tests/dinheiro.test.js` guarda os casos de números errados já corrigidos.
 - `node scripts/gerar-icones.js` — gera os ícones do PWA a partir de `BRAND/icone.svg`
 
 ## Publicação
@@ -46,6 +46,9 @@ disponivelHoje = (valorDiarioBase × diaAtual) + totalEntradas − totalGastos
 valorDiarioBase = valorMensal / diasDoMes
 ```
 - `calcStats(state)` — função pura, retorna todos os dados calculados
+- `calcStats` arredonda só o que mostra: `sobraPorDia` vai sem arredondar para `projecaoMargem`, e o último dia usa a própria `projecaoDiff`.
+- Ciclo que ainda não começou: `diaAtual` 0 e `diasParaComecar` maior que 0. Sem cota, margem, previsão nem gráfico; o painel diz quando ele começa, e lançar continua possível ("Fora do ciclo").
+- `comLancamentosDepoisDoFim`: começando do zero, o que tem data depois do fim do ciclo e já dentro do próximo passa para ele, com o mesmo id, e os totais do arquivo são refeitos. Com saldo levado nada muda de ciclo: o saldo já conta. Cada lançamento conta uma vez só.
 - `getStatusDiario(stats, { gastosHoje, ratioMargem })` — determina status e frase contextual
 - `ratioMargem = disponivelHoje / valorDiarioBase` — ratio que define os 4 estados
 - `podeIniciarCiclo` — valor + saldo anterior precisa ser > 0 (dívida maior que o valor bloqueia)
@@ -53,6 +56,8 @@ valorDiarioBase = valorMensal / diasDoMes
 
 ## Datas (cuidado com fuso)
 - Data "de hoje" sempre com `fmtDateKey(new Date())`, nunca `toISOString().split('T')[0]` (em UTC, depois das 21h já é amanhã). Um teste barra isso.
+- Na tela, "hoje" é um só: `hojeDoApp()`, trocado por `useDiaDoApp` (no `App`) à meia-noite, na volta ao app e no primeiro toque. Cálculo, texto e `useMemo` de tela usam ele; só o que é gravado usa `new Date()`.
+- O começo do ciclo é um dia: lido só por `inicioDoCiclo`, nunca por `new Date(dataInicio)`. O valor gravado continua um instante (a meia-noite do aparelho), que as versões antigas também leem.
 - Lançamentos usam `dataLancamentoISO`: hoje = horário real; outro dia = meio-dia local (`temHoraReal` esconde esse "12:00").
 
 ## Terminologia canônica (OBRIGATÓRIO nos textos da UI)
@@ -142,6 +147,7 @@ Paleta suave em constante `T` no início de `src/main.jsx` (só literais):
 - Gráfico da semana: hoje em `T.marca`, dias anteriores em `T.marcaMedia`, só o pedaço acima da cota em `T.acento`; nenhuma cor de estado. `semanaDoCiclo` diz o que cada dia é: fora do ciclo fica vazio, mesmo com lançamento. Acima de 3x a cota o valor vem escrito sobre a barra (`valoresAcimaDaBarra`). No teclado e no leitor de tela, um `<input type="range">`, como em "Gasto por dia".
 - "Esta semana" e "Gasto por dia": dia sem gasto ou que falta não desenha barra; o chão é cheio até hoje e pontilhado nos dias que faltam. A legenda (`LegendaDoGrafico`) só traz o que existe no gráfico e não está escrito nele.
 - `UsoDoDiaBar`: folga em verde; amarela só quando o gasto de hoje passou da cota e está consumindo a folga. O rótulo é "margem"; toda usada, "margem usada", com o valor que ela tinha.
+  Os valores vêm de `partesDoUso`, sobre `contaDoDia`: o que resta na barra nunca passa do "Disponível hoje", e a margem é a mesma da conta (entrada de hoje soma na cota, não na margem).
 - Análise "Próximos dias": uma frase com `projecaoMargem(stats, n)`, não uma lista, no mesmo cartão da previsão, no alto da tela (ao lado dela no computador, embaixo no celular).
   No computador, com até quatro categorias o ritmo fica em cima delas e o gráfico sozinho ao lado; com cinco ou mais, o ritmo vai para cima do gráfico. No `largo`, `alturaDoGrafico` e `alturaDaLinha` fazem as duas colunas terminarem juntas.
 - Análise: aba com a foto na faixa (sem botão de voltar), duas colunas no computador. Barras só na família da marca, inclusive as das categorias; cor de estado só na previsão, na régua e na margem prevista.
@@ -221,6 +227,7 @@ Grupos e planejado por categoria (dez/2026, spec em `docs/superpowers/specs/2026
 - O planejado é por categoria e opcional; grupo não tem teto. Nada disso entra em `calcStats`, cota, margem, previsão ou fechamento: "Disponível hoje" é a única resposta. Os textos descrevem ("ainda dá R$ 38,00", "R$ 12,00 acima"), nunca mandam reduzir.
 - As regras são funções puras que recebem o estado ou uma lista de lançamentos: `grupoDaCategoria`, `contaDoPlanejado`, `textoDoPlanejado`, `gastosPorGrupo`, `cedoParaComparar`, `avisoDoPlanejado`, `categoriaMaisApertada`, `planoDoEstado`, `aplicarPlano`.
 - Análise, "Para onde foi": uma barra com a parte de cada grupo, com nome e porcentagem escritos; depois os grupos, lado a lado no computador, e "Outros" embaixo. Com planejado, a barra da categoria é gasto ÷ planejado, com o excesso em `T.acento`; sem, é a parte dela no total. A do planejado tem trilho e a marca do limite; a da parte é uma barra solta. As porcentagens dos grupos somam 100 (`porcentagensDosGrupos`). "Outros" é vazado, para não parecer Desejos. Até o 5º dia ou com menos de 5 gastos, só valores e "Ainda é cedo para comparar.". No `largo`, as categorias ficam na coluna maior; no `trilho`, os cartões ocupam a largura toda.
+  No fechamento, `porcentagensDoFechamento` também fecha em 100 ("<1%" à parte), e a categoria sozinha no grupo repete a porcentagem dele, nas duas telas.
 - "Planejar" (no cartão e em "Conta e ajustes") abre `JanelaPlanejar`. Passar do valor do ciclo avisa e deixa salvar; sair com mudança pergunta. `aplicarPlano` grava só o que a pessoa mudou, por cima do que tenha chegado de outro aparelho. Ao abrir, a conta é conferida sem fazer esperar, e o que a pessoa não mexeu acompanha o que chegar, mesmo no campo com o foco: ele só guarda o próprio texto depois que ela digita. Acima de R$ 999.999,99 o campo não muda.
 - Lançar gasto: a linha do planejado fica ao lado de "Categoria", já conta o valor digitado e não acrescenta passo. Ela descreve as categorias e o botão para o leitor de tela; passar do planejado é falado uma vez, sem o valor. Fora do ciclo não aparece; o grupo nunca aparece ali.
 - Painel: uma linha no "Resumo do ciclo", só da categoria mais apertada e só a partir de 80% do planejado.
