@@ -13,17 +13,34 @@
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@800&family=Sofia+Sans:wght@400..800&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@800&family=Sofia+Sans:wght@400..800&display=swap" rel="stylesheet" crossorigin />
 <link rel="icon" href="/icons/icon-512.png" type="image/png" />
 <script>
-  // Recarrega automaticamente quando um novo service worker assume o controle
-  if ('serviceWorker' in navigator) {
-    let refreshing = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (refreshing) return;
-      refreshing = true;
-      window.location.reload();
-    });
+  // O app não abriu (o programa não chegou, ou parou antes de montar): diz isso, em vez de ficar no logo. Quando ele monta, o aviso sai.
+  function avisarDemora() { const aviso = document.getElementById('demora'); if (aviso) aviso.hidden = false; }
+  setTimeout(avisarDemora, 10000);
+  window.addEventListener('error', e => { if (e.target === window || e.target.type === 'module') avisarDemora(); }, true);
+
+  // "Tentar de novo" e "Recarregar": recarrega já na versão mais nova, para uma versão com defeito ter saída. Fica aqui, e não no
+  // programa, porque ele pode ser o defeito. Sem internet, sem versão nova ou passando do prazo, só recarrega.
+  async function abrirMaisNova(botao) {
+    if (botao.disabled) return;
+    botao.disabled = true;
+    botao.textContent = 'Abrindo…';
+    const recarregar = () => location.reload();
+    setTimeout(recarregar, 8000);
+    try {
+      const servico = navigator.serviceWorker;
+      const registro = await servico.getRegistration();
+      await registro.update().catch(() => {});
+      servico.addEventListener('controllerchange', recarregar);
+      const seguir = () => {
+        if (registro.installing) registro.installing.addEventListener('statechange', seguir, { once: true });
+        else if (registro.waiting) registro.waiting.postMessage({ type: 'ASSUMIR' });
+        else recarregar();
+      };
+      seguir();
+    } catch { recarregar(); }
   }
 </script>
 <link rel="stylesheet" href="/src/estilos.css" />
@@ -34,6 +51,10 @@
   <div class="boot" aria-label="Carregando Hoje Dá">
     <img src="/icons/icon-192.png" width="72" height="72" alt="" />
     <span>Hoje Dá</span>
+    <div id="demora" role="alert" hidden style="max-width: 320px; margin: 0 auto; padding: 0 20px; font-family: system-ui, sans-serif; font-size: 16px; font-weight: 500; line-height: 1.5; text-align: center">
+      <p>O app ainda não abriu. Confira a internet e tente de novo. Isso não apaga nada.</p>
+      <button type="button" onclick="abrirMaisNova(this)" style="width: 100%; min-height: 56px; margin-top: 16px; border: 0; border-radius: 16px; background: #4250B4; color: #FFFFFF; font: inherit; font-weight: 800; cursor: pointer">Tentar de novo</button>
+    </div>
   </div>
 </div>
 <script type="module" src="/src/main.jsx"></script>

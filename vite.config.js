@@ -12,6 +12,7 @@ export default defineConfig({
       filename: 'sw.js',
       registerType: 'autoUpdate',
       injectRegister: 'script',
+      injectManifest: { globPatterns: ['**/*.{js,css,html,png,webp}'] }, // imagem trocada também é uma versão nova
       manifest: {
         lang: 'pt-BR',
         name: 'Hoje Dá',

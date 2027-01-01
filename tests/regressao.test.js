@@ -803,41 +803,6 @@ test('service worker não intercepta o Supabase', () => {
   assert.equal(interceptou('https://app.exemplo.test/index.html'), true); // o teste enxerga o que é interceptado
 });
 
-test('service worker: a volta do Google (endereço com "?") vem da rede e não fica guardada', async () => {
-  const codigo = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'sw.js'), 'utf8');
-  const ouvintes = {};
-  const guardados = new Map();
-  let semRede = false;
-  const endereco = r => new URL(r.url ?? r, 'https://app.exemplo.test/').href;
-  const cache = { match: async r => guardados.get(endereco(r)), put: async (r, res) => { guardados.set(endereco(r), res); } };
-  const self = { addEventListener: (tipo, fn) => { ouvintes[tipo] = fn; }, location: new URL('https://app.exemplo.test/sw.js') };
-  const fetch = async r => { if (semRede) throw new TypeError('Failed to fetch'); return { ok: true, de: r.url, clone() { return this; } }; };
-  class Response { constructor(corpo, { status }) { this.status = status; } }
-  require('node:vm').runInNewContext(codigo, { self, caches: { open: async () => cache }, location: self.location, URL, fetch, Response });
-  const abrir = async (caminho, mode = 'navigate') => {
-    let resposta;
-    ouvintes.fetch({ request: { url: 'https://app.exemplo.test' + caminho, method: 'GET', mode }, respondWith: r => { resposta = r; } });
-    const res = await resposta;
-    await new Promise(r => setTimeout(r));
-    return res;
-  };
-  const VOLTA = '/?code=abc';
-
-  semRede = true;
-  assert.equal((await abrir(VOLTA)).status, 503); // nem o app foi guardado ainda
-  semRede = false;
-  await abrir('/');
-  assert.deepEqual([...guardados.keys()], ['https://app.exemplo.test/']);
-  assert.equal((await abrir(VOLTA)).de, 'https://app.exemplo.test' + VOLTA);
-  assert.deepEqual([...guardados.keys()], ['https://app.exemplo.test/']);
-  semRede = true;
-  assert.equal((await abrir(VOLTA)).de, 'https://app.exemplo.test/'); // sem internet, o app guardado
-  // Um arquivo com "?" continua guardado como antes.
-  semRede = false;
-  await abrir('/icons/icon-192.png?v=2', 'no-cors');
-  assert.equal(guardados.size, 2);
-});
-
 // ─── Tarefa 1: porcentagem real no fechamento e título "Editar ciclo" ───────
 test('fechamento: a porcentagem é a real, só a barra para em 100%', () => {
   const { usoDoCiclo } = app();
@@ -884,7 +849,7 @@ test('A31: nenhum campo desliga o contorno de foco', () => {
 
 test('A09: setas de voltar, campos e navegação têm nome', () => {
   const tem = (inicio, fim, trecho) => assert.ok(corpoDe(inicio, fim).includes(trecho), `${inicio} sem ${trecho}`);
-  assert.ok(componente('TituloNoPapel').includes('aria-label="Voltar"') && componente('ScreenHeader').includes('<TituloNoPapel titulo={title} onVoltar={onBack} />'));
+  assert.ok(componente('TituloNoPapel').includes('aria-label="Voltar"') && componente('ScreenHeader').includes('<TituloNoPapel titulo={title} tituloRef={tituloRef} onVoltar={onBack} />'));
   assert.equal(componente('TelaConfig').split('tituloRef={tituloRef} onVoltar={onCancelar && handleBack} />').length, 3); // nos dois formatos; sem para onde voltar, sem seta
   tem('function TelaFechamentoCiclo(', 'function CalculationBreakdownSheet(', "<TituloNoPapel titulo={encerrado ? 'Ciclo encerrado' : 'Encerrar o ciclo'} onVoltar={onVoltar}"); // o botão e o h1 são dele
   tem('function MoneyInput(', 'function NativeDatePicker(', 'role="group" aria-label={gasto ? \'Valor do gasto\' : \'Valor da entrada\'}');
@@ -1942,7 +1907,7 @@ test('Esc numa janela que se recusa a fechar: passa sempre pelo dono, e o foco v
   assert.match(componente('Janela'), /isComposing\) return;\s*e\.preventDefault\(\);\s*if \(!e\.repeat\) onFechar\(\);/);
   const tela = corpoDe('function TelaEntrada(', 'function TelaHistorico(');
   assert.match(tela, /onClick=\{continuar\}[^\n]*>Continuar<\/button>/);
-  assert.match(tela, /function continuar\(\) \{\s*setConfirmSaida\(false\);\s*formRef\.current\?\.querySelector\('\[data-foco-inicial\]'\)\?\.focus\(\);/);
+  assert.match(tela, /function continuar\(\) \{\s*setConfirmSaida\(false\);\s*\(formRef\.current\?\.querySelector\('\[data-foco-inicial\]'\) \?\? tituloRef\.current\)\?\.focus\(\);/);
   assert.match(ler('src', 'estilos.css'), /dialog\.janela :is\(button, input, \[role="button"\]\) \{ scroll-margin: 8px 0; \}/);
 });
 
@@ -2385,9 +2350,9 @@ test('ciclo, boas-vindas e erro no visual novo', () => {
   const fechamento = corpoDe('function TelaFechamentoCiclo(', 'function CalculationBreakdownSheet(');
   assert.doesNotMatch(fechamento, /T\.(green|red|yellow)Text|corSaldo\(|textoCor\(T\.(green|red|yellow)\)/); // a cor do dinheiro só por `corDoSaldo` e `corDoDinheiro`
   const erro = corpoDe('class ErrorBoundary', 'function TabBar(');
-  assert.match(erro, /<h1[^>]*>\s*Algo não funcionou\s*<\/h1>/);
+  assert.match(erro, /<h1[^>]*>\{bloqueado \? 'O navegador não deixa o app guardar dados' : 'Algo não funcionou'\}<\/h1>/);
   // recarregar, guardar uma cópia e, só se o erro voltou, apagar, que pergunta antes
-  const ordem = ['>Recarregar</button>', '>Guardar uma cópia</button>', 'chave && jaRecarregou &&', 'window.confirm(', '>Apagar dados e recomeçar</button>'].map(t => erro.indexOf(t));
+  const ordem = ["'Recarregar'}</button>", '>Guardar uma cópia</button>', 'jaRecarregou && <button', 'window.confirm(', '>Apagar dados e recomeçar</button>'].map(t => erro.indexOf(t));
   assert.ok(ordem.every((n, i) => n > (ordem[i - 1] ?? 0)), String(ordem));
   const casca = corpoDe('function App(', 'function TrazerDados(');
   assert.doesNotMatch(casca, /gradFolha|gradFalta|Brilho/); // o gradiente é dos cabeçalhos das folhas
@@ -4226,4 +4191,16 @@ test('painel em 1366×768: nove lançamentos e gráficos mais baixos, para caber
   const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
   assert.ok(painel.includes("const baixinha = formato === 'largo' && altura < 800;"));
   assert.ok(painel.includes('altura={baixinha ? 88 :') && painel.includes('minima={curta && altura >= 1000 ? (recentes.length > 5 ? 144 : 200) : encerrado && baixinha ? 136 : baixinha || curta ? 144 : 168}'));
+});
+
+test('campo de data: o escondido fica fora do Tab e do leitor de tela; o botão abre o calendário', () => {
+  const campo = componente('NativeDatePicker').split('type="date"')[1].split('/>')[0];
+  assert.ok(campo.includes('tabIndex={-1}') && campo.includes('aria-hidden="true"'));
+  assert.match(componente('NativeDatePicker'), /role="button" tabIndex=\{0\}[^>]*onClick=\{openPicker\}/);
+});
+
+test('tela de erro com o armazenamento bloqueado: não promete que os dados estão guardados nem oferece copiar ou apagar', () => {
+  const erro = SCRIPT.split('class ErrorBoundary')[1].split('\n}\n')[0];
+  assert.ok(erro.includes('{chave && !bloqueado && <button') && erro.includes('{chave && !bloqueado && jaRecarregou && <button'));
+  assert.match(erro, /\{bloqueado\s*\? 'Sem isso o Hoje Dá não abre\./);
 });

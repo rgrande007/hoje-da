@@ -228,6 +228,21 @@ test('fila que não pôde ser gravada: nada é baixado por cima e a mudança vai
   assert.equal(ap.sinc.situacao().pendentes, 0);
 });
 
+test('por enviar: conta o que outra aba acabou de anotar e o que não coube na fila, e não o que espera a conta', async () => {
+  const ap = await aparelho({ estado: ciclo([A1]) });
+  assert.equal(ap.sinc.porEnviar(), false);
+  const outraAba = criarFila(ap.arm, chaveFila(uid));
+  outraAba.acrescentar([{ tipo: 'salvar', tabela: 'lancamentos', linha: { id: A2.id }, em: 1 }]);
+  assert.equal(ap.sinc.porEnviar(), true);
+  outraAba.trocar(outraAba.ler().map(op => ({ ...op, adiada: true })));
+  assert.equal(ap.sinc.porEnviar(), false);
+  const outro = await aparelho({ estado: ciclo([A1]) });
+  const setItem = outro.arm.setItem;
+  outro.arm.setItem = (k, v) => { if (k.startsWith(chaveFila(uid))) throw new Error('cheio'); setItem(k, v); };
+  await outro.mudar(ciclo([A2, A1]));
+  assert.equal(outro.sinc.porEnviar(), true);
+});
+
 test('estado que não coube no aparelho não vira exclusão na próxima abertura', async () => {
   const ap = await aparelho({ estado: ciclo([A1]) });
   const setItem = ap.arm.setItem;

@@ -420,6 +420,7 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
       return ignorados;
     },
     situacao: () => (retrato ??= calcularSituacao()),
+    porEnviar: () => Boolean(naoAnotado) || fila.ler().some(op => !op.adiada), // lida na hora: conta também o que outra aba acabou de anotar
     assinar(fn) {
       ouvintes.add(fn);
       return () => ouvintes.delete(fn);

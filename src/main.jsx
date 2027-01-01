@@ -2,6 +2,7 @@ import React from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import ReactDOM from 'react-dom/client';
 import { criarApi, dadosDaConta, entrarComGoogle, sair, verificarAcesso } from './dados/api.js';
+import { criarAtualizacao } from './dados/atualizacao.js';
 import { apagarCopia, chaveEstado, chaveFila, chaveImportando, guardarOrdem, lerOrdens, usuarioSalvo } from './dados/cache.js';
 import { conferirAcesso, decidirTela, faltaBaixar, proximaSituacao } from './dados/portao.js';
 import { avisoAntesDeImportarBackup, avisoAntesDeTrocarCiclo, cicloAtualSeraEncerrado, desistirDeTrazer, lembrarModo, lerOferta, modoLembrado, podeDesistir, pularImportacao, salvarModo, textoDoErro, trazerDados } from './dados/primeiroAcesso.js';
@@ -847,10 +848,10 @@ const CABECALHO_PRESO = { position: 'sticky', top: -1, zIndex: 10, flexShrink: 0
 
 // `abaixo`: faixa presa junto com o cabeçalho (continua à vista quando a tela rola).
 // Preso 1px acima da borda: com a rolagem entre dois pixels, o conteúdo aparecia numa fresta em cima dele.
-function ScreenHeader({ title, onBack, abaixo }) {
+function ScreenHeader({ title, tituloRef, onBack, abaixo }) {
   return (
     <header style={CABECALHO_PRESO}>
-      <div style={{ padding: '0 16px' }}><TituloNoPapel titulo={title} onVoltar={onBack} /></div>
+      <div style={{ padding: '0 16px' }}><TituloNoPapel titulo={title} tituloRef={tituloRef} onVoltar={onBack} /></div>
       {abaixo}
     </header>
   );
@@ -1027,7 +1028,7 @@ function BarraDoDia({ h, altura, linha, cor, passou, escolhida, maxima = 40 }) {
   const alto = Math.min(T.rColuna, h), acima = Math.max(3, h - linha - 2);
   const borderRadius = `${alto}px ${alto}px 0 0`;
   return (
-    <div style={{ position: 'relative', width: '100%', maxWidth: maxima, height: altura, margin: '0 auto' }}>
+    <div className="desenho" style={{ position: 'relative', width: '100%', maxWidth: maxima, height: altura, margin: '0 auto' }}>
       {escolhida && <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: h, borderRadius, boxShadow: `0 0 0 3px ${comAlfa(T.marca, '59')}` }} />}
       <div style={{ position: 'relative', height: '100%', overflow: 'hidden' }}>
         <div style={{ height: '100%', overflow: 'hidden', borderRadius, background: cor, transform: `translateY(${altura - h}px)`, transition: 'transform 0.4s ease' }}>
@@ -1257,7 +1258,7 @@ function CartaoMovel({ id, nome, barra, organizando, flex, saidas, onMover, onPe
 // A chave de ligar e desligar, sem o botão em volta
 function DesenhoDaChave({ ligada }) {
   return (
-    <span aria-hidden="true" style={{ display: 'block', position: 'relative', width: 52, height: 28, flexShrink: 0, borderRadius: T.rPilula, background: ligada ? T.marcaTexto : T.textTer, transition: 'background 0.2s' }}>
+    <span aria-hidden="true" className="desenho" style={{ display: 'block', position: 'relative', width: 52, height: 28, flexShrink: 0, borderRadius: T.rPilula, background: ligada ? T.marcaTexto : T.textTer, transition: 'background 0.2s' }}>
       <span style={{
         position: 'absolute', top: 3, left: 3, width: 22, height: 22, borderRadius: '50%', background: '#FFFFFF',
         transform: ligada ? 'translateX(24px)' : 'none', transition: 'transform 0.2s cubic-bezier(.2,.8,.3,1)',
@@ -1694,6 +1695,8 @@ function NativeDatePicker({ label, value, onChange, minValue, maxValue, emLinha 
       <input
         ref={inputRef}
         type="date"
+        tabIndex={-1}
+        aria-hidden="true" // quem abre o calendário é o botão: pelo Tab, digitar aqui mudaria a data sem nada à vista
         value={value}
         min={minValue}
         max={maxValue}
@@ -2400,7 +2403,7 @@ function CartaoDoPlanejado({ categorias, encerrado, colunas = 1, style }) {
               <span style={{ marginLeft: 'auto', textAlign: 'right', fontWeight: 700 }}>{fmt(total)}{colunas === 1 && dePlanejado(conta)}</span>
             </div>
             <div style={{ position: 'relative', marginTop: 4 }}>
-              <div style={{ display: 'flex', height: 8, borderRadius: T.rPilula, overflow: 'hidden', background: T.trilhoDaBarra }}>
+              <div className="desenho" style={{ display: 'flex', height: 8, borderRadius: T.rPilula, overflow: 'hidden', background: T.trilhoDaBarra }}>
                 {conta.acima > 0 ? <><div style={{ width: `${100 / conta.uso}%`, background: T.marca }} /><div style={{ flex: 1, background: T.acento }} /></>
                   : total > 0 && <div style={{ width: '100%', flexShrink: 0, ...parteDaBarra(conta.uso), background: T.marca }} />}
               </div>
@@ -2624,11 +2627,11 @@ function LinhasDaConta({ stats, gastosHoje, entradasHoje, explicada = false, fol
         </div>
       ))}
       <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 52, flexShrink: 0, borderTop: `2px solid ${T.text}`,
+        display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0 12px', minHeight: 52, flexShrink: 0, borderTop: `2px solid ${T.text}`,
         color: T.text, fontSize: T.fTexto, fontWeight: 700,
       }}>
         <span>{resultTitle}</span>
-        <strong style={{ ...VALOR_EM_COLUNA, flexShrink: 0, fontSize: T.fTitulo, fontWeight: 800, color: corDoSaldo(total) }}>{semMais(total)}</strong>
+        <strong style={{ ...VALOR_EM_COLUNA, flexShrink: 0, marginLeft: 'auto', fontSize: T.fTitulo, fontWeight: 800, color: corDoSaldo(total) }}>{semMais(total)}</strong>
       </div>
       {nota && <div style={{ marginTop: 4, fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}>{nota}</div>}
     </div>
@@ -3377,9 +3380,11 @@ function TelaEntrada({ state, tipo, onSalvar, onVoltar, voltarRef, initialData =
     else if (destino === 'sair') onVoltar();
   }
   const formRef = React.useRef(null); // só na janela
+  const tituloRef = React.useRef(null); // só na tela do celular: lá não há campo, e o foco começa no título
+  React.useEffect(() => { tituloRef.current?.focus({ preventScroll: true }); }, []);
   function continuar() {
     setConfirmSaida(false);
-    formRef.current?.querySelector('[data-foco-inicial]')?.focus(); // na janela, o botão some com o foco; no celular não há campo
+    (formRef.current?.querySelector('[data-foco-inicial]') ?? tituloRef.current)?.focus(); // o botão some com o foco
   }
   // O voltar do navegador (no App) usa sempre o handleBack da última renderização.
   React.useLayoutEffect(() => {
@@ -3575,6 +3580,7 @@ function TelaEntrada({ state, tipo, onSalvar, onVoltar, voltarRef, initialData =
   return (
     <div style={{ minHeight: '100%', display: 'flex', flexDirection: 'column' }} className="screen-enter">
       <ScreenHeader
+        tituloRef={tituloRef}
         title={titulo}
         onBack={handleBack}
         abaixo={pergunta}
@@ -4171,7 +4177,7 @@ function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia, onRegis
     // A parte do gasto é uma barra solta, do tamanho da porcentagem ao lado dela; a do planejado enche um trilho e tem a marca do limite, que fica para trás quando ele passa
     const barra = (conta || (!cedo && !soNome)) && (
       <span style={{ position: 'relative', display: 'block' }}>
-        <span style={{ display: 'flex', height: 8, borderRadius: T.rColuna, overflow: 'hidden', ...(conta && { background: T.trilhoDaBarra }) }}>
+        <span className="desenho" style={{ display: 'flex', height: 8, borderRadius: T.rColuna, overflow: 'hidden', ...(conta && { background: T.trilhoDaBarra }) }}>
           {!conta ? <span style={{ width: '100%', flexShrink: 0, ...parteDaBarra(c.total / totalCat), background: T.marca }} />
             : conta.acima > 0 ? <><span style={{ width: `${100 / conta.uso}%`, background: T.marca }} /><span style={{ flex: 1, background: T.acento }} /></>
             : c.total > 0 && <span style={{ width: '100%', flexShrink: 0, ...parteDaBarra(conta.uso), background: T.marca }} />}
@@ -4759,18 +4765,22 @@ class ErrorBoundary extends React.Component {
     if (this.state.error) {
       // Apagar só aparece se o erro voltou depois de recarregar: uma falha do desenho não pode levar alguém a perder os dados
       const jaRecarregou = (() => { try { return sessionStorage.getItem('hd_recarregou') === '1'; } catch { return true; } })();
+      // Aparelho que recusa até a leitura: recarregar não resolve, e não há o que copiar nem apagar
+      const bloqueado = (() => { try { return localStorage.length < 0; } catch { return true; } })();
       const botao = { width: '100%', minHeight: T.toque, padding: '8px 20px', border: 'none', borderRadius: T.rP, cursor: 'pointer', fontFamily: T.font, fontSize: T.fTexto, fontWeight: 700 };
       return (
         <div style={{ minHeight: '100dvh', width: '100%', padding: '32px 20px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', fontFamily: T.font, background: T.fundoCheio }}>
           <div style={{ marginBottom: 12, fontSize: T.fNumero, lineHeight: 1.25 }}>😕</div>
-          <h1 style={{ marginBottom: 8, fontSize: T.fTela, fontWeight: 800, letterSpacing: -0.6, lineHeight: 1.25, color: T.text }}>Algo não funcionou</h1>
+          <h1 style={{ marginBottom: 8, fontSize: T.fTela, fontWeight: 800, letterSpacing: -0.6, lineHeight: 1.25, color: T.text }}>{bloqueado ? 'O navegador não deixa o app guardar dados' : 'Algo não funcionou'}</h1>
           <p style={{ maxWidth: 340, marginBottom: 24, fontSize: T.fTexto, color: T.textSec, lineHeight: 1.5 }}>
-            Seus lançamentos continuam guardados. Recarregue o app: quase sempre isso resolve.
+            {bloqueado
+              ? 'Sem isso o Hoje Dá não abre. Nos ajustes do navegador, permita que este site guarde dados (cookies) e tente de novo, ou abra o app em outro navegador. Nada foi apagado.'
+              : 'Seus lançamentos continuam guardados. Recarregue o app: quase sempre isso resolve.'}
           </p>
           <div style={{ width: '100%', maxWidth: 340, display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <button onClick={() => { try { sessionStorage.setItem('hd_recarregou', '1'); } catch {} window.location.reload(); }} style={{ ...botao, minHeight: 56, borderRadius: T.rM, background: T.marcaTexto, color: '#FFFFFF', fontSize: T.fForte, fontWeight: 800 }}>Recarregar</button>
-            {chave && <button onClick={() => baixarBackupDeEmergencia(chave)} style={{ ...botao, background: T.card, boxShadow: T.contorno, color: T.marcaTexto }}>Guardar uma cópia</button>}
-            {chave && jaRecarregou && <button onClick={() => {
+            <button onClick={e => { try { sessionStorage.setItem('hd_recarregou', '1'); } catch {} window.abrirMaisNova(e.currentTarget); }} style={{ ...botao, minHeight: 56, borderRadius: T.rM, background: T.marcaTexto, color: '#FFFFFF', fontSize: T.fForte, fontWeight: 800 }}>{bloqueado ? 'Tentar de novo' : 'Recarregar'}</button>
+            {chave && !bloqueado && <button onClick={() => baixarBackupDeEmergencia(chave)} style={{ ...botao, background: T.card, boxShadow: T.contorno, color: T.marcaTexto }}>Guardar uma cópia</button>}
+            {chave && !bloqueado && jaRecarregou && <button onClick={() => {
               const ok = window.confirm(uid ? AVISO_APAGAR_COM_CONTA : AVISO_APAGAR);
               if (!ok) return;
               try { if (uid) apagarCopia(localStorage, uid); localStorage.removeItem(chave); if (chave === SK) localStorage.removeItem(SK_LEGACY); } catch {}
@@ -6020,6 +6030,8 @@ function larguraDoConteudo(formato, tela, largura = 0) {
   return formato === 'largo' ? 1768 : null;
 }
 
+const versaoNova = criarAtualizacao(window);
+
 // `sinc` e `onSair` só existem com sessão; sem eles o app é só local.
 // `onFaltaConta`: o app ficou sem ciclo antes de baixar a conta; o portão assume até o download.
 // `trocandoCicloRef`: avisa o portão para não assumir enquanto o próximo ciclo é configurado.
@@ -6034,8 +6046,8 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
 
   const [state, setState]           = React.useState(estadoInicial);
   const [tela, setTela]             = React.useState(() => {
-    const configured = loadState(chave)?.configurado;
-    if (configured) {
+    const salvo = loadState(chave), configured = salvo?.configurado;
+    if (configured && !calcStats(salvo).cicloEncerrado) { // encerrado, não há o que lançar, como no painel
       const action = new URLSearchParams(window.location.search).get('action');
       if (action === 'gasto')   return TELAS.gasto;
       if (action === 'entrada') return TELAS.extra;
@@ -6510,6 +6522,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
 
   function handleImportarDados() {
     if (faltaTerminarDeTrazer(avisoImportarBackup)) return;
+    escolhendoArquivoRef.current = true;
     importInputRef.current?.click();
   }
 
@@ -6608,6 +6621,13 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     organizar: modoOrganizar && tela === TELAS.painel,
   };
   const algoAberto = Object.values(aberto).some(Boolean);
+  // Uma versão nova só recarrega a página com o painel parado: nada aberto, nenhum aviso à vista ("Desfazer") e nada por enviar.
+  // A escolha de um arquivo não avisa quando é cancelada: depois dela, fica para a próxima abertura.
+  const escolhendoArquivoRef = React.useRef(false);
+  const paradoRef = React.useRef(false);
+  // Parado: o painel, ou as boas-vindas, que não têm nada para preencher
+  paradoRef.current = (!onboardingVisto || tela === TELAS.painel && state.configurado) && !algoAberto && !modoOrganizar && !snackbar && !prevStateRef.current;
+  React.useEffect(() => versaoNova.quandoPuder(() => paradoRef.current && !escolhendoArquivoRef.current && !sinc?.porEnviar()), []);
   function fecharAviso() {
     if (snackTimerRef.current) clearTimeout(snackTimerRef.current);
     snackTimerRef.current = null;
@@ -7083,8 +7103,13 @@ function PortaoDeSessao() {
   });
   React.useEffect(() => { if (tela === 'app') noAppRef.current = uid; if (tela === 'trazer') trazendoRef.current = uid; }, [tela, uid]);
 
+  // O login não tem nada para preencher: pode passar para a versão nova, menos a caminho do Google ou com o aviso de que a entrada falhou.
+  const entrandoRef = React.useRef(false);
+  const entrar = () => { entrandoRef.current = true; return entrarComGoogle(supabase).catch(e => { entrandoRef.current = false; throw e; }); };
+  React.useEffect(() => tela === 'login' && !falhouAoVoltar ? versaoNova.quandoPuder(() => !entrandoRef.current) : undefined, [tela, falhouAoVoltar]);
+
   switch (tela) {
-    case 'login':       return <TelaLogin T={T} painel={painel} onEntrar={() => entrarComGoogle(supabase)} falhouAoVoltar={falhouAoVoltar} />;
+    case 'login':       return <TelaLogin T={T} painel={painel} onEntrar={entrar} falhouAoVoltar={falhouAoVoltar} />;
     case 'negado':      return <TelaLogin T={T} painel={painel} naoAutorizado email={usuario.email} onSair={aoSair} />;
     case 'app':         return <ErrorBoundary key={chave} chave={chave} uid={uid}><App chave={chave} uid={uid} pessoa={usuario && { ...dadosDaConta(usuario), email: usuario.email }} sinc={sinc} onSair={aoSair} onFaltaConta={recomecar} trocandoCicloRef={trocandoCicloRef} modo={modo} onModoDeUso={pedir('modo')} onTrazerDados={oferta && pedir('trazer')} onTerminarDeTrazer={oferta?.interrompida ? pedir('trazer') : undefined} avisoTrocarCiclo={avisoAntesDeTrocarCiclo(oferta)} avisoImportarBackup={avisoAntesDeImportarBackup(oferta, podeDesistirDe === uid)} /></ErrorBoundary>;
     case 'trazer':      return <TrazerDados key={uid} painel={painel} api={api} sinc={sinc} uid={uid} email={usuario.email} oferta={oferta} reaberta={reaberta === 'trazer'} aoRecusar={conferirDeNovo} aoFalhar={() => setRespostas(n => n + 1)} aoSaberSeDesiste={sim => setPodeDesistirDe(sim ? uid : null)} onFim={aoTerminarDeTrazer} onSair={aoSair} />;

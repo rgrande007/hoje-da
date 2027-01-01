@@ -116,3 +116,12 @@ dialog.janela :is(button, input, [role="button"]) { scroll-margin: 8px 0; }
 .no-grafico { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* O valor do ciclo já é grande: com a letra ampliada cresce só até caber em 320 px */
 .valor-do-ciclo { -webkit-text-size-adjust: 140%; text-size-adjust: 140%; }
+
+/* Alto contraste do sistema (cores forçadas): fundos somem. Barra, marca e chave são desenhos sem texto e mantêm a cor; botão
+   ganha contorno, e o que está escolhido, um mais forte. */
+@media (forced-colors: active) {
+  :is(div, span):empty, .desenho { forced-color-adjust: none; }
+  svg text { fill: CanvasText; stroke: Canvas; }
+  button:not(:focus-visible) { outline: 1px solid ButtonBorder; outline-offset: -1px; }
+  button:is([aria-pressed="true"], [aria-current]):not(:focus-visible) { outline: 3px solid Highlight; outline-offset: -3px; }
+}
