@@ -28,7 +28,7 @@ import { TelaCasa } from './casa/TelaCasa.jsx';
 import { JanelaExcluirDaCasa, TelaLancar } from './casa/TelaLancar.jsx';
 import { criarApi, dadosDaConta, entrarComGoogle, sair, verificarAcesso } from './dados/api.js';
 import { criarAtualizacao } from './dados/atualizacao.js';
-import { apagarCopia, chaveEstado, chaveFila, chaveImportando, guardarOrdem, lerOrdens, usuarioSalvo } from './dados/cache.js';
+import { apagarCopia, chaveEstado, chaveFila, chaveImportando, esquecerAba, guardarAba, guardarOrdem, lerAba, lerOrdens, usuarioSalvo } from './dados/cache.js';
 import { casaGuardada, dadosDaCopia, lerCasaParaCopia, montarCopia, textoDaCasaNaCopia, textoDaCopiaGuardada } from './dados/copiaCasa.js';
 import { chaveAreas, chaveCasa, chaveFilaCasa, limparCasaDeQuemSaiu, saiuDaCasa, soltarConviteCriado, tirarCopiasDeOutros } from './dados/casaChaves.js';
 import { contarFilaDaCasa, sairDaCasa } from './dados/casaFila.js';
@@ -1636,7 +1636,7 @@ function GraficoDoCiclo({ state, stats, cresce = false, minima = 168 }) {
   );
 }
 
-function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrganizar, alternarModoRef, flashType, onRegistrarGasto, onAdicionarExtra, onHistorico, onVerDia, botaoDaConta = null, onAnalise, onEditar, onExcluir, onFechamento, lembrarBackup = false, onBackup, onAdiarBackup, avisoEnvio = null, onReenviar, onTerminarDeTrazer, contaAberta = false, onAbrirConta, onFecharConta, lancarNaBarra = false }) {
+function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrganizar, alternarModoRef, flashType, onRegistrarGasto, onAdicionarExtra, onHistorico, onVerDia, botaoDaConta = null, onAnalise, onEditar, onExcluir, onFechamento, lembrarBackup = false, onBackup, onAdiarBackup, avisoEnvio = null, onReenviar, onTerminarDeTrazer, contaAberta = false, onAbrirConta, onFecharConta }) {
   const hojeKey = fmtDateKey(hojeDoApp());
   const stats = React.useMemo(() => calcStats(state), [state, hojeKey]);
   const { formato, largura, altura } = useLayout();
@@ -1742,15 +1742,13 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
     <button onClick={onFechamento} style={{ ...botaoCheio, width: '100%' }}>Ver resumo do ciclo</button>
   ) : (
     <div style={{ display: 'flex', gap: 12 }}>
-      {/* Gastei! — ação primária. No celular com a Casa, quem lança gasto é o "+" da barra */}
-      {!lancarNaBarra && (
-        <div style={{ position: 'relative', isolation: 'isolate', flex: '1.75 1 0px', minWidth: 0 }}>
-          {state.transacoes.length === 0 && <AnelDoBotao chave={`primeiro gasto ${state.dataInicio}`} />}
-          <button onClick={onRegistrarGasto} aria-label="Registrar gasto" style={{ ...botaoCheio, width: '100%' }}>
-            Gastei!
-          </button>
-        </div>
-      )}
+      {/* Gastei! — ação primária, também no celular com a Casa, que tem o "+" da barra: só com "Recebi" aqui, ele parecia o botão do gasto */}
+      <div style={{ position: 'relative', isolation: 'isolate', flex: '1.75 1 0px', minWidth: 0 }}>
+        {state.transacoes.length === 0 && <AnelDoBotao chave={`primeiro gasto ${state.dataInicio}`} />}
+        <button onClick={onRegistrarGasto} aria-label="Registrar gasto" style={{ ...botaoCheio, width: '100%' }}>
+          Gastei!
+        </button>
+      </div>
       {/* Recebi — ação secundária, em verde: é dinheiro que entra */}
       <button onClick={onAdicionarExtra} aria-label="Registrar entrada de dinheiro" style={{
         flex: '1 1 0px', minWidth: 'min-content', height: 56, padding: '0 4px', border: 'none', borderRadius: T.rM, cursor: 'pointer',
@@ -1903,7 +1901,7 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
           <Flutua chave="painel vazio"><div style={{ width: 48, height: 48, margin: '0 auto 12px', borderRadius: '50%', background: T.marcaClara, color: T.marcaTexto, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icone nome="carteira" /></div></Flutua>
           <div ref={vazioRef} tabIndex={-1} data-lista-vazia style={{ fontSize: T.fForte, fontWeight: 800, color: T.text }}>Sem lançamentos ainda</div>
           <div style={{ fontSize: T.fTexto, color: T.textSec, lineHeight: 1.5, marginTop: 4 }}>
-            {encerrado ? 'Este ciclo terminou sem nenhum registro.' : lancarNaBarra ? <>Toque no <strong>+</strong> ou em <strong>Recebi</strong> para registrar o primeiro lançamento do dia.</> : <>Toque em <strong>Gastei!</strong> ou <strong>Recebi</strong> para registrar o primeiro lançamento do dia.</>}
+            {encerrado ? 'Este ciclo terminou sem nenhum registro.' : <>Toque em <strong>Gastei!</strong> ou <strong>Recebi</strong> para registrar o primeiro lançamento do dia.</>}
           </div>
           {comDica && <div style={{ width: '100%', maxWidth: 560, margin: '24px auto 0' }}>{dica}</div>}
         </Card>
@@ -3533,10 +3531,10 @@ function TabBar({ tela, onChange, comCasa, onLancar }) {
         );
         if (!(comCasa && onLancar) || i !== 2) return botao;
         return [
-          <button key="lancar" onClick={onLancar} aria-label="Lançar" style={{
+          <button key="lancar" onClick={onLancar} style={{
             width: 56, height: 52, flexShrink: 0, margin: '0 8px', padding: 0, border: 'none', borderRadius: T.rM, background: T.lancar, color: T.lancarTexto, boxShadow: T.sombraLancar,
-            cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}><Icone nome="mais" /></button>,
+            cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, fontFamily: T.font, fontSize: T.fNav, lineHeight: '14px', fontWeight: 700,
+          }}><Icone nome="mais" />Lançar</button>,
           botao,
         ];
       })}
@@ -3545,7 +3543,7 @@ function TabBar({ tela, onChange, comCasa, onLancar }) {
 }
 
 // `contaAberta`: a janela da conta está aberta, e o item dela fica ativo, como uma aba.
-// `onLancar` falta quando não há o que lançar (ciclo encerrado). `pessoa`: quem está usando, com login. `baixo`: tudo cabe em 390 de altura.
+// `onLancar` falta quando não há o que lançar (ciclo encerrado, sem a Casa). `pessoa`: quem está usando, com login. `baixo`: tudo cabe em 390 de altura.
 function Trilho({ tela, onChange, comCasa, onLancar, onConta, contaAberta, pessoa, baixo }) {
   const item = {
     position: 'relative', width: 64, flexShrink: 0, border: 'none', borderRadius: T.rM, background: 'none', cursor: 'pointer', padding: 0,
@@ -3832,9 +3830,17 @@ const DA_CASA = ['casa', ...DO_MES_DA_CASA];
 // As abas que mostram o Meu ou a Casa
 const ABAS_COM_AREA = ['historico', 'analise'];
 
+// Ao abrir ou recarregar: a aba em que a pessoa estava (ver `lerAba`), ou null, que é a de sempre. Sem ciclo, só valem as que mostram a Casa.
+function abaAoAbrir(guardada, { usaCasa, configurado }) {
+  const { aba, area } = guardada ?? {};
+  const vale = aba === 'casa' ? usaCasa : ABAS_COM_AREA.includes(aba) && (configurado || (usaCasa && area === 'casa'));
+  return vale ? aba : null;
+}
+
 // Uma versão nova só recarrega a página no painel, ou nas boas-vindas, sem nada aberto: toda janela ou pergunta entra em `aberto` ou em `modos`.
-function podeRecarregar({ tela, tutorial, configurado, aberto, modos, aviso, cicloEmTroca }) {
-  return (tutorial || (tela === 'painel' && configurado)) && !Object.values({ ...aberto, ...modos }).some(Boolean) && !aviso && !cicloEmTroca;
+// `intacto`: nenhum toque desde que a página abriu. Aí vale também nas outras abas, porque recarregar volta para elas.
+function podeRecarregar({ tela, tutorial, configurado, aberto, modos, aviso, cicloEmTroca, intacto = false }) {
+  return (tutorial || (tela === 'painel' && configurado) || (intacto && ['casa', ...ABAS_COM_AREA].includes(tela))) && !Object.values({ ...aberto, ...modos }).some(Boolean) && !aviso && !cicloEmTroca;
 }
 
 // O que o voltar do navegador faz agora. 'sair': nada a fechar, o navegador segue para a página anterior.
@@ -4523,6 +4529,7 @@ function telaDepoisDeBaixar(tela, configurado, naCasa = false) {
 
 const SEM_CASA = { retrato: null, carregado: false, indisponivel: false, diferenca: 0, erro: null, pendentes: 0, recusados: [] };
 const semOuvir = () => () => {};
+const sessaoDoNavegador = () => { try { return window.sessionStorage; } catch { return null; } }; // bloqueado, até o acesso a ele falha
 const versaoNova = criarAtualizacao(window);
 
 // `sinc` e `onSair` só existem com sessão; sem eles o app é só local.
@@ -4537,7 +4544,8 @@ const versaoNova = criarAtualizacao(window);
 function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null, onFaltaConta, trocandoCicloRef, modo, onModoDeUso, onTrazerDados, onTerminarDeTrazer, avisoTrocarCiclo = null, avisoImportarBackup = null, casaVista = false, casa = null, abrirNaCasa = false, onConviteColado }) {
   // A Casa (o retrato dela vem da própria sincronização). Uma vez à vista, a aba fica: ao criar ou entrar numa, o retrato some por um instante.
   const situacaoDaCasa = React.useSyncExternalStore(React.useMemo(() => casa ? casa.assinar : semOuvir, [casa]), casa ? casa.situacao : () => SEM_CASA);
-  const casaApareceuRef = React.useRef(Boolean(abrirNaCasa));
+  const [abaGuardada] = React.useState(() => lerAba(sessaoDoNavegador(), uid)); // de antes de recarregar a página
+  const casaApareceuRef = React.useRef(Boolean(abrirNaCasa) || abaGuardada?.aba === 'casa');
   if (casaRespondeu(situacaoDaCasa)) casaApareceuRef.current = true;
   const comCasa = CASA_LIGADA && casaVista && casaApareceuRef.current;
   const TELAS = { config: 'config', painel: 'painel', gasto: 'gasto', extra: 'extra', historico: 'historico', editar: 'editar', analise: 'analise', fechamento: 'fechamento', casa: 'casa', casaMes: 'casaMes', casaContas: 'casaContas', casaRepetem: 'casaRepetem' };
@@ -4553,7 +4561,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
       if (action === 'gasto')   return TELAS.gasto;
       if (action === 'entrada') return TELAS.extra;
     }
-    return configured ? TELAS.painel : TELAS.config;
+    return abaAoAbrir(abaGuardada, { usaCasa: comCasa, configurado: configured }) ?? (configured ? TELAS.painel : TELAS.config);
   });
   const [showNovoMes, setShowNovoMes]               = React.useState(false);
   const [showMenu, setShowMenu]                     = React.useState(false);
@@ -4639,8 +4647,9 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   const [showAjustes, setShowAjustes]     = React.useState(false);
   const voltarDosAjustesRef               = React.useRef(null); // pode perguntar antes de fechar
   // As telas do mês, as janelas delas e a Casa nas abas Histórico e Análise
-  const [areaDasAbas, setAreaDasAbas] = React.useState('meu'); // vale até fechar o app
+  const [areaDasAbas, setAreaDasAbas] = React.useState(abaGuardada?.area === 'casa' ? 'casa' : 'meu'); // vale até fechar o app
   const area = temCasa ? areaDasAbas : 'meu';
+  React.useEffect(() => { if (['painel', 'casa', ...ABAS_COM_AREA].includes(tela)) guardarAba(sessaoDoNavegador(), uid, { aba: tela, area: areaDasAbas }); }, [tela, areaDasAbas]);
   const [mesDasAbas, setMesDasAbas]   = React.useState(null); // o mês das duas abas; nulo: o de agora
   const [mesAberto, setMesAberto]     = React.useState(null); // o do fechamento ou das contas
   const [vindoDoMes, setVindoDoMes]   = React.useState(false); // o Histórico aberto pelo fechamento volta para ele
@@ -5152,7 +5161,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     if (CASA_LIGADA && formDaCasa && ['gasto', 'editar'].includes(tela)) return formularioDaCasa();
     switch (tela) {
       case TELAS.config:    return <TelaConfig key={state.configurado ? 'editar' : 'novo'} emJanela={cicloEmJanela} voltarRef={voltarDoCicloRef} onIniciar={handleIniciar} saldoAnterior={state.saldoAnterior || 0} onCancelar={prevStateRef.current ? handleCancelarNovoMes : handleVoltarParaOnboarding} initialConfig={state.configurado ? state : null} anterior={state.ciclosAnteriores?.at(-1)} sugerido={valorSugerido(state.ciclosAnteriores)} conta={comCasa && !state.configurado && !prevStateRef.current ? <>{irParaCasa}{contaSemCiclo()}</> : contaSemCiclo()} />;
-      case TELAS.painel:    return <TelaPainel state={state} uid={uid} ordensRef={ordensRef} onAvisar={showSnackbar} modoOrganizar={modoOrganizar} setModoOrganizar={setModoOrganizar} alternarModoRef={alternarModoRef} onVerDia={abrirDia} flashType={flashType} onRegistrarGasto={() => abrirLancamento('gasto')} onAdicionarExtra={() => abrirLancamento('extra')} onHistorico={() => irParaMeu(TELAS.historico)} botaoDaConta={botaoDaConta} onAnalise={() => setTela(TELAS.analise)} onEditar={item => comContaConferida(a => a.handleEditar(item, TELAS.painel))} onExcluir={handleExcluir} onFechamento={() => { cicloVistoRef.current = state; setTelaDoFechamento(TELAS.painel); setTela(TELAS.fechamento); }} lembrarBackup={deveLembrarBackup(state, backupInfo, new Date(), Boolean(sinc))} onBackup={handleExportarDados} onAdiarBackup={handleAdiarBackup} avisoEnvio={envio ? avisoDeEnvio(envio, Date.now()) : null} onReenviar={envio?.bloqueada ? () => setShowRecusa(true) : handleReenviar} onTerminarDeTrazer={onTerminarDeTrazer} contaAberta={contaAberta} onAbrirConta={() => setContaAberta(true)} onFecharConta={() => setContaAberta(false)} lancarNaBarra={comCasa && layout.formato === 'celular'} />;
+      case TELAS.painel:    return <TelaPainel state={state} uid={uid} ordensRef={ordensRef} onAvisar={showSnackbar} modoOrganizar={modoOrganizar} setModoOrganizar={setModoOrganizar} alternarModoRef={alternarModoRef} onVerDia={abrirDia} flashType={flashType} onRegistrarGasto={() => abrirLancamento('gasto')} onAdicionarExtra={() => abrirLancamento('extra')} onHistorico={() => irParaMeu(TELAS.historico)} botaoDaConta={botaoDaConta} onAnalise={() => setTela(TELAS.analise)} onEditar={item => comContaConferida(a => a.handleEditar(item, TELAS.painel))} onExcluir={handleExcluir} onFechamento={() => { cicloVistoRef.current = state; setTelaDoFechamento(TELAS.painel); setTela(TELAS.fechamento); }} lembrarBackup={deveLembrarBackup(state, backupInfo, new Date(), Boolean(sinc))} onBackup={handleExportarDados} onAdiarBackup={handleAdiarBackup} avisoEnvio={envio ? avisoDeEnvio(envio, Date.now()) : null} onReenviar={envio?.bloqueada ? () => setShowRecusa(true) : handleReenviar} onTerminarDeTrazer={onTerminarDeTrazer} contaAberta={contaAberta} onAbrirConta={() => setContaAberta(true)} onFecharConta={() => setContaAberta(false)} />;
       case TELAS.casa:
         if (!comCasa) return null;
         return paginaDaCasa === 'convite'
@@ -5162,9 +5171,9 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
               onConvite={onConviteColado} onAjustes={() => setShowAjustes(true)} onConvidar={abrirConvite}
               mesId={mesDaCasa} onMes={setMesDaCasa} contaAberta={aberto.contaCasa} onConta={setContaDaCasaAberta} lerMes={id => casa.lerMes(id)} descartar={id => casa.descartar(id)}
               onLancar={() => abrirLancamento('gasto')} onCorrigir={corrigirRecusado} onEditar={l => editarDaCasa(l)} onExcluir={l => { pedirExclusaoDaCasa(l, TELAS.casa); }}
-              onConferir={id => abrirMes(TELAS.casaMes, id)} onContas={id => abrirMes(TELAS.casaContas, id)} onPreencher={id => mudarJanelaDaCasa({ nome: 'preencher', id })} onEscolherMes={() => mudarJanelaDaCasa({ nome: 'mes' })}
+              onConferir={id => abrirMes(TELAS.casaMes, id)} onContas={id => abrirMes(TELAS.casaContas, id)} onAbrirConta={id => abrirContaDaCasa({ nome: 'conta', id })} onAdicionar={tipo => abrirContaDaCasa({ nome: 'conta', inicial: { tipo } })} onPreencher={id => mudarJanelaDaCasa({ nome: 'preencher', id })} onEscolherMes={() => mudarJanelaDaCasa({ nome: 'mes' })}
               onAvisar={texto => showSnackbar(texto, null, null, 3000, true)} />}
-              {temCasa && <div style={paginaDaCasa === 'conta' ? { minHeight: '100%', display: 'flex', flexDirection: 'column' } : { display: 'contents' }}><JanelasDasContas {...daCasa} voltarRef={voltarDaCasaRef} /></div>}
+              {temCasa && <div style={paginaDaCasa === 'conta' ? { minHeight: '100%', display: 'flex', flexDirection: 'column' } : { display: 'contents' }}><JanelasDasContas {...daCasa} voltarRef={voltarDaCasaRef} onUmaVez={lancador && voltarAUmaVez} /></div>}
               {temCasa && janelaDaCasa?.nome === 'mes' && <EscolherMes retrato={daCasa.retrato} hoje={daCasa.hoje} eu={uid} mesId={mesNaTela(daCasa.retrato.meses, mesDaCasa, daCasa.hoje)?.id} onEscolher={id => { mudarJanelaDaCasa(null); setMesDaCasa(id); }} onFechar={() => mudarJanelaDaCasa(null)} />}
             </React.Fragment>;
       case TELAS.casaMes:
@@ -5245,11 +5254,19 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     setAreaDasAbas('meu');
     setTela(aba);
   }
+  function lembrarBotao() {
+    const botoes = [...scrollRef.current.querySelectorAll('button')], i = botoes.indexOf(document.activeElement);
+    voltaDaCasaRef.current = { tela, rolagem: scrollRef.current.scrollTop, botao: i < 0 ? null : nomeDoBotao(botoes[i]), linha: botoes[i]?.closest('[data-item]')?.querySelector('[data-lancamento]')?.dataset.lancamento };
+  }
+  // Uma conta aberta pelos cartões da Casa. No celular ela ocupa a tela, e a volta é para o mesmo lugar e o mesmo botão.
+  function abrirContaDaCasa(janela) {
+    if (contaEmTela(janela, layout.formato)) lembrarBotao();
+    mudarJanelaDaCasa(janela);
+  }
   // `janela`: já aberta na tela nova. De uma tela do mês para outra, o voltar continua levando à mesma aba.
   function abrirMes(telaNova, id, janela = null) {
     if (!DO_MES_DA_CASA.includes(tela)) {
-      const botoes = [...scrollRef.current.querySelectorAll('button')], i = botoes.indexOf(document.activeElement);
-      voltaDaCasaRef.current = { tela, rolagem: scrollRef.current.scrollTop, botao: i < 0 ? null : nomeDoBotao(botoes[i]), linha: botoes[i]?.closest('[data-item]')?.querySelector('[data-lancamento]')?.dataset.lancamento };
+      lembrarBotao();
       setOrigemDoMes(tela);
     }
     setMesAberto(id);
@@ -5277,11 +5294,15 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     voltaDaEdicaoRef.current = null;
     setExcluindoDaCasa(null);
   }
-  // "Repetir": o que já foi digitado vai para o formulário da conta, na aba Casa.
-  function repetirDaCasa({ categoria, descricao, valor, dia, pagoPor }) {
-    const inicial = { categoria, valor, dia: Number(dia.slice(8)), quemPaga: pagoPor === OS_DOIS ? uid : pagoPor, ...(descricao && { descricao }), digitado: valor > 0 || Boolean(descricao) };
+  // "Todo mês" ou "Parcelada", no formulário de lançar: o que já foi digitado vai para o da conta, na aba Casa. `voltarAUmaVez` é o caminho de volta.
+  function repetirDaCasa({ categoria, descricao, valor, dia, pagoPor, area }, tipo) {
+    const inicial = { tipo, area, data: dia, pagoPor, categoria, valor, dia: Number(dia.slice(8)), quemPaga: pagoPor === OS_DOIS ? uid : pagoPor, ...(descricao && { descricao }), digitado: valor > 0 || Boolean(descricao) };
     setJanelaGuardada({ onde: TELAS.casa, janela: { nome: 'conta', inicial } });
     setTela(TELAS.casa);
+  }
+  function voltarAUmaVez({ area, ...digitado }) {
+    mudarJanelaDaCasa(null);
+    abrirFormDaCasa({ areaInicial: area, digitado }, TELAS.gasto, TELAS.casa);
   }
   // Lançar, editar e excluir com ela. As funções daqui usam só referências: valem em qualquer redesenho.
   const ladoDoMeu = React.useMemo(() => CASA_LIGADA && casa && sinc ? criarLadoDoMeu({
@@ -5361,7 +5382,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     return <TelaLancar form={formDaCasa} pessoas={pessoas} uid={uid} ciclo={!state.configurado ? null : calcStats(state).cicloEncerrado ? 'terminou' : 'aberto'} lancador={doForm} hojeNaCasa={casa ? casa.hoje() : fmtDateKey(hojeDoApp())}
       aprendidas={lerAprendidas(localStorage, chaveAreas(uid))} onAprender={(categoria, area) => { if (!saiuDaCasa(localStorage, uid)) aprenderArea(localStorage, chaveAreas(uid), categoria, area); }}
       inicioDoMeu={state.dataInicio ? fmtDateKey(inicioDoCiclo(state.dataInicio)) : null} inicioDaCasa={meses.map(m => m.inicio).sort()[0] ?? null} emJanela={formEmJanela} voltarRef={voltarDoFormularioRef}
-      sairDe={saidaDoFormulario} planejadoDe={lancamento => avisoDoPlanejado(state, lancamento)} onSalvarNoMeu={salvarNoMeu} onVoltar={fecharFormulario}
+      sairDe={saidaDoFormulario} planejadoDe={lancamento => avisoDoPlanejado(state, lancamento)} onSalvarNoMeu={salvarNoMeu} onVoltar={fecharFormulario} onComecarCiclo={() => (state.configurado ? verFechamento() : setTela(TELAS.config))}
       onRepetir={item || formDaCasa.rascunho ? null : repetirDaCasa} onGravou={(texto, { saiu }) => { if (saiu) showSnackbar(texto, null, null, 6000, true); else avisarSalvo(texto, null, null, 3000); }}
       onExcluir={item && ((pedido, escolha) => (pedido.item.lado === 'casa' ? excluirDaCasa(pedido, escolha) : handleExcluirNaEdicao(pedido.item.id)))} />;
   }
@@ -5421,13 +5442,13 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   // Uma versão nova só recarrega a página com o painel parado: nada aberto, nenhum aviso à vista ("Desfazer") e nada por enviar.
   // A escolha de um arquivo não avisa quando é cancelada: depois dela, fica para a próxima abertura.
   const escolhendoArquivoRef = React.useRef(false);
-  const paradoRef = React.useRef(false);
-  // Parado: o painel, ou as boas-vindas, que não têm nada para preencher
-  paradoRef.current = podeRecarregar({ tela, tutorial: !onboardingVisto, configurado: state.configurado, aberto, modos, aviso: snackbar, cicloEmTroca: prevStateRef.current });
+  const paradoRef = React.useRef(() => false);
+  // Parado: o painel, ou as boas-vindas, que não têm nada para preencher; e qualquer aba que ninguém tocou desde que a página abriu
+  paradoRef.current = intacto => podeRecarregar({ tela, tutorial: !onboardingVisto, configurado: state.configurado, aberto, modos, aviso: snackbar, cicloEmTroca: prevStateRef.current, intacto });
   // `copiandoRef`: a cópia espera os meses antigos da Casa. `casa`: o que falta enviar, ou um pedido sem resposta.
   const casaAgoraRef = React.useRef(null);
   casaAgoraRef.current = casa;
-  React.useEffect(() => versaoNova.quandoPuder(() => paradoRef.current && !escolhendoArquivoRef.current && !copiandoRef.current && !sinc?.porEnviar() && !casaAgoraRef.current?.porEnviar()), []);
+  React.useEffect(() => versaoNova.quandoPuder(intacto => paradoRef.current(intacto) && !escolhendoArquivoRef.current && !copiandoRef.current && !sinc?.porEnviar() && !casaAgoraRef.current?.porEnviar()), []);
   function fecharAviso() {
     if (snackTimerRef.current) clearTimeout(snackTimerRef.current);
     snackTimerRef.current = null;
@@ -5535,10 +5556,10 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     setFormDaCasa(null);
     setTela(TELAS[tipo]);
   }
-  // Sem ciclo, ou com ele encerrado, não há onde lançar
+  // Sem ciclo, ou com ele encerrado, não há onde lançar no Meu
   const lancar = state.configurado && !calcStats(state).cicloEncerrado ? () => abrirLancamento('gasto') : undefined;
-  // Na Casa o "+" existe também para quem não tem ciclo, ou está com ele encerrado
-  const lancarAqui = lancar ?? (comCasa && vendoACasa && temCasa ? () => abrirLancamento('gasto') : undefined);
+  // Com a Casa o "+" fica no mesmo lugar em todas as abas: o formulário abre nela e diz por que o Meu não pode. Sem casa nenhuma, leva a começar o próximo ciclo
+  const lancarAqui = lancar ?? (temCasa ? () => abrirLancamento('gasto') : comCasa && state.configurado ? verFechamento : undefined);
   // Pelo atalho do ícone o formulário abre antes de a Casa chegar do aparelho: troca logo no começo, antes de a pessoa digitar
   const abriuEmRef = React.useRef(performance.now());
   React.useLayoutEffect(() => {
@@ -5552,7 +5573,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   const cicloEmJanela = editandoCiclo && fundo !== null;
   React.useLayoutEffect(() => {
     const volta = voltaDaEdicaoRef.current ?? voltaDoCicloRef.current ?? voltaDaCasaRef.current;
-    scrollRef.current?.scrollTo(0, volta?.tela === (fundo ?? tela) ? volta.rolagem : 0);
+    scrollRef.current?.scrollTo(0, volta?.tela === (fundo ?? tela) && paginaDaCasa !== 'conta' ? volta.rolagem : 0);
   }, [fundo ?? tela, paginaDaCasa, mesAberto, area]);
   const resumoDoHistorico = telaMostrada === TELAS.fechamento && telaDoFechamento === TELAS.historico; // o resumo do ciclo também volta para lá
   React.useEffect(() => { if (resumoDoHistorico) return; if (![telaMostrada, noFormulario && editReturnTela, editandoCiclo && telaDoCiclo].includes(TELAS.historico)) filtrosDoHistoricoRef.current = null; }, [telaMostrada]);
@@ -5567,14 +5588,14 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   }, [telaMostrada]);
   // De volta de uma tela do mês: o foco vai para o botão que a abriu ou, se ele mudou (o mês foi fechado), para o título
   React.useEffect(() => {
-    if (DO_MES_DA_CASA.includes(tela) || noFormulario) return;
+    if (DO_MES_DA_CASA.includes(tela) || noFormulario || paginaDaCasa === 'conta') return;
     const volta = voltaDaCasaRef.current;
     voltaDaCasaRef.current = null;
     if (volta?.tela !== tela || document.activeElement !== document.body) return;
     const botao = volta.botao && [...scrollRef.current.querySelectorAll('button')].find(b => nomeDoBotao(b) === volta.botao);
     const linha = volta.linha && [...scrollRef.current.querySelectorAll('[data-lancamento]')].find(e => e.dataset.lancamento === volta.linha);
     (botao || linha || scrollRef.current.querySelector('h1[tabindex]'))?.focus({ preventScroll: true });
-  }, [tela]);
+  }, [tela, paginaDaCasa]);
   // De volta da edição: o lançamento fica à vista e com o foco. Excluído, o foco vai para a linha vizinha.
   React.useEffect(() => {
     if (noFormulario) return;
@@ -5963,6 +5984,7 @@ function PortaoDeSessao() {
   const casaRef = React.useRef(null);
   const aoSair = () => {
     casaRef.current?.parar();
+    esquecerAba(sessaoDoNavegador(), uid);
     esquecerTentativa(localStorage);
     setConvite(antes => antes && { codigo: antes.codigo, tentou: null }); // o link espera a conta certa
     setConviteAdiado(false);

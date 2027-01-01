@@ -8,8 +8,9 @@ import {
 } from '../base.jsx';
 import { areaDoFormulario, areaSugerida, diaDeBrasilia, diaPorExtenso, metades, reais, textoDaArea, textoDasMetades, textoDaSugestao } from '../dados/regrasCasa.js';
 import { T } from '../tokens.js';
+import { TipoDoGasto } from './campos.jsx';
 import { estadoDoMes } from './estadoDoMes.js';
-import { categoriasAVista, NO_COMPUTADOR, OS_DOIS, porQueNaoMeu } from './lancar.js';
+import { categoriasAVista, NO_COMPUTADOR, OS_DOIS, paraUsarOMeu, porQueNaoMeu } from './lancar.js';
 import { quandoFoi } from './mesDaCasa.js';
 import { CirculoDaPessoa } from './Pessoas.jsx';
 import { Guarda, Janela, PerguntaDeSaida } from './guarda.jsx';
@@ -26,15 +27,15 @@ const opcao = escolhida => ({
   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
 });
 
-// "Meu | Casa". Desativado, o Meu continua no lugar, e o motivo está escrito embaixo.
-function ChaveDaArea({ area, semMeu, ajuda, onMudar }) {
+// "Meu | Casa". Bloqueado, o Meu continua no lugar, com um cadeado, e o toque nele diz por quê: sem resposta, a chave parece com defeito.
+function ChaveDaArea({ area, semMeu, ajuda, onMudar, onBloqueado }) {
   const lado = (id, texto, icone) => {
     const aqui = area === id, parado = id === 'meu' && Boolean(semMeu);
     return (
-      <button type="button" data-escolha aria-pressed={aqui} aria-disabled={parado || undefined} aria-describedby={ajuda} onClick={() => { if (!parado) onMudar(id); }} style={{
+      <button type="button" data-escolha aria-pressed={aqui} aria-describedby={ajuda} onClick={() => (parado ? onBloqueado() : onMudar(id))} style={{
         flex: 1, minWidth: 0, minHeight: T.toque, padding: '4px 8px', border: 'none', borderRadius: T.rP, background: aqui ? T.marcaTexto : 'none', color: aqui ? '#FFFFFF' : parado ? T.textTer : T.text,
-        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontFamily: T.font, fontSize: T.fForte, fontWeight: 700, lineHeight: 1.25, cursor: parado ? 'default' : 'pointer', outlineOffset: -4,
-      }}><Icone nome={icone} tamanho={20} />{texto}</button>
+        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontFamily: T.font, fontSize: T.fForte, fontWeight: 700, lineHeight: 1.25, cursor: 'pointer', outlineOffset: -4,
+      }}><Icone nome={parado ? 'cadeado' : icone} tamanho={20} />{texto}</button>
     );
   };
   return (
@@ -120,26 +121,28 @@ function JanelaDoMesFechado({ mes, aviso, campos, ocupado, recado, onReabrir, on
 
 const Recado = ({ children }) => children ? <p role="alert" className="fade-in" style={{ padding: '8px 12px', borderRadius: T.rP, background: T.yellowLight, color: T.yellowText, fontSize: T.fTexto, fontWeight: 600, lineHeight: 1.4 }}>{children}</p> : null;
 
-// form      o que o App abriu: { pedido, item, rascunho, areaInicial } (ver `pedido` em lancar.js). `item`: em edição, com `lado`;
-//           `rascunho`: um gasto que o banco recusou, para corrigir
+// form      o que o App abriu: { pedido, item, rascunho, digitado, areaInicial } (ver `pedido` em lancar.js). `item`: em edição, com `lado`;
+//           `rascunho`: um gasto que o banco recusou, para corrigir; `digitado`: o que a pessoa já tinha escrito no formulário da conta
 // ciclo     'aberto', 'terminou' ou null. `inicioDoMeu` e `inicioDaCasa`: o primeiro dia que cada calendário aceita
 // pessoas   as da Casa. `aprendidas`, `onAprender(categoria, area)`: o que a pessoa escolheu em cada categoria
 // lancador  ver lancar.js. `hojeNaCasa`: o dia da Casa, que é o de Brasília
 // sairDe, planejadoDe   as regras do lançamento (saidaDoFormulario, avisoDoPlanejado)
 // onSalvarNoMeu(campos) grava no Pessoal; false deixa o formulário como está
 // onGravou(texto, { saiu })   gravado na Casa, ou o que houve depois de a pessoa já ter saído
+// onComecarCiclo   leva a começar o ciclo, para quem tocou no Meu sem ter um aberto
+// onRepetir(campos, tipo)   "Todo mês" ou "Parcelada": o que já foi digitado segue para o formulário da conta
 // onExcluir    apaga o item: do Meu, na hora; da Casa, devolve a resposta de `apagar`
-export function TelaLancar({ form, pessoas, uid, ciclo, aprendidas, lancador, hojeNaCasa, inicioDoMeu, inicioDaCasa, emJanela, voltarRef, sairDe, planejadoDe, onAprender, onSalvarNoMeu, onGravou, onExcluir, onVoltar, onRepetir = null }) {
+export function TelaLancar({ form, pessoas, uid, ciclo, aprendidas, lancador, hojeNaCasa, inicioDoMeu, inicioDaCasa, emJanela, voltarRef, sairDe, planejadoDe, onAprender, onSalvarNoMeu, onGravou, onExcluir, onVoltar, onComecarCiclo, onRepetir = null }) {
   const { baixo } = useLayout();
   const { item = null, rascunho = null, pedido } = form;
-  const deAntes = item ?? rascunho;
-  const [valor, setValor] = React.useState(deAntes ? deAntes.valor / 100 : 0);
-  const [descricao, setDescricao] = React.useState(deAntes?.descricao ?? '');
-  const [categoria, setCategoria] = React.useState(() => getCat(deAntes?.categoria ?? lerPreferencia('hd_last_cat') ?? 'mercado').id);
+  const deAntes = item ?? rascunho, escrito = deAntes ?? form.digitado;
+  const [valor, setValor] = React.useState(escrito ? escrito.valor / 100 : 0);
+  const [descricao, setDescricao] = React.useState(escrito?.descricao ?? '');
+  const [categoria, setCategoria] = React.useState(() => getCat(escrito?.categoria ?? lerPreferencia('hd_last_cat') ?? 'mercado').id);
   const [tocada, setTocada] = React.useState(Boolean(form.areaInicial)); // abrir numa área já é escolher
   const [areaTocada, setAreaTocada] = React.useState(form.areaInicial ?? null);
-  const [pagoPor, setPagoPor] = React.useState((deAntes?.lado !== 'meu' && deAntes?.pago_por) || uid);
-  const [diaTocado, setDiaTocado] = React.useState(!deAntes ? null : item?.lado === 'meu' ? fmtDateKey(item.data) : diaDeBrasilia(deAntes.data));
+  const [pagoPor, setPagoPor] = React.useState((escrito?.lado !== 'meu' && escrito?.pago_por) || uid);
+  const [diaTocado, setDiaTocado] = React.useState(!deAntes ? form.digitado?.dia ?? null : item?.lado === 'meu' ? fmtDateKey(item.data) : diaDeBrasilia(deAntes.data));
   const [todas, setTodas] = React.useState(false);
   const [salvo, setSalvo] = React.useState(false);
   const [ocupado, setOcupado] = React.useState(false);
@@ -153,6 +156,10 @@ export function TelaLancar({ form, pessoas, uid, ciclo, aprendidas, lancador, ho
   const ladoDeAgora = pedido.item ?? item;
   const comCasa = pessoas.length > 0; // quem saiu da Casa só lança no Meu o que não chegou a entrar nela
   const semMeu = comCasa && porQueNaoMeu({ item: ladoDeAgora, uid, ciclo });
+  const [tocouNoMeu, setTocouNoMeu] = React.useState(false); // bloqueado: o motivo sai da linha de ajuda e ganha destaque
+  const comecar = semMeu && paraUsarOMeu({ item: ladoDeAgora, uid, ciclo });
+  const escolheuRef = React.useRef(Boolean(form.digitado?.categoria)); // a categoria: a de quem abre é só a última usada
+  const [soNaCasa, setSoNaCasa] = React.useState(null); // 'mes' ou 'parcelada', pedido com o gasto no Meu
   const sugerida = areaSugerida(categoria, aprendidas);
   const area = semMeu ? 'casa' : areaDoFormulario({ categoria, aprendidas, tocada, area: areaTocada, comCasa });
   const naCasa = area === 'casa';
@@ -288,7 +295,7 @@ export function TelaLancar({ form, pessoas, uid, ciclo, aprendidas, lancador, ho
       {categoriasAVista({ todas, ids: IDS, primeiras, escolhida: categoria }).map(id => {
         const c = getCat(id), sel = id === categoria;
         return (
-          <button key={id} type="button" data-escolha aria-pressed={sel} onClick={() => { setCategoria(id); setTodas(false); haptic('light'); }} style={{ ...opcao(sel), minHeight: emJanela ? 60 : 56, padding: 0, flexDirection: 'column', gap: 4, fontSize: T.fPeq }}>
+          <button key={id} type="button" data-escolha aria-pressed={sel} onClick={() => { escolheuRef.current = true; setCategoria(id); setTodas(false); haptic('light'); }} style={{ ...opcao(sel), minHeight: emJanela ? 60 : 56, padding: 0, flexDirection: 'column', gap: 4, fontSize: T.fPeq }}>
             <span aria-hidden="true" style={{ fontSize: T.fTela, lineHeight: 1 }}>{c.emoji}</span>
             <span style={{ maxWidth: '100%', overflowWrap: 'anywhere' }}>{c.label}</span>
           </button>
@@ -302,7 +309,18 @@ export function TelaLancar({ form, pessoas, uid, ciclo, aprendidas, lancador, ho
 
   const ajuda = textoDaArea({ area, outro: outro?.curto ?? null, outroDia: dia !== fmtDateKey(hojeDoApp()) });
   const metade = naCasa && quemPagou === OS_DOIS ? textoDasMetades(centavos) : null;
-  const textoDeAjuda = <p id="ajuda-area" style={emJanela ? APOIO : NO_PAPEL}>{ajuda}{semMeu && ` ${semMeu}`}{emJanela && metade && ` Metade de cada um: ${metade.replace(' cada um', '')}.`}</p>;
+  const textoDeAjuda = <p id="ajuda-area" style={emJanela ? APOIO : NO_PAPEL}>{ajuda}{semMeu && !tocouNoMeu && ` ${semMeu}`}{emJanela && metade && ` Metade de cada um: ${metade.replace(' cada um', '')}.`}</p>;
+  function irComecarOCiclo() {
+    if (ocupado || salvo) return;
+    if (sairDe({ editando: Boolean(deAntes), inicial: inicial.current, atual }) === 'perguntar') perguntar({ texto: 'Sair sem salvar este gasto?', sim: 'Sair', acao: onComecarCiclo });
+    else onComecarCiclo();
+  }
+  const motivoDoMeu = semMeu && tocouNoMeu && (
+    <div className="fade-in" style={{ padding: comecar ? '8px 8px 8px 12px' : '8px 12px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', borderRadius: T.rP, background: T.yellowLight, color: T.yellowText }}>
+      <span role="alert" style={{ flex: '1 1 140px', fontSize: T.fTexto, fontWeight: 600, lineHeight: 1.3 }}>{semMeu}</span>
+      {comecar && <button type="button" onClick={irComecarOCiclo} style={{ ...BOTAO_DA_PERGUNTA, background: T.marcaTexto }}>{comecar}</button>}
+    </div>
+  );
   const sugestao = !deAntes && textoDaSugestao({ categoria, rotulo: getCat(categoria).label, area: sugerida });
   const deQuemE = !comCasa ? !emJanela && linhaDoPlanejado : (
     <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: emJanela ? 8 : 4 }}>
@@ -310,7 +328,8 @@ export function TelaLancar({ form, pessoas, uid, ciclo, aprendidas, lancador, ho
         <span id="rotulo-area" style={ROTULO}>De quem é o gasto?</span>
         {sugestao && !emJanela && <span style={NO_PAPEL}>{sugestao}</span>}
       </div>
-      <ChaveDaArea area={area} semMeu={semMeu} ajuda="ajuda-area" onMudar={nova => { haptic('light'); setTocada(true); setAreaTocada(nova); aprendeRef.current = true; }} />
+      <ChaveDaArea area={area} semMeu={semMeu} ajuda="ajuda-area" onMudar={nova => { haptic('light'); setTocada(true); setAreaTocada(nova); setSoNaCasa(null); aprendeRef.current = true; }} onBloqueado={() => { haptic('light'); setTocouNoMeu(true); }} />
+      {!emJanela && motivoDoMeu}
       {!emJanela && textoDeAjuda}
       {!emJanela && linhaDoPlanejado}
     </div>
@@ -328,15 +347,24 @@ export function TelaLancar({ form, pessoas, uid, ciclo, aprendidas, lancador, ho
   const campoDaDescricao = (
     <input id="campo-descricao" value={descricao} onChange={e => setDescricao(e.target.value)} maxLength={40} enterKeyHint="done"
       onKeyDown={e => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); salvar(); } }}
-      {...(!emJanela && { placeholder: naCasa && onRepetir ? 'O que foi?' : 'O que foi? (opcional)', 'aria-label': 'Descrição do gasto' })}
+      {...(!emJanela && { placeholder: 'O que foi? (opcional)', 'aria-label': 'Descrição do gasto' })}
       style={{ display: 'block', width: '100%', minHeight: 48, padding: '0 16px', borderRadius: T.rP, border: `1px solid ${T.campo}`, background: T.card, color: T.text, fontSize: T.fTexto, fontWeight: 500, fontFamily: T.font }} />
   );
-  // Uma conta que se repete ou uma compra parcelada: o que já foi digitado segue para o formulário dela
-  const repetir = onRepetir && naCasa && !ladoDeAgora && !pedido.preenchendo && (
-    <button type="button" aria-label="Repetir ou parcelar" disabled={salvo || ocupado} onClick={() => { haptic('light'); onRepetir(campos); }} style={{
-      minHeight: emJanela ? T.toque : 48, padding: emJanela ? '0 16px' : '0 12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, border: emJanela ? 'none' : `1px solid ${T.campo}`, borderRadius: T.rP,
-      background: emJanela ? 'none' : T.card, color: T.marcaTexto, fontSize: T.fTexto, fontWeight: 700, fontFamily: T.font, cursor: 'pointer', ...(emJanela && { marginLeft: -16, marginRight: 'auto' }),
-    }}><Icone nome="repetir" tamanho={20} />{emJanela ? 'Repetir ou parcelar' : 'Repetir'}</button>
+  // "Uma vez | Todo mês | Parcelada": o que já foi digitado segue para o formulário da conta, que só existe na Casa.
+  // Com o gasto no Meu, nada vai para lá sem a pessoa dizer: a outra veria.
+  const comTipos = Boolean(onRepetir) && comCasa && !deAntes && !ladoDeAgora && !pedido.preenchendo;
+  const paraAConta = tipo => onRepetir({ ...campos, categoria: escolheuRef.current ? categoria : null }, tipo);
+  const chaveDoTipo = comTipos && <TipoDoGasto tipo="vez" desligado={salvo || ocupado} onMudar={tipo => {
+    haptic('light');
+    if (tipo === 'vez') return setSoNaCasa(null);
+    if (naCasa) paraAConta(tipo);
+    else setSoNaCasa(tipo);
+  }} />;
+  const avisoSoNaCasa = comTipos && soNaCasa && !naCasa && (
+    <div className="fade-in" style={{ padding: '8px 8px 8px 12px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', borderRadius: T.rP, background: T.yellowLight, color: T.yellowText }}>
+      <span role="alert" style={{ flex: '1 1 160px', fontSize: T.fTexto, fontWeight: 600, lineHeight: 1.3 }}>{soNaCasa === 'mes' ? 'O que entra todo mês' : 'Compra parcelada'} fica só na Casa, por enquanto.{outro && ` ${outro.curto} também vê.`}</span>
+      <button type="button" onClick={() => paraAConta(soNaCasa)} style={{ ...BOTAO_DA_PERGUNTA, background: T.marcaTexto }}>Abrir na Casa</button>
+    </div>
   );
   const inicioDoDia = naCasa ? inicioDaCasa : inicioDoMeu;
   const campoDaData = (
@@ -391,15 +419,16 @@ export function TelaLancar({ form, pessoas, uid, ciclo, aprendidas, lancador, ho
   const noPe = (recado && !janela || caixaDaPergunta) && <>{!janela && <Recado>{recado}</Recado>}{caixaDaPergunta}</>;
 
   if (emJanela) return <>
-    <Janela titulo={titulo} avisoNoTitulo onFechar={voltar} onTecla={teclaNaJanela} largura={720} abaixo={sairSemSalvar} rodape={<>
+    <Janela titulo={titulo} avisoNoTitulo onFechar={voltar} onTecla={teclaNaJanela} largura={720} aoLado={chaveDoTipo} abaixo={sairSemSalvar} rodape={<>
       {noPe}
       {!pergunta && <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12 }}>
-        {botaoExcluir}{repetir}
+        {botaoExcluir}
         <button type="button" onClick={voltar} style={{ height: T.toque, padding: '0 16px', border: 'none', borderRadius: T.rP, background: 'none', color: T.marcaTexto, fontSize: T.fForte, fontWeight: 700, fontFamily: T.font, cursor: 'pointer' }}>Cancelar</button>
         {confirmar}
       </div>}
     </>}>
       <div ref={formRef} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {avisoSoNaCasa}
         <CampoDeValor value={valor} gasto onChange={setValor} onConfirmar={salvar} />
         <div>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12, marginBottom: 8 }}><span id="rotulo-categoria" style={ROTULO}>Categoria</span>{linhaDoPlanejado}</div>
@@ -407,6 +436,7 @@ export function TelaLancar({ form, pessoas, uid, ciclo, aprendidas, lancador, ho
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ display: 'grid', gridTemplateColumns: quemPagouFoi ? 'minmax(0, 2fr) minmax(0, 3fr)' : 'minmax(0, 1fr)', gap: 24 }}>{deQuemE}{quemPagouFoi}</div>
+          {motivoDoMeu}
           {textoDeAjuda}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', gap: 12 }}>
@@ -420,16 +450,16 @@ export function TelaLancar({ form, pessoas, uid, ciclo, aprendidas, lancador, ho
 
   return (
     <div ref={formRef} style={{ minHeight: '100%', display: 'flex', flexDirection: 'column' }} className="screen-enter">
-      <ScreenHeader tituloRef={tituloRef} title={titulo} onBack={voltar} abaixo={sairSemSalvar} junto />
+      <ScreenHeader tituloRef={tituloRef} title={titulo} onBack={voltar} abaixo={sairSemSalvar} junto noLugar={chaveDoTipo} />
       <div className="campos" style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {avisoSoNaCasa && <div style={{ padding: '0 16px' }}>{avisoSoNaCasa}</div>}
         <div style={{ padding: '0 16px' }}><MoneyInput junto value={valor} gasto onChange={setValor} onConfirmar={salvar} onVoltar={voltar} /></div>
         <div style={{ padding: '0 16px' }}>{categorias}</div>
         <div style={{ padding: '0 16px' }}>{deQuemE}</div>
         {quemPagouFoi && <div style={{ padding: '0 16px' }}>{quemPagouFoi}</div>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, padding: '0 16px' }}>
-          <div style={{ flex: `999 1 ${repetir ? 120 : 200}px`, minWidth: 0 }}>{campoDaDescricao}</div>
+          <div style={{ flex: '999 1 200px', minWidth: 0 }}>{campoDaDescricao}</div>
           <div style={{ flex: '1 0 auto' }}>{campoDaData}</div>
-          {repetir}
         </div>
         {botaoExcluir && <div style={{ padding: '0 16px' }}>{botaoExcluir}</div>}
         <div style={{ flex: 1 }} />

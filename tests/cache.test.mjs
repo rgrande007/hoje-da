@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { memoria } from './apoio-sync.mjs';
 import { chaveAreas, chaveCasa, chaveConviteCriado, chaveFilaCasa, chaveRecusaCasa, chaveSaiu } from '../src/dados/casaChaves.js';
-import { apagarCopia, CHAVE_SESSAO, chaveBase, chaveEstado, chaveFila, chaveIgnorados, chaveOrdem, guardarOrdem, lerOrdens, usuarioSalvo } from '../src/dados/cache.js';
+import { apagarCopia, chaveAba, CHAVE_SESSAO, chaveBase, chaveEstado, chaveFila, chaveIgnorados, chaveOrdem, esquecerAba, guardarAba, guardarOrdem, lerAba, lerOrdens, usuarioSalvo } from '../src/dados/cache.js';
 
 const A = '00000000-0000-4000-8000-00000000000a';
 const B = '00000000-0000-4000-8000-00000000000b';
@@ -72,4 +72,23 @@ test('ordem dos cartões: texto ilegível, outro formato ou aparelho que recusa 
   const recusa = () => { throw new Error('bloqueado'); };
   assert.deepEqual(lerOrdens({ getItem: recusa }, A), {});
   assert.equal(guardarOrdem({ getItem: recusa, setItem: recusa }, A, 'largo', []), false);
+});
+
+test('a aba aberta é de cada pessoa, e um navegador que recusa não impede de abrir', () => {
+  const guardado = new Map();
+  const sessao = { getItem: k => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, v), removeItem: k => guardado.delete(k) };
+  assert.equal(new Set([chaveAba(A), chaveAba(B), chaveAba(null)]).size, 3);
+  assert.equal(lerAba(sessao, A), null);
+  guardarAba(sessao, A, { aba: 'casa', area: 'casa' });
+  guardarAba(sessao, B, { aba: 'analise', area: 'meu' });
+  assert.deepEqual([lerAba(sessao, A), lerAba(sessao, B), lerAba(sessao, null)], [{ aba: 'casa', area: 'casa' }, { aba: 'analise', area: 'meu' }, null]);
+  esquecerAba(sessao, A);
+  assert.deepEqual([lerAba(sessao, A), lerAba(sessao, B)], [null, { aba: 'analise', area: 'meu' }]);
+  for (const texto of ['', '{', 'null', '[]', '"x"', '3', '{}']) assert.deepEqual(lerAba({ getItem: () => texto }, A) ?? {}, {}, texto);
+  const recusa = () => { throw new Error('bloqueado'); };
+  for (const ruim of [{ getItem: recusa, setItem: recusa, removeItem: recusa }, null]) {
+    assert.equal(lerAba(ruim, A), null);
+    guardarAba(ruim, A, { aba: 'casa', area: 'meu' });
+    esquecerAba(ruim, A);
+  }
 });

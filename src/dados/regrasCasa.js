@@ -449,6 +449,42 @@ export function contasDoMes({ ocorrencias, lancamentos, hoje }) {
   };
 }
 
+// O cartão "Todo mês": as contas sem parcela, primeiro o que pede a pessoa, depois o que vem, depois o que já entrou (a mais nova antes).
+// `total` é o do mês inteiro: o que entrou pelo valor que veio, o resto pelo previsto.
+export function todoMes({ faltaPreencher, proximas, entraram }) {
+  const de = (lista, falta) => lista.filter(o => !o.parcela).map(o => ({ ...o, falta }));
+  const linhas = [...de(faltaPreencher, true), ...de(proximas, false), ...de(entraram, false).reverse()];
+  return { linhas, total: somar(linhas, o => o.lancamento?.valor_centavos ?? o.previsto_centavos) };
+}
+
+// O cartão "Parceladas": cada compra que ainda tem parcela em `mes` ou depois dele. `ocorrencias` e `lancamentos` são os do retrato inteiro:
+// uma parcela de outro mês que já entrou não falta mais. `feitas`: quantas vieram antes da de agora; `parcela` é nula quando o mês não tem nenhuma.
+export function parceladasDoMes({ contas, ocorrencias, lancamentos, mes }) {
+  const doItem = new Map(lancamentos.filter(l => l.ocorrencia_id).map(l => [l.ocorrencia_id, l]));
+  const [ano, m] = partes(mes.inicio);
+  const noMes = dia => `${doMesDe(dia)}${partes(dia)[0] === ano ? '' : ` de ${partes(dia)[0]}`}`;
+  const lista = contas.filter(c => c.parcelas).flatMap(conta => {
+    const dela = new Map(ocorrencias.filter(o => o.conta_id === conta.id).map(o => [o.competencia, o]));
+    const adiante = ocorrenciasNoPeriodo(conta, { inicio: mes.inicio, fim: montar(ano, m + conta.parcelas + 13, 0) }).filter(p => !dela.get(p.competencia)?.dispensada);
+    const atual = [...dela.values()].find(o => o.mes_id === mes.id && !o.dispensada);
+    if (!atual && !adiante.length) return [];
+    const veio = atual && doItem.get(atual.id), proxima = adiante[0], ultima = adiante.at(-1)?.dia ?? atual.dia;
+    const faltam = adiante.filter(p => !doItem.has(dela.get(p.competencia)?.id));
+    const feitas = (atual ?? proxima).parcela - 1, n = conta.parcelas;
+    return [{
+      id: atual?.id ?? conta.id, conta: conta.id, dia: atual?.dia ?? proxima.dia, categoria: (atual ?? conta).categoria, nome: (atual ?? conta).descricao, quem: veio?.pago_por ?? (atual ?? conta).quem_paga,
+      feitas, parcela: atual?.parcela ?? null, parcelas: n, entrou: Boolean(veio),
+      valor: veio?.valor_centavos ?? atual?.previsto_centavos ?? proxima.valor, falta: somar(faltam, p => dela.get(p.competencia)?.previsto_centavos ?? p.valor),
+      quando: !atual ? `${proxima.parcela === conta.parcela_inicial ? 'Começa' : 'Continua'} em ${noMes(proxima.dia)}` : ultima <= atual.dia ? 'Última parcela' : `Termina em ${noMes(ultima)}`,
+      texto: atual ? `Parcela ${atual.parcela} de ${n}` : feitas ? `Faltam ${n - feitas} de ${n}` : `${n} parcelas`,
+    }];
+  }).sort((a, b) => (a.parcela === null) - (b.parcela === null) || (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : 0));
+  return { lista, total: somar(lista.filter(p => p.parcela !== null), p => p.valor) };
+}
+
+// Uma lista com limite nunca esconde uma linha só: o botão que a mostraria ocuparia o lugar dela.
+export const aVistaDe = (quantas, limite) => (quantas <= limite + 1 ? quantas : limite);
+
 // A segunda linha de cada conta. `parcelas` é o total delas, que fica na conta e não na ocorrência.
 export function linhaDaConta(o, { hoje, parcelas }) {
   const d = partes(o.dia)[2];

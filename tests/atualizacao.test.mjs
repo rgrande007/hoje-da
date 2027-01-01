@@ -72,6 +72,17 @@ test('versão nova com algo aberto ou depois de um toque: só na volta ao app, e
   }
 });
 
+test('a página sabe se ainda está intacta: um toque conta para sempre, mesmo depois de sair e voltar', async () => {
+  const p = pagina(), vistos = [];
+  criarAtualizacao(p.janela).quandoPuder(intacto => { vistos.push(intacto); return false; });
+  await tique();
+  p.sairEVoltar();
+  assert.deepEqual([...new Set(vistos)], [true]);
+  p.tocar();
+  p.sairEVoltar();
+  assert.equal(vistos.at(-1), false);
+});
+
 test('abriu um formulário entre o pedido e a troca, ou outra aba pediu: a página espera', async () => {
   const p = pagina();
   p.livre = true;

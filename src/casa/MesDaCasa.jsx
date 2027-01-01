@@ -6,8 +6,8 @@ import {
   semFoco, useLayout, VALOR_EM_COLUNA,
 } from '../base.jsx';
 import {
-  arcoDaMeta, cabecalhoDoMes, contasDoMes, linhaDaConta, linhasDoAcerto, nomeDoMes, nomesDaCasa, peDoFechamento, reais, textoDaResposta, textosDaMeta, textosDeHoje,
-  validadeDoConvite,
+  arcoDaMeta, aVistaDe, cabecalhoDoMes, contasDoMes, linhaDaConta, linhasDoAcerto, nomeDoMes, nomesDaCasa, parceladasDoMes, peDoFechamento, reais, textoDaResposta, textosDaMeta, textosDeHoje,
+  todoMes, validadeDoConvite,
 } from '../dados/regrasCasa.js';
 import { T } from '../tokens.js';
 import { conviteAberto } from './Convite.jsx';
@@ -55,7 +55,7 @@ function useListas(retrato, mes, lerMes) {
 // `retrato`: já com o que espera envio (`retratoComFila`). `mesId`: o escolhido, ou nulo para o de agora.
 export function MesDaCasa({
   situacao, retrato, hoje, agora, pessoas, uid, direita, mesId, onMes, contaAberta, onConta, executar, descartar, lerMes, onAvisar, onAjustes, onConvidar,
-  onLancar, onConferir, onContas, onPreencher, onEscolherMes, onCorrigir, onEditar, onExcluir,
+  onLancar, onConferir, onContas, onAbrirConta, onAdicionar, onPreencher, onEscolherMes, onCorrigir, onEditar, onExcluir,
 }) {
   const { formato, largura, altura, baixo } = useLayout();
   const mes = mesNaTela(retrato.meses, mesId, hoje);
@@ -76,7 +76,9 @@ export function MesDaCasa({
   const quem = id => acharPessoa(id, { pessoas, membros, eu: uid });
   const lancamentos = maisNovosAntes(visao.lancamentos);
   const contas = mes.estado === 'aberto' && (visao.ocorrencias.some(o => !o.dispensada) || (acontece && onContas)) ? contasDoMes({ ...visao, hoje }) : null;
-  const linhasDasContas = contas ? contas.faltaPreencher.length + Math.min(contas.proximas.length, CONTAS_A_VISTA) : 0;
+  const mensais = contas && todoMes(contas), parceladas = contas && parceladasDoMes({ contas: retrato.contas, ocorrencias: retrato.ocorrencias, lancamentos: retrato.lancamentos, mes });
+  const pedem = mensais ? mensais.linhas.filter(o => o.falta).length : 0; // as que pedem o valor estão sempre à vista
+  const linhasDasContas = mensais ? Math.max(pedem, aVistaDe(mensais.linhas.length, celular ? 5 : CONTAS_A_VISTA)) : 0;
   const categorias = maioresCategorias(lancamentos, 4);
   const onde = lancamentos.length >= 4 && categorias.length > 1 ? categorias : []; // com menos, a lista já diz
   const avisos = avisosDaCasa({
@@ -86,7 +88,7 @@ export function MesDaCasa({
   // As alturas de verdade dos cartões que não crescem decidem as colunas. Poucas medidas por arranjo, para nunca entrar em laço
   const refs = { folha: React.useRef(null), meta: React.useRef(null), contas: React.useRef(null), avisos: React.useRef(null) };
   const [alturas, setAlturas] = React.useState({ folha: 400, linhas: 2, meta: 344, contas: 148, avisos: 0, arco: 0 });
-  const assunto = [largura, altura, mes.id, mes.estado, avisos.length, linhasDasContas, lancamentos.length, sozinho].join();
+  const assunto = [largura, altura, mes.id, mes.estado, avisos.length, linhasDasContas, parceladas?.lista.length, lancamentos.length, sozinho].join();
   const medidoRef = React.useRef({});
   React.useLayoutEffect(() => {
     if (celular) return;
@@ -105,8 +107,8 @@ export function MesDaCasa({
   const dosAvisos = avisos.length ? alturas.avisos + 24 : 0, chao = baixo ? 0 : altura - 76 - 36 - dosAvisos; // do título ao pé da janela
   const arranjo = celular ? null : arranjoDaCasa({
     alturas: { folha: alturas.folha, meta: alturas.meta, contas: contas ? alturas.contas || 148 : 0, listaVazia: 136 },
-    linhas: { folha: alturas.linhas / 20, lista: lancamentos.length, contas: linhasDasContas, contasMin: contas ? contas.faltaPreencher.length + Math.min(contas.proximas.length, CONTAS_A_VISTA - 1) : 0, onde: onde.length },
-    chao, avisos: dosAvisos, colunasMax: largo ? 3 : 2, arco: visao.mes.meta_centavos ? alturas.arco : 0,
+    linhas: { folha: alturas.linhas / 20, lista: lancamentos.length, contas: linhasDasContas, contasMin: Math.max(pedem, Math.min(linhasDasContas, CONTAS_A_VISTA - 1)), onde: onde.length },
+    chao, avisos: dosAvisos, colunasMax: largo ? 3 : 2, arco: visao.mes.meta_centavos ? alturas.arco : 0, ondeOpcional: Boolean(parceladas?.lista.length),
   });
   const alturaDaLinha = arranjo?.alturaDaLinha ?? {};
   const compacto = largo && arranjo.colunas.length === 2; // pouco conteúdo: tudo junto, ao centro
@@ -168,8 +170,13 @@ export function MesDaCasa({
         onConta={() => onConta(true)} onLancar={onLancar} />
     ),
     meta: <CartaoDaMeta refDoCartao={refs.meta} cresce={arranjo?.arco} visao={visao} nome={nome} sozinho={sozinho} quem={quem} onAjustes={onAjustes} />,
-    contas: contas && <CartaoDasContas refDoCartao={refs.contas} contas={contas} retrato={retrato} nome={nome} hoje={hoje} quem={quem} conectado={conectado} altura={alturaDaLinha.contas} aVista={arranjo ? arranjo.contas - contas.faltaPreencher.length : CONTAS_A_VISTA} onContas={onContas && (() => onContas(mes.id))} onPreencher={onPreencher} />,
-    onde: onde.length > 0 && <CartaoPorCategoria categorias={arranjo && arranjo.onde < onde.length ? maioresCategorias(lancamentos, arranjo.onde) : onde} altura={alturaDaLinha.onde} />,
+    contas: contas && (
+      <div ref={refs.contas} style={{ display: 'flex', flexDirection: 'column', gap: celular ? 16 : 24 }}>
+        <CartaoTodoMes {...mensais} {...{ nome, hoje, quem, conectado, onPreencher, onAbrirConta }} altura={alturaDaLinha.contas} aVista={arranjo ? arranjo.contas : linhasDasContas} onContas={onContas && (() => onContas(mes.id))} onAdicionar={acontece ? onAdicionar : undefined} />
+        <CartaoDasParceladas {...parceladas} {...{ nome, quem, onAbrirConta }} aVista={aVistaDe(parceladas.lista.length, PARCELADAS_A_VISTA)} onContas={onContas && (() => onContas(mes.id))} onAdicionar={acontece ? onAdicionar : undefined} />
+      </div>
+    ),
+    onde: onde.length > 0 && arranjo?.onde !== 0 && <CartaoPorCategoria categorias={arranjo && arranjo.onde < onde.length ? maioresCategorias(lancamentos, arranjo.onde) : onde} altura={alturaDaLinha.onde} />,
     lista: (
       <CartaoDosLancamentos lancamentos={lancamentos} quantos={celular ? 5 : arranjo.ultimos} aberta={aberta} onAbrir={() => setAberta(true)} altura={alturaDaLinha.lista} hoje={hoje} quem={quem}
         carregando={!listas && !falha} falha={falha} onTentar={tentar} acontece={acontece} {...(mes.estado === 'aberto' && { onEditar, onExcluir })} />
@@ -195,7 +202,7 @@ export function MesDaCasa({
           ))}
         </ul>
       )}
-      {celular ? coluna(['folha', 'meta', 'contas', 'lista']) : (
+      {celular ? coluna(['folha', 'contas', 'meta', 'lista']) : (
         <div style={{
           display: 'grid', gap: 24, alignItems: 'start', maxWidth: compacto ? 1040 : 'none',
           margin: `${compacto && !avisos.length ? Math.max(0, Math.round(Math.min((altura - 640) / 4, (chao - arranjo.alvo) / 2))) : 0}px auto 0`,
@@ -450,7 +457,7 @@ function CartaoDaMeta({ refDoCartao, cresce = 0, visao, nome, sozinho, quem, onA
 }
 
 // ─── As listas ──────────────────────────────────────────────────────────────
-const CONTAS_A_VISTA = 4;
+const CONTAS_A_VISTA = 4, PARCELADAS_A_VISTA = 3;
 const LINHA_DE_LISTA = { display: 'flex', alignItems: 'center', gap: 12, padding: '8px 0', listStyle: 'none' };
 const Emoji = ({ id }) => <span aria-hidden="true" style={{ minWidth: 28, flexShrink: 0, fontSize: T.fTela, lineHeight: 1, textAlign: 'center' }}>{id ? getCat(id).emoji : '…'}</span>;
 const BOTAO_DE_LINHA = {
@@ -468,44 +475,114 @@ function Titulo({ children, acao, onAcao }) {
   );
 }
 
-function CartaoDasContas({ refDoCartao, contas, retrato, nome, hoje, quem, conectado, altura = 64, aVista, onContas, onPreencher }) {
-  const { faltaPreencher, proximas, aEntrar } = contas;
-  const linha = (o, i, falta) => {
-    const paga = quem(o.quem_paga), nomeDela = o.descricao || getCat(o.categoria).label;
-    return (
-      <li key={o.id} data-linha="" style={{ ...LINHA_DE_LISTA, minHeight: altura, borderTop: i ? T.border : 'none' }}>
-        <Emoji id={o.categoria} />
-        <div style={{ flex: '1 1 0', minWidth: 0 }}>
-          <span style={NOME_NA_LISTA}>{nomeDela}</span>
-          <span style={{ ...ABAIXO_DO_NOME, flexWrap: 'nowrap', alignItems: 'flex-start' }}><CirculoDaPessoa pessoa={paga} tamanho={20} /><span style={{ minWidth: 0 }}>{nomeNaTela(paga)}, {minuscula(linhaDaConta(o, { hoje, parcelas: retrato.contas.find(c => c.id === o.conta_id)?.parcelas }))}</span></span>
-        </div>
-        {falta && onPreencher ? (
-          <button type="button" aria-label={`Preencher: ${nomeDela}`} aria-disabled={!conectado} onClick={() => { if (conectado) onPreencher(o.id); }} style={{
-            minHeight: T.toque, flexShrink: 0, padding: '0 16px', border: 'none', borderRadius: T.rP, background: conectado ? T.marcaClara : T.bgAlt, color: conectado ? T.marcaTexto : T.textSec,
-            fontFamily: T.font, fontSize: T.fTexto, fontWeight: 700, cursor: conectado ? 'pointer' : 'not-allowed',
-          }}>Preencher</button>
-        ) : !o.variavel && <span style={{ ...VALOR_EM_COLUNA, flexShrink: 0, fontSize: T.fTexto, fontWeight: T.pesoValor, color: T.text }}>{reais(o.previsto_centavos)}</span>}
-      </li>
-    );
-  };
-  const mais = proximas.length - aVista;
-  const nenhuma = !faltaPreencher.length && !proximas.length;
+// O alto de um cartão de contas: o nome e quanto soma no mês. No pé, adicionar, e a lista inteira quando há o que ver nela.
+function AltoDasContas({ children, total, nome }) {
   return (
-    <div ref={refDoCartao}>
-      <Card style={{ padding: '20px 20px 12px' }}>
-        <Titulo acao="Ver todas" onAcao={onContas}>Contas do mês</Titulo>
-        {faltaPreencher.length > 0 && <>
-          <h3 style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: T.fPeq, fontWeight: 700, lineHeight: 1.4, color: T.yellowText }}><Icone nome="alerta" tamanho={16} />Falta preencher o valor</h3>
-          <ul>{faltaPreencher.map((o, i) => linha(o, i, true))}</ul>
-        </>}
-        {proximas.length > 0 && <>
-          <h3 style={{ marginTop: faltaPreencher.length ? 8 : 0, fontSize: T.fPeq, fontWeight: 700, lineHeight: 1.4, color: T.textSec }}>Próximas{mais > 0 && ` (e mais ${mais})`}</h3>
-          <ul>{proximas.slice(0, aVista).map((o, i) => linha(o, i, false))}</ul>
-        </>}
-        {nenhuma ? <p style={{ ...APOIO, paddingBottom: 8 }}>{contas.entraram.length ? `Todas as contas de ${minuscula(nome)} já entraram.` : 'Aluguel, luz e o que mais se repete podem entrar sozinhos, todo mês.'}</p>
-          : <Linha rotulo={`Ainda entram em ${minuscula(nome)}`}>{reais(aEntrar)}</Linha>}
-      </Card>
+    <div style={{ minHeight: 28, marginBottom: 4, display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: '0 12px' }}>
+      <h2 style={TITULO_DE_CARTAO}>{children}</h2>{total > 0 && <span style={{ ...VALOR_EM_COLUNA, fontSize: T.fTexto, color: T.textSec }}>{reais(total)} em {minuscula(nome)}</span>}
     </div>
+  );
+}
+function PeDasContas({ texto, onAdicionar, todas, onContas }) {
+  const botao = { ...LINK_DE_CARTAO, margin: 0, display: 'flex', alignItems: 'center', gap: 8 };
+  return (onAdicionar || todas) && (
+    <div style={{ borderTop: T.border, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0 12px' }}>
+      {onAdicionar && <button type="button" onClick={onAdicionar} style={botao}><Icone nome="mais" tamanho={20} />{texto}</button>}
+      {todas && <button type="button" onClick={onContas} style={{ ...botao, marginLeft: 'auto' }}>{todas}</button>}
+    </div>
+  );
+}
+const JaEntrou = () => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: T.fPeq, lineHeight: 1.4, color: T.greenText }}><Icone nome="ok" tamanho={16} />já entrou</span>;
+const DeQuem = ({ pessoa, children }) => <span style={{ ...ABAIXO_DO_NOME, flexWrap: 'nowrap', alignItems: 'flex-start' }}><CirculoDaPessoa pessoa={pessoa} tamanho={20} /><span style={{ minWidth: 0 }}>{children}</span></span>;
+const LINHA_QUE_ABRE = { flex: '1 1 0', minWidth: 0, padding: 0, border: 'none', borderRadius: T.rP, background: 'none', color: T.text, fontFamily: T.font, textAlign: 'left' };
+// A linha inteira abre a conta, para corrigir ou encerrar. Sem quem a abra, é só texto.
+function LinhaQueAbre({ onClick, style, children }) {
+  return onClick ? <button type="button" onClick={onClick} style={{ ...LINHA_QUE_ABRE, cursor: 'pointer', ...style }}>{children}</button> : <div style={{ ...LINHA_QUE_ABRE, ...style }}>{children}</div>;
+}
+const valorAoLado = (valor, abaixo) => (
+  <span style={{ flexShrink: 0, marginLeft: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+    <span style={{ ...VALOR_EM_COLUNA, fontSize: T.fTexto, fontWeight: T.pesoValor, lineHeight: 1.3, color: T.text }}>{reais(valor)}</span>{abaixo}
+  </span>
+);
+
+function CartaoTodoMes({ linhas, total, nome, hoje, quem, conectado, altura = 64, aVista, onContas, onAdicionar, onPreencher, onAbrirConta }) {
+  return (
+    <Card style={{ padding: `20px 20px ${onAdicionar || linhas.length ? 8 : 20}px` }}>
+      <AltoDasContas total={total} nome={nome}>Todo mês</AltoDasContas>
+      {linhas.length ? (
+        <ul>
+          {linhas.slice(0, aVista).map((o, i) => {
+            const paga = quem(o.lancamento?.pago_por ?? o.quem_paga), nomeDela = o.descricao || getCat(o.categoria).label;
+            const preencher = o.falta && onPreencher;
+            return (
+              <li key={o.id} data-linha="" style={{ ...LINHA_DE_LISTA, flexWrap: 'wrap', gap: '4px 12px', minHeight: altura, borderTop: i ? T.border : 'none' }}>
+                <LinhaQueAbre onClick={onAbrirConta && (() => onAbrirConta(o.id))} style={{ flex: '1 1 160px', minHeight: T.toque, display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <Emoji id={o.categoria} />
+                  <span style={{ flex: '1 1 0', minWidth: 0 }}>
+                    <span style={NOME_NA_LISTA}>{nomeDela}</span>
+                    <DeQuem pessoa={paga}>{nomeNaTela(paga)}, {minuscula(linhaDaConta({ ...o, variavel: Boolean(preencher) }, { hoje }))}</DeQuem>
+                  </span>
+                  {!preencher && valorAoLado(o.lancamento?.valor_centavos ?? o.previsto_centavos, o.lancamento ? <JaEntrou /> : o.variavel && <span style={APOIO}>previsto</span>)}
+                </LinhaQueAbre>
+                {preencher && (
+                  <button type="button" aria-label={`Preencher: ${nomeDela}`} aria-disabled={!conectado} onClick={() => { if (conectado) onPreencher(o.id); }} style={{
+                    minHeight: T.toque, flexShrink: 0, marginLeft: 'auto', padding: '0 16px', border: 'none', borderRadius: T.rP, background: conectado ? T.marcaClara : T.bgAlt, color: conectado ? T.marcaTexto : T.textSec,
+                    fontFamily: T.font, fontSize: T.fTexto, fontWeight: 700, cursor: conectado ? 'pointer' : 'not-allowed',
+                  }}>Preencher</button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p style={{ ...APOIO, paddingBottom: onAdicionar ? 12 : 0 }}>Aluguel, luz, internet: o que se repete entra sozinho, todo mês.</p>}
+      <PeDasContas texto="Adicionar conta" onAdicionar={onAdicionar && (() => onAdicionar('mes'))} onContas={onContas} todas={onContas && linhas.length > 0 && (linhas.length > aVista ? `Ver todas as ${linhas.length}` : 'Ver todas')} />
+    </Card>
+  );
+}
+
+// Uma parte por parcela: as que já foram, a deste mês e as que faltam, vazadas. Com muitas, uma barra só. O texto embaixo diz o mesmo.
+const PARTES_NA_BARRA = 18;
+function BarraDasParcelas({ feitas, parcela, parcelas }) {
+  const vazada = { boxShadow: T.contornoDaBarra };
+  if (parcelas > PARTES_NA_BARRA) return (
+    <span aria-hidden="true" style={{ display: 'flex', height: 8, borderRadius: T.rQuadro, overflow: 'hidden', ...vazada }}>
+      <span style={{ width: `${feitas / parcelas * 100}%`, background: T.marcaMedia }} />{parcela && <span style={{ width: `${100 / parcelas}%`, minWidth: 4, background: T.marcaTexto }} />}
+    </span>
+  );
+  return (
+    <span aria-hidden="true" style={{ display: 'flex', gap: 4 }}>
+      {Array.from({ length: parcelas }, (_, i) => <span key={i} style={{ flex: '1 1 0', height: 8, borderRadius: T.rQuadro, ...(i < feitas ? { background: T.marcaMedia } : i + 1 === parcela ? { background: T.marcaTexto } : vazada) }} />)}
+    </span>
+  );
+}
+
+function CartaoDasParceladas({ lista, total, nome, quem, aVista, onContas, onAdicionar, onAbrirConta }) {
+  const mais = lista.length - aVista;
+  return (
+    <Card style={{ padding: `20px 20px ${onAdicionar || mais > 0 ? 8 : 20}px` }}>
+      <AltoDasContas total={total} nome={nome}>Parceladas</AltoDasContas>
+      {lista.length ? (
+        <ul>
+          {lista.slice(0, aVista).map((p, i) => (
+            <li key={p.conta} style={{ display: 'flex', padding: '12px 0', listStyle: 'none', borderTop: i ? T.border : 'none' }}>
+              <LinhaQueAbre onClick={onAbrirConta && (() => onAbrirConta(p.id))}>
+                <span style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <Emoji id={p.categoria} />
+                  <span style={{ flex: '1 1 0', minWidth: 0 }}><span style={NOME_NA_LISTA}>{p.nome || getCat(p.categoria).label}</span><DeQuem pessoa={quem(p.quem)}>{p.quando}</DeQuem></span>
+                  {valorAoLado(p.valor, <span style={APOIO}>por mês</span>)}
+                </span>
+                <BarraDasParcelas {...p} />
+                <span style={{ marginTop: 8, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0 12px', fontSize: T.fPeq, lineHeight: 1.4, color: T.textSec }}>
+                  <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 8px' }}><strong style={{ fontWeight: 700, color: T.text }}>{p.texto}</strong>{p.entrou && <JaEntrou />}</span>
+                  <span>{p.falta > 0 ? <>Falta pagar <strong style={{ ...VALOR_EM_COLUNA, fontWeight: 700, color: T.text }}>{reais(p.falta)}</strong></> : 'Não falta nada'}</span>
+                </span>
+              </LinhaQueAbre>
+            </li>
+          ))}
+        </ul>
+      ) : <p style={{ ...APOIO, paddingBottom: onAdicionar ? 12 : 0 }}>Comprou em várias vezes? Cada parcela entra sozinha no mês dela.</p>}
+      <PeDasContas texto="Adicionar parcelada" onAdicionar={onAdicionar && (() => onAdicionar('parcelada'))} onContas={onContas} todas={onContas && mais > 0 && `Ver todas as ${lista.length}`} />
+    </Card>
   );
 }
 

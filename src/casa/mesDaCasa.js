@@ -158,10 +158,11 @@ const TITULO = 60, ESPACO = 24, ULTIMOS = 4, MAIS = 56; // `MAIS`: o botão que 
 // podem ser três (`onde`), o cartão das contas pode mostrar uma a menos (`contasMin`), e a folha, sozinha na coluna dela, pode terminar antes das outras: é melhor do que a tela toda terminar cedo.
 // `avisos`: quanto os avisos do alto já tiraram de `chao`. Eles não fazem um monitor alto virar baixo, enquanto sobra lugar para as colunas;
 // ali, terminar cedo com lançamentos escondidos custa mais, e a coluna do meio pode ficar mais curta.
-export function arranjoDaCasa({ alturas, linhas: pedidas, chao, colunasMax = 3, arco = 0, avisos = 0 }) {
+// `ondeOpcional`: com compras parceladas, "Para onde foi" (que a Análise também tem) sai se empurrar a tela para baixo.
+export function arranjoDaCasa({ alturas, linhas: pedidas, chao, colunasMax = 3, arco = 0, avisos = 0, ondeOpcional = false }) {
   const alta = colunasMax === 3 && chao + avisos >= ALTA && chao >= COM_AVISOS, ate = (n, menos) => (alta && menos < n ? [n, menos] : [n]);
-  const opcoes = ate(pedidas.contas, pedidas.contasMin ?? pedidas.contas).flatMap(contas => ate(pedidas.onde, 3).map(onde => ({ ...pedidas, contas, onde })));
-  return opcoes.map(linhas => umArranjo({ alturas, linhas, chao, colunasMax, arco, alta, avisos, a_menos: pedidas.contas - linhas.contas })).reduce((a, b) => (b.nota < a.nota ? b : a));
+  const opcoes = ate(pedidas.contas, pedidas.contasMin ?? pedidas.contas).flatMap(contas => [...ate(pedidas.onde, 3), ...(ondeOpcional && pedidas.onde ? [0] : [])].map(onde => ({ ...pedidas, contas, onde })));
+  return opcoes.map(linhas => umArranjo({ alturas, linhas, chao, colunasMax, arco, alta, avisos, a_menos: 12 * (pedidas.contas - linhas.contas) + (pedidas.onde && !linhas.onde ? 60 : 0) })).reduce((a, b) => (b.nota < a.nota ? b : a));
 }
 function umArranjo({ alturas, linhas, chao, colunasMax, arco, alta, avisos, a_menos }) {
   const LIMITE = alta ? LINHA_ALTA : LINHA, cresceArco = alta ? arco : 0, naLista = alta ? TITULO + 8 : TITULO;
@@ -222,5 +223,5 @@ function umArranjo({ alturas, linhas, chao, colunasMax, arco, alta, avisos, a_me
     for (const id of crescem) alturaDaLinha[id] = Math.floor(alturaDaLinha[id]);
     if (ids.includes('meta')) arcoMaior = Math.floor(Math.min(cresceArco, falta));
   }
-  return { nota: melhor.nota + 12 * a_menos, contas: linhas.contas, colunas, alvo, cheias, ultimos, alturaDaLinha, arco: arcoMaior, onde: linhas.onde };
+  return { nota: melhor.nota + a_menos, contas: linhas.contas, colunas, alvo, cheias, ultimos, alturaDaLinha, arco: arcoMaior, onde: linhas.onde };
 }

@@ -160,6 +160,18 @@ test('monitor alto: com muitos lançamentos, sete ou mais à vista e as colunas 
   assert.deepEqual([baixa.contas, baixa.onde], [5, 4]);
 });
 
+test('com parceladas, as contas ficam à vista: "Para onde foi" sai quando empurraria a tela para baixo', () => {
+  const com = (chao, avisos, parceladas, resto) => arranjoDaCasa({ alturas: { folha: 565, meta: 317, contas: 224 + parceladas * 116, listaVazia: 136 }, linhas: { folha: 2, lista: 16, contas: 4, contasMin: 3, onde: 4 }, chao, avisos, arco: 72, ondeOpcional: true, ...resto });
+  for (const [chao, avisos] of [[788, 0], [676, 112], [656, 0], [544, 112]]) for (const parceladas of [1, 2]) {
+    const r = com(chao, avisos, parceladas), caso = JSON.stringify({ chao, parceladas, r });
+    assert.ok(r.alvo <= Math.max(chao, 740), caso); // a folha sozinha já pede uns 650
+    assert.ok(r.colunas.length === 3 && r.ultimos >= 4, caso);
+    assert.equal(r.colunas.flat().includes('onde'), r.onde > 0, caso);
+  }
+  assert.ok(com(968, 0, 2).onde >= 3); // com lugar, continua
+  assert.ok(com(676, 112, 2, { ondeOpcional: false }).onde >= 3); // sem parceladas, como era
+});
+
 test('monitor alto com o aviso "Maio terminou": mais do que quatro lançamentos, e as colunas até perto do pé', () => {
   const com = (contas, lista, resto) => arranjoDaCasa({ alturas: { folha: 565, meta: 317, contas: contas && 128, listaVazia: 136 }, linhas: { folha: 2, lista, contas, contasMin: contas, onde: 4 }, chao: 716, avisos: 112, arco: 72, ...resto });
   for (const contas of [0, 1, 2, 4]) {

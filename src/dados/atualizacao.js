@@ -17,12 +17,12 @@ export function criarAtualizacao(janela) {
   const servico = janela.navigator.serviceWorker;
   if (!servico) return { quandoPuder: () => () => {} };
   const documento = janela.document;
-  let registro = null, livre = null, tocou = false, trocou = false;
+  let registro = null, livre = null, tocou = false, intacto = true, trocou = false; // `intacto`: nenhum toque desde que a página abriu
   let primeiraVisita = !servico.controller;
   let conferida = Date.now(); // abrir o app já confere se há versão nova
 
   function tentar() {
-    if (tocou || !livre?.() || documento.visibilityState !== 'visible' || enderecoDeUmaVezSo(janela.location)) return;
+    if (tocou || !livre?.(intacto) || documento.visibilityState !== 'visible' || enderecoDeUmaVezSo(janela.location)) return;
     // Recarregar enquanto a versão nova ainda assume deixa a página aberta até 1 s, e o que se digita nela se perde: espera ela terminar.
     if (trocou) { if (servico.controller?.state !== 'activating') janela.location.reload(); }
     else registro?.waiting?.postMessage({ type: 'ASSUMIR' });
@@ -41,7 +41,7 @@ export function criarAtualizacao(janela) {
     r.addEventListener('updatefound', vigiar);
     tentar();
   });
-  for (const tipo of ['pointerdown', 'keydown', 'wheel']) janela.addEventListener(tipo, () => { tocou = true; }, { capture: true, passive: true });
+  for (const tipo of ['pointerdown', 'keydown', 'wheel']) janela.addEventListener(tipo, () => { tocou = true; intacto = false; }, { capture: true, passive: true });
   documento.addEventListener('visibilitychange', () => {
     tocou = false;
     // Um app que nunca é fechado também fica sabendo da versão nova
@@ -50,7 +50,7 @@ export function criarAtualizacao(janela) {
   });
 
   return {
-    // `fn` diz se não há nada aberto, por salvar ou sendo enviado. Sem ela (trazer dados, tela de erro) nada recarrega.
+    // `fn(intacto)` diz se não há nada aberto, por salvar ou sendo enviado. Sem ela (trazer dados, tela de erro) nada recarrega.
     quandoPuder(fn) {
       livre = fn;
       tentar();

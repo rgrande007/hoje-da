@@ -478,8 +478,8 @@ export function NumeroGrande({ valor, maximo, largura, cor = corDoSaldo(valor), 
 }
 
 // O alto das telas em que o título fica no papel, e a folha principal vem logo abaixo.
-// `junto`: sem sobra em volta, para um formulário comprido caber no celular.
-export function TituloNoPapel({ titulo, tituloRef, onVoltar = null, direita = null, grande = false, junto = false }) {
+// `junto`: sem sobra em volta, para um formulário comprido caber no celular. `noLugar`: o que ocupa o lugar do título, que fica só para o leitor de tela.
+export function TituloNoPapel({ titulo, tituloRef, onVoltar = null, direita = null, grande = false, junto = false, noLugar = null }) {
   const { formato } = useLayout();
   return (
     <div style={{ display: 'flex', alignItems: 'center', flexWrap: direita ? 'wrap' : 'nowrap', gap: 4, minHeight: T.toque, boxSizing: 'content-box', padding: junto ? '4px 0' : `${formato === 'celular' ? 12 : 20}px 0 12px` }}>
@@ -489,7 +489,8 @@ export function TituloNoPapel({ titulo, tituloRef, onVoltar = null, direita = nu
           display: 'flex', alignItems: 'center', justifyContent: 'center',
         }}><Icone nome="esq" /></button>
       )}
-      <h1 ref={tituloRef} tabIndex={tituloRef && -1} style={{ flex: '1 1 0', minWidth: 'min-content', fontSize: grande ? T.fNumero : T.fTela, fontWeight: 800, lineHeight: grande ? 1.125 : '28px', letterSpacing: '-0.01em', color: T.text }}>{titulo}</h1>
+      <h1 ref={tituloRef} tabIndex={tituloRef && -1} style={noLugar ? SO_PARA_LEITOR : { flex: '1 1 0', minWidth: 'min-content', fontSize: grande ? T.fNumero : T.fTela, fontWeight: 800, lineHeight: grande ? 1.125 : '28px', letterSpacing: '-0.01em', color: T.text }}>{titulo}</h1>
+      {noLugar && <div style={{ flex: '1 1 0', minWidth: 0 }}>{noLugar}</div>}
       {direita}
     </div>
   );
@@ -501,10 +502,10 @@ export const CABECALHO_PRESO = { position: 'sticky', top: -1, zIndex: 10, flexSh
 
 // `abaixo`: faixa presa junto com o cabeçalho (continua à vista quando a tela rola).
 // Preso 1px acima da borda: com a rolagem entre dois pixels, o conteúdo aparecia numa fresta em cima dele.
-export function ScreenHeader({ title, tituloRef, onBack, abaixo, junto }) {
+export function ScreenHeader({ title, tituloRef, onBack, abaixo, junto, noLugar }) {
   return (
     <header style={CABECALHO_PRESO}>
-      <div style={{ padding: '0 16px' }}><TituloNoPapel titulo={title} tituloRef={tituloRef} onVoltar={onBack} junto={junto} /></div>
+      <div style={{ padding: '0 16px' }}><TituloNoPapel titulo={title} tituloRef={tituloRef} onVoltar={onBack} junto={junto} noLugar={noLugar} /></div>
       {abaixo}
     </header>
   );
@@ -525,11 +526,11 @@ export const semFoco = () => [null, document.body, comFocoEmprestado].includes(d
 
 // Toda sobreposição do app: folha embaixo no celular, janela ao centro nos outros formatos. Esc, X e clique
 // fora chamam `onFechar`; quem abriu decide se fecha.
-// `titulo`: o <h2> do alto (sem ele, `rotulo` é o nome lido). `abaixo`: faixa presa sob o título.
+// `titulo`: o <h2> do alto (sem ele, `rotulo` é o nome lido). `aoLado`: o que fica entre ele e o X. `abaixo`: faixa presa sob o título.
 // `rodape`: botões presos embaixo. `variante` 'lado': fora do celular, janela pequena ao lado do trilho.
 // O filho com `data-foco-inicial` recebe o foco ao abrir; sem ele (ou desativado), o X.
 // `onTecla`: as teclas apertadas em qualquer lugar da janela, menos o Esc. `avisoNoTitulo`: o aviso fica por cima do título, ao lado do X, e não do conteúdo.
-export function Janela({ titulo, rotulo, avisoNoTitulo = false, onFechar, onTecla, variante = 'folha', largura = 480, abaixo = null, rodape = null, children }) {
+export function Janela({ titulo, rotulo, avisoNoTitulo = false, onFechar, onTecla, variante = 'folha', largura = 480, aoLado = null, abaixo = null, rodape = null, children }) {
   const { formato, baixo, altura } = useLayout();
   const idTitulo = React.useId();
   const dialogRef = React.useRef(null);
@@ -590,6 +591,7 @@ export function Janela({ titulo, rotulo, avisoNoTitulo = false, onFechar, onTecl
       }}>
         <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 12, padding: `${folha || baixo || lado ? 12 : 20}px ${respiro}px 8px` }}>
           {titulo && <h2 id={idTitulo} style={{ flex: 1, minWidth: 0, fontSize: folha || lado ? T.fTitulo : T.fTela, fontWeight: 800, lineHeight: 1.25, letterSpacing: -0.4 }}>{titulo}</h2>}
+          {aoLado}
           <button ref={fecharRef} onClick={onFechar} aria-label="Fechar" style={{
             width: T.toque, height: T.toque, flexShrink: 0, marginLeft: 'auto', border: 'none', borderRadius: T.rP,
             background: T.bgAlt, color: T.textSec, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',

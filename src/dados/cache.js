@@ -39,6 +39,25 @@ export function guardarOrdem(armazenamento, uid, formato, ordem) {
   }
 }
 
+// A aba aberta ({ aba, area }, com o Meu ou a Casa dentro dela), para recarregar a página não levar de volta ao "Hoje". Fica na
+// sessão do navegador (sessionStorage), e não no aparelho: abrir o app de novo começa no "Hoje". Quem decide se ela ainda vale
+// é `abaAoAbrir`. Sem onde guardar, a página só volta ao "Hoje".
+export const chaveAba = uid => uid ? 'hd_aba_' + uid : 'hd_aba';
+export function lerAba(sessao, uid) {
+  try {
+    const { aba, area } = JSON.parse(sessao.getItem(chaveAba(uid)));
+    return aba ? { aba, area } : null;
+  } catch {
+    return null;
+  }
+}
+export function guardarAba(sessao, uid, { aba, area }) {
+  try { sessao.setItem(chaveAba(uid), JSON.stringify({ aba, area })); } catch {}
+}
+export function esquecerAba(sessao, uid) {
+  try { sessao.removeItem(chaveAba(uid)); } catch {}
+}
+
 // Apaga deste aparelho os dados da pessoa, inclusive o que ainda não foi enviado e o que é da Casa (sem conferir nada: é o
 // "Apagar dados e recomeçar" da tela de erro; quem sai passa por sairDaCasa).
 export function apagarCopia(armazenamento, uid) {

@@ -1,7 +1,7 @@
 // Lançar com a Casa ligada: a área sugerida, os textos e "Os dois".
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aprenderArea, categoriasAVista, jaSaoDaCasa, lerAprendidas, NO_COMPUTADOR, porQueNaoMeu, semOItem, semOsDaCasa } from '../src/casa/lancar.js';
+import { aprenderArea, categoriasAVista, jaSaoDaCasa, lerAprendidas, NO_COMPUTADOR, paraUsarOMeu, porQueNaoMeu, semOItem, semOsDaCasa } from '../src/casa/lancar.js';
 import { areaDoFormulario, areaSugerida, textoDaSugestao, textoDaArea, metades, textoDasMetades } from '../src/dados/regrasCasa.js';
 
 const limpo = t => t.replaceAll('\u00a0', ' ');
@@ -72,6 +72,18 @@ test('a categoria escolhida fica sempre à vista, antes e depois de "Ver todas"'
   assert.deepEqual(categoriasAVista({ todas: false, ids, primeiras, escolhida: 'd' }), ['a', 'd']);
   assert.deepEqual(categoriasAVista({ todas: true, ids, primeiras, escolhida: 'd' }), ids);
   assert.equal(NO_COMPUTADOR.length, 11);
+});
+
+test('o Meu bloqueado oferece começar o ciclo só quando é isso que falta', () => {
+  const botao = resto => paraUsarOMeu({ item: null, uid: EU, ciclo: null, ...resto });
+  assert.equal(botao(), 'Começar meu ciclo');
+  assert.equal(botao({ ciclo: 'terminou' }), 'Começar o próximo ciclo');
+  assert.equal(botao({ ciclo: 'aberto' }), null);
+  assert.equal(botao({ item: { lado: 'meu' } }), null);
+  assert.equal(botao({ item: { lado: 'casa', pago_por: EU } }), 'Começar meu ciclo');
+  assert.equal(botao({ item: { lado: 'casa', pago_por: OUTRA } }), null); // com ciclo ou sem, este gasto não vai para o Meu
+  assert.equal(botao({ item: { lado: 'casa', pago_por: EU, ocorrencia_id: id(1) } }), null);
+  assert.equal(botao({ item: { lado: 'casa', pago_por: EU }, ciclo: 'terminou' }), null); // editar não depende do ciclo terminado
 });
 
 test('o Meu desativado sempre diz por quê', () => {

@@ -18,6 +18,7 @@ import {
   MUDANCA_SALVA, NAO_TEVE_SALVO, SEM_CONFIRMAR, SEM_RESPOSTA, contaJaEnviada, contaQueChegou, contasEnviadas, correcaoDoPreenchimento, mudancaChegou, mudancasDepoisDe, preenchimentoMeu,
   textoDaContaQueChegou, textoDaContaRepetida, textoDaContaSalva, textoDoPreenchido,
 } from './respostaPerdida.js';
+import { TipoDoGasto } from './campos.jsx';
 import { Guarda, Janela, PerguntaDeSaida } from './guarda.jsx';
 
 const NOTA = { fontSize: T.fPeq, lineHeight: '20px', color: T.textSec };
@@ -498,7 +499,7 @@ const TODAS = [...PARA_CONTAS.slice(0, -1), ...CATS_DA_CASA.map(c => c.id).filte
 const DE_VALOR_VARIAVEL = ['luz', 'agua'];
 
 function ContaDaCasa(props) {
-  const { retrato, hoje, eu, janela, envio, abrir, fechar, conectado, pessoas, avisar, voltarRef } = props;
+  const { retrato, hoje, eu, janela, envio, abrir, fechar, conectado, pessoas, avisar, voltarRef, onUmaVez = null } = props;
   const { formato, largura, altura } = useLayout();
   const emTela = formato === 'celular';
   // Uma conta nova que o banco já tem e que a pessoa mudou depois do toque: a mesma janela passa a corrigi-la.
@@ -527,8 +528,8 @@ function ContaDaCasa(props) {
   const [encerrou, setEncerrou] = React.useState(null); // o alcance pedido, sem resposta
   const [semResposta, setSemResposta] = React.useState(null); // os dados de uma mudança que pode ter chegado
   const categoriaInicial = inicial.categoria ?? null;
-  const padrao = antes ?? { categoria: categoriaInicial, descricao: inicial.descricao ?? (categoriaInicial ? getCat(categoriaInicial).label : ''), dia: inicial.dia ?? Number(hoje.slice(8)), quemPaga: inicial.quemPaga ?? eu };
-  const v = { tipo: 'mes', parcelas: 10, inicial: 1, jaEntra: true, ...padrao, ...mexido };
+  const padrao = antes ?? { tipo: inicial.tipo ?? 'mes', categoria: categoriaInicial, descricao: inicial.descricao ?? (categoriaInicial ? getCat(categoriaInicial).label : ''), dia: inicial.dia ?? Number(hoje.slice(8)), quemPaga: inicial.quemPaga ?? eu };
+  const v = { parcelas: 10, inicial: 1, jaEntra: true, ...padrao, ...mexido };
   const parcelada = editando ? Boolean(base.conta?.parcelas) : v.tipo === 'parcelada';
   const variavel = editando ? Boolean(base.conta?.variavel) : !parcelada && (mexido.variavel ?? DE_VALOR_VARIAVEL.includes(v.categoria));
   const por = novo => { setErro(null); setMexido(m => ({ ...m, ...novo })); };
@@ -679,6 +680,19 @@ function ContaDaCasa(props) {
     setAbertas(false);
     requestAnimationFrame(() => raiz.current?.querySelector('[data-campo="descricao"]')?.focus({ preventScroll: true }));
   };
+  // "Todo mês" ou "Parcelada" com um valor já digitado no outro: ele vai junto. "Uma vez" leva tudo de volta ao lançamento.
+  const mudarTipo = tipo => {
+    if (tipo === v.tipo) return;
+    const digitado = (parcelada ? campoTotal : campoValor).agora();
+    if (tipo === 'vez') {
+      const semNome = !v.descricao.trim() || (v.categoria && v.descricao === getCat(v.categoria).label);
+      return onUmaVez({ valor: digitado, categoria: v.categoria, descricao: semNome ? '' : v.descricao.trim(), dia: inicial.data ?? null, pago_por: mexido.quemPaga ?? inicial.pagoPor ?? eu, area: inicial.area ?? 'casa' });
+    }
+    const para = tipo === 'parcelada' ? campoTotal : campoValor;
+    if (digitado > 0 && !para.agora()) para.por(digitado);
+    por({ tipo });
+  };
+  const chaveDoTipo = !editando && <TipoDoGasto tipo={v.tipo} comUmaVez={Boolean(onUmaVez)} desligado={incerto || Boolean(envio.enviando)} onMudar={mudarTipo} />;
   const mostraLista = abertas || !v.categoria;
   const erroDe = campo => erro?.campo === campo && <div role="alert" style={{ marginTop: 4, fontSize: T.fPeq, fontWeight: 700, lineHeight: '20px', color: T.redText }}>{erro.texto}</div>;
   const rotuloDoValor = parcelada ? 'Valor da parcela' : variavel ? base.lancamento ? `Quanto veio em ${nomeDoMes(mes).toLowerCase()}` : 'Valor previsto' : 'Valor';
@@ -690,14 +704,7 @@ function ContaDaCasa(props) {
   const dia = <Contador rotulo="Dia do mês" antes="Dia" valor={v.dia} min={1} max={31} onMudar={n => por({ dia: n })} />;
   const campos = (
     <div ref={raiz} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', alignContent: 'start', gap: junto ? 12 : 16, minWidth: 0 }}>
-      {!editando ? (
-        <div role="group" aria-label="Tipo da conta" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: junto ? 2 : 4, borderRadius: T.rM, background: T.trilhoDaBarra }}>
-          {[['mes', 'Todo mês', 'repetir'], ['parcelada', 'Parcelada', 'carteira']].map(([id, texto, icone]) => (
-            <button key={id} type="button" aria-pressed={v.tipo === id} onClick={() => por({ tipo: id })} style={{ flex: '1 1 0', minWidth: 'max-content', minHeight: T.toque, padding: '4px 8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, border: 'none', borderRadius: T.rP, cursor: 'pointer', fontFamily: T.font, fontSize: T.fTexto, fontWeight: 700,
-              background: v.tipo === id ? T.marcaTexto : 'none', color: v.tipo === id ? '#FFFFFF' : T.text }}><Icone nome={icone} tamanho={20} /><span>{texto}</span></button>
-          ))}
-        </div>
-      ) : <p style={NOTA}>{parcelada ? `Parcelada em ${base.conta.parcelas}${base.ocorrencia ? `. Esta é a ${base.ocorrencia.parcela}ª.` : '.'}` : variavel ? 'Todo mês. O valor muda.' : 'Todo mês, com o mesmo valor.'}</p>}
+      {editando && <p style={NOTA}>{parcelada ? `Parcelada em ${base.conta.parcelas}${base.ocorrencia ? `. Esta é a ${base.ocorrencia.parcela}ª.` : '.'}` : variavel ? 'Todo mês. O valor muda.' : 'Todo mês, com o mesmo valor.'}</p>}
 
       <div>
         <label htmlFor="nome-da-conta" style={{ ...ROTULO, display: 'block' }}>O que é?</label>
@@ -765,7 +772,7 @@ function ContaDaCasa(props) {
 
   const soODia = editando && mudancas?.soODia;
   const doPe = <><strong role="status" style={{ fontWeight: 700, color: T.text }}>{soODia && textoDoDiaNovo({ meses: retrato.meses })}</strong>{!soODia && fraseDaConta({ descricao: v.descricao, dia: v.dia, variavel, parcelada })}</>;
-  const rotuloDeSalvar = editando ? 'Salvar alterações' : 'Salvar conta';
+  const rotuloDeSalvar = editando ? 'Salvar alterações' : 'Salvar na Casa';
   const enviando = !['quando', 'encerrar'].includes(janela.passo) && envio.enviando && 'Salvando…';
   const pergunta = janela.passo === 'sair' && (
     <PerguntaDeSaida texto={editando ? 'Descartar as alterações?' : 'Descartar esta conta?'} emJanela={!emTela} role="alert">
@@ -785,7 +792,7 @@ function ContaDaCasa(props) {
       <div className="fade-in" style={{ flex: 1, minHeight: '100%', display: 'flex', flexDirection: 'column' }}>
         {pergunta && <div style={{ position: 'sticky', top: 0, zIndex: 3 }}>{pergunta}</div>}
         <Moldura>
-          <TituloNoPapel titulo="Conta da casa" tituloRef={tituloRef} onVoltar={sair} />
+          <TituloNoPapel titulo="Conta da casa" tituloRef={tituloRef} onVoltar={sair} junto={Boolean(chaveDoTipo)} noLugar={chaveDoTipo} />
           <Card style={{ ...FOLHA, padding: 20 }}>{campos}</Card>
           {resumo && <div style={{ marginTop: 16 }}>{resumo}</div>}
         </Moldura>
@@ -798,7 +805,7 @@ function ContaDaCasa(props) {
   }
   return (
     <>
-      <Janela titulo="Conta da casa" largura={duas ? 920 : 560} onFechar={sair} abaixo={pergunta} rodape={
+      <Janela titulo="Conta da casa" aoLado={chaveDoTipo} largura={duas ? 920 : 560} onFechar={sair} abaixo={pergunta} rodape={
         <>
           {!janela.passo && <Recado recado={recado} id="motivo-da-conta" />}
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: '8px 16px' }}>

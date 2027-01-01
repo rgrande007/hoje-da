@@ -45,6 +45,22 @@ export function CampoDaMeta({ rotulo, ajuda, valor, onMudar, focoInicial }) {
   );
 }
 
+// Como o gasto entra. A mesma chave, no mesmo lugar, em quem lança uma vez e em quem cria uma conta: trocar não faz procurar nada.
+const TIPOS = [['vez', 'Uma vez'], ['mes', 'Todo mês'], ['parcelada', 'Parcelada']];
+export function TipoDoGasto({ tipo, comUmaVez = true, desligado = false, onMudar }) {
+  const { largura } = useLayout();
+  return (
+    <div role="group" aria-label="Como este gasto entra" style={{ display: 'flex', flexWrap: 'wrap', padding: 2, borderRadius: T.rM, background: T.trilhoDaChave }}>
+      {TIPOS.filter(([id]) => comUmaVez || id !== 'vez').map(([id, texto]) => (
+        <button key={id} type="button" data-escolha aria-pressed={tipo === id} aria-disabled={desligado || undefined} onClick={() => { if (!desligado) onMudar(id); }} style={{
+          flex: '1 1 0', minWidth: 'max-content', minHeight: T.toque, padding: largura < 360 ? '4px' : '4px 12px', border: 'none', borderRadius: T.rM, background: tipo === id ? T.marcaTexto : 'none', color: tipo === id ? '#FFFFFF' : T.text,
+          fontFamily: T.font, fontSize: T.fTexto, fontWeight: 700, lineHeight: 1.25, cursor: desligado ? 'default' : 'pointer', outlineOffset: -4,
+        }}>{texto}</button>
+      ))}
+    </div>
+  );
+}
+
 // Um dia do mês, de 1 a 28. No limite o botão continua no lugar e com o foco.
 export function DiaDoMes({ rotulo, dia, onMudar }) {
   const botao = (nome, novo, icone) => {

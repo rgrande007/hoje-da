@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  altoDasContas, comecoDaConta, contasNosDias, contasPorPessoa, saemDepois, textoDoDiaNovo, contasAtivas, dadosDaConta, faltaNaConta, fraseDaConta, mudancasDaConta, textosDeEncerrar, textosDeNaoTeve, textosDaParcela, textosDeQuandoVale, valoresDaConta,
+  altoDasContas, comecoDaConta, contasNosDias, contasPorPessoa, saemDepois, textoDoDiaNovo, contasAtivas, dadosDaConta, faltaNaConta, fraseDaConta, mudancasDaConta, textosDeEncerrar, textosDeNaoTeve, textosDaParcela, textosDeQuandoVale, valoresDaConta, aVistaDe, contasDoMes, parceladasDoMes, todoMes,
 } from '../src/dados/regrasCasa.js';
 
 const limpo = v => JSON.parse(JSON.stringify(v).replaceAll('\u00a0', ' '));
@@ -23,6 +23,53 @@ test('contas ativas: pelo dia, sem a encerrada nem a parcelada que acabou', () =
     conta({ descricao: 'Geladeira', dia: 8, parcelas: 10, parcela_inicial: 3 }), conta({ descricao: 'Acabou', parcelas: 2, parcela_inicial: 2 }), conta({ descricao: 'Depois', dia: 20, primeira_competencia: '2027-06' })];
   assert.deepEqual(contasAtivas({ contas, mes: MAIO }).map(c => `${c.conta.descricao}: ${c.linha}`),
     ['Aluguel: Dia 5', 'Geladeira: Dia 8, parcela 4 de 10', 'Luz: Dia 12, muda todo mês', 'Depois: Dia 20']);
+});
+
+test('"Todo mês": falta preencher, depois as próximas, depois as que entraram, da mais nova para a mais antiga; parcela fica de fora', () => {
+  const o = (id, dia, valor, r) => ({ id, dia: `2027-04-${dia}`, previsto_centavos: valor, variavel: false, parcela: null, dispensada: false, ...r });
+  const ocorrencias = [o('aluguel', '05', 180000), o('internet', '10', 11990), o('luz', '12', 16000, { variavel: true }), o('geladeira', '20', 32000, { parcela: 4 }), o('agua', '25', 9000, { variavel: true }), o('faxina', '28', 20000), o('fora', '29', 1, { dispensada: true })];
+  const lancamentos = [{ id: 1, ocorrencia_id: 'aluguel', valor_centavos: 180000 }, { id: 2, ocorrencia_id: 'internet', valor_centavos: 12500 }];
+  const r = todoMes(contasDoMes({ ocorrencias, lancamentos, hoje: '2027-04-13' }));
+  assert.deepEqual(r.linhas.map(l => [l.id, l.falta, Boolean(l.lancamento)]), [['luz', true, false], ['agua', false, false], ['faxina', false, false], ['internet', false, true], ['aluguel', false, true]]);
+  assert.equal(r.total, 180000 + 12500 + 16000 + 9000 + 20000); // o que entrou vale pelo que veio, não pelo previsto
+  assert.deepEqual(todoMes(contasDoMes({ ocorrencias: [], lancamentos: [], hoje: '2027-04-13' })), { linhas: [], total: 0 });
+});
+
+test('parceladas do mês: a parcela de agora, quando termina e quanto falta', () => {
+  const geladeira = conta({ id: 'g', descricao: 'Geladeira', dia: 8, quem_paga: 'a', parcelas: 10, parcela_inicial: 3, valor_centavos: 32000 }); // a 3ª em abril, a 10ª em novembro
+  const vez = (id, mes, parcela, r) => ({ id, conta_id: 'g', mes_id: mes, competencia: mes === 'abril' ? '2027-04' : '2027-05', dia: mes === 'abril' ? '2027-04-08' : '2027-05-08', descricao: 'Geladeira', categoria: 'casa', quem_paga: 'a', previsto_centavos: 32000, parcela, dispensada: false, ...r });
+  const maio = { id: 'maio', ...MAIO }, abril = { id: 'abril', ...ABRIL };
+  const em = (mes, lancamentos, contas = [geladeira], ocorrencias = [vez('o3', 'abril', 3), vez('o4', 'maio', 4)]) => parceladasDoMes({ contas, ocorrencias, lancamentos, mes });
+  const l = (id, valor = 32000) => ({ ocorrencia_id: id, valor_centavos: valor, pago_por: 'b' });
+  const [g] = em(maio, [l('o3')]).lista;
+  assert.deepEqual([g.id, g.parcela, g.parcelas, g.valor, g.entrou, g.falta, g.quando, g.texto, g.quem], ['o4', 4, 10, 32000, false, 7 * 32000, 'Termina em novembro', 'Parcela 4 de 10', 'a']);
+  const [depois] = em(maio, [l('o3'), l('o4', 32100)]).lista;
+  assert.deepEqual([depois.valor, depois.entrou, depois.falta, depois.quem], [32100, true, 6 * 32000, 'b']); // a que entrou não falta mais
+  assert.equal(em(maio, [l('o4', 32100)]).total, 32100);
+  assert.equal(em(abril, [l('o3'), l('o4')]).lista[0].falta, 6 * 32000); // olhando abril, a de maio já entrou também
+  // um ano adiante, o ano é dito
+  assert.equal(em(maio, [], [{ ...geladeira, parcelas: 12, parcela_inicial: 1 }], [vez('o', 'maio', 2)]).lista[0].quando, 'Termina em março de 2028');
+});
+
+test('parceladas do mês: a última, a que ainda vai começar, a encerrada e a que não teve', () => {
+  const maio = { id: 'maio', ...MAIO };
+  const c = r => conta({ id: 'c', descricao: 'Sofá', dia: 10, quem_paga: 'a', parcelas: 3, valor_centavos: 5000, primeira_competencia: '2027-03', ...r });
+  const o = (parcela, r) => ({ id: 'o', conta_id: 'c', mes_id: 'maio', competencia: '2027-05', dia: '2027-05-10', descricao: 'Sofá', categoria: 'casa', quem_paga: 'a', previsto_centavos: 5000, parcela, dispensada: false, ...r });
+  const um = (contas, ocorrencias = [], lancamentos = []) => parceladasDoMes({ contas, ocorrencias, lancamentos, mes: maio }).lista.map(x => [x.feitas, x.parcela, x.quando, x.texto, x.falta]);
+  assert.deepEqual(um([c()], [o(3)]), [[2, 3, 'Última parcela', 'Parcela 3 de 3', 5000]]);
+  assert.deepEqual(um([c()], [o(3)], [{ ocorrencia_id: 'o', valor_centavos: 5000, pago_por: 'a' }]), [[2, 3, 'Última parcela', 'Parcela 3 de 3', 0]]);
+  assert.deepEqual(um([c({ primeira_competencia: '2027-06' })]), [[0, null, 'Começa em junho', '3 parcelas', 15000]]);
+  assert.deepEqual(um([c({ primeira_competencia: '2027-06', parcela_inicial: 2 })]), [[1, null, 'Começa em junho', 'Faltam 2 de 3', 10000]]);
+  assert.deepEqual(um([c({ primeira_competencia: '2027-01' })]), []); // acabou em março
+  assert.deepEqual(um([c({ parcelas: 6, ultima_competencia: '2027-04' })]), []); // encerrada
+  assert.deepEqual(um([c({ parcelas: 6 })], [o(3, { dispensada: true })]), [[3, null, 'Continua em junho', 'Faltam 3 de 6', 15000]]); // neste mês não teve
+  assert.deepEqual(um([c({ parcelas: null })]), []);
+  const dois = parceladasDoMes({ contas: [c({ primeira_competencia: '2027-06' }), c({ id: 'd', descricao: 'Fogão' })], ocorrencias: [{ ...o(3), id: 'x', conta_id: 'd' }], lancamentos: [], mes: maio });
+  assert.deepEqual([dois.lista.map(x => x.conta), dois.total], [['d', 'c'], 5000]); // as deste mês primeiro, e só elas somam
+});
+
+test('quantas linhas à vista: nunca esconde uma só', () => {
+  assert.deepEqual([0, 3, 4, 5, 6, 12].map(n => aVistaDe(n, 4)), [0, 3, 4, 5, 4, 4]);
 });
 
 test('conta nova: começa neste mês, e só pergunta quando o dia já passou', () => {

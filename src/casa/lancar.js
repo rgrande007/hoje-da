@@ -26,6 +26,12 @@ export function porQueNaoMeu({ item, uid, ciclo }) {
   return item.pago_por === uid ? null : 'Só quem pagou pode mudar este gasto para o Meu.';
 }
 
+// O botão que desbloqueia o Meu, ou null: só quando o que falta é o ciclo.
+export function paraUsarOMeu({ item, uid, ciclo }) {
+  if (!porQueNaoMeu({ item, uid, ciclo }) || porQueNaoMeu({ item, uid, ciclo: 'aberto' })) return null;
+  return ciclo === 'terminou' ? 'Começar o próximo ciclo' : 'Começar meu ciclo';
+}
+
 // A última área que a pessoa escolheu em cada categoria.
 export function lerAprendidas(armazenamento, chave) {
   try {
