@@ -93,6 +93,19 @@ test('trazer dados e modo de uso nunca passam na frente do login, da recusa ou d
   }
 });
 
+test('convite guardado: aparece depois do login e antes do modo de uso, e nunca passa na frente da recusa', () => {
+  const tela = resto => decidirTela({ uid, sessaoLida: true, situacao: 'liberado', temCache: true, convite: true, ...resto });
+  assert.equal(tela({ uid: undefined }), 'login');
+  assert.equal(tela({ situacao: 'negado' }), 'negado');
+  assert.equal(tela({ temCache: false, situacao: undefined }), 'espera');
+  assert.equal(tela({ temCache: false, situacao: 'erro' }), 'semServidor');
+  for (const modo of ['nenhum', 'desconhecido', 'so_eu', 'com_outra_pessoa']) assert.equal(tela({ modo }), 'convite', modo);
+  assert.equal(tela({ noApp: true }), 'convite');                    // colado em "Tenho um convite"
+  assert.equal(tela({ oferta: SOZINHA, modo: 'nenhum' }), 'trazer'); // primeiro os dados que já estavam no aparelho
+  assert.equal(tela({ oferta: NO_MENU }), 'convite');
+  assert.equal(tela({ convite: false, modo: 'nenhum' }), 'modo');
+});
+
 test('situação desconhecida não abre o app sem cache', () => {
   assert.equal(decidirTela({ uid, sessaoLida: true, situacao: 'outra', temCache: false }), 'semServidor');
 });

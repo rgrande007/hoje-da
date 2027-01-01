@@ -79,6 +79,8 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
   let avisos = [];       // o que outro aparelho mudou antes e a pessoa ainda não soube (ver explicar, em sincronizar.js)
   let ultimo = null;     // { de, para }: o último estado registrado e o que ele virou
   let trocados = [];     // ciclos que entraram na conta com outro id, até o download trazer esse id
+  let foram = [];        // os que já são da Casa, até o aparelho deixar de mostrá-los
+  let perguntarACasa = null; // ver usarACasa
   const jaVistos = new Set(); // os ciclos que o app já mostrou nesta aba
   let baixadoEm = -Infinity; // quando a conta foi conferida pela última vez
 
@@ -178,10 +180,11 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
   // Devolve o erro, ou null se a fila esvaziou (ou só tem operações adiadas).
   async function enviar({ silencioso } = {}) {
     try {
-      envio = comTrava(async () => { await fila.assentar(); return enviarFila(api, fila, uid); });
-      const { erro, avisos: novos, trocados: outros } = await envio;
+      envio = comTrava(async () => { await fila.assentar(); return enviarFila(api, fila, uid, perguntarACasa); });
+      const { erro, avisos: novos, trocados: outros, foram: daCasa } = await envio;
       erroDeEnvio = erro ?? null;
       if (outros) { trocados = [...trocados, ...outros]; perdido = true; }
+      if (daCasa) { foram = [...foram, ...daCasa]; perdido = true; }
       if (novos) { avisos = [...avisos, ...novos]; perdido = true; } // o aparelho está atrasado: baixa de novo
     } catch (erro) {
       erroDeEnvio = erro;
@@ -222,19 +225,23 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
     return !calcularOperacoes(antes, agora).length;
   }
 
+  // Sem o download: o que já dá para mostrar. O que outra aba anotou, e sem o que já é da Casa.
+  function semBaixar(erro) {
+    const junto = naoAnotado || (baixado && !deOutraAba) ? base : aplicarFila(semOsQueForam(base), fila.ler(), uid);
+    if (junto === base) return { estado: null, erro };
+    baixado = junto;
+    deOutraAba = true;
+    return { estado: junto, erro };
+  }
+  const semOsQueForam = estado => (estado?.transacoes?.some(t => foram.includes(t.id)) ? { ...estado, transacoes: estado.transacoes.filter(t => !foram.includes(t.id)) } : estado);
+
   async function rodar(silencioso, leve) {
     if (naoAnotado) registrar(naoAnotado);
     if (naoAnotado) return { estado: null, erro: erroDeEnvio };
     leve &&= Boolean(base) && baixou && !perdido && !consertoGuardado.ler();
     perdido = false; // se o envio ou o download falhar, não insiste sozinho
     const erro = await enviar({ silencioso });
-    if (erro) { // sem internet, mostra ao menos o que outra aba anotou
-      const junto = naoAnotado || (baixado && !deOutraAba) ? base : aplicarFila(base, fila.ler(), uid);
-      if (junto === base) return { estado: null, erro };
-      baixado = junto;
-      deOutraAba = true;
-      return { estado: junto, erro };
-    }
+    if (erro) return semBaixar(erro);
     if (leve && !perdido) {
       try {
         const antes = base;
@@ -256,10 +263,11 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
       novo = manterPreferencias(antes, manterIgnorados(antes, daConta), fila.ler());
     } catch (erro) {
       if (!silencioso && erro.code === SEM_PERMISSAO) aoRecusar();
-      return { estado: null, erro };
+      return foram.length ? semBaixar(erro) : { estado: null, erro };
     }
     if (base !== antes || naoAnotado || fila.ler().some(op => !op.adiada)) { perdido = true; return { estado: null }; }
     if (antes?.configurado && juntados.has(antes.cicloId)) avisos = [...avisos, { tipo: 'iniciado', tabela: 'ciclos', linha: { id: antes.cicloId } }];
+    foram = [];
     if (antes && !calcularOperacoes(antes, novo).length) { baixou = true; return { estado: null }; }
     baixado = novo;
     deOutraAba = false;
@@ -397,6 +405,23 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
       avisar();
       return junto;
     },
+    // A conta já mudou por outro caminho: um gasto foi para a Casa, ou voltou dela. `mudar` faz o mesmo aqui sem virar operação,
+    // que chegaria atrasada e desfaria o que outro aparelho fez depois. Devolve o estado novo, que quem chama precisa mostrar,
+    // ou null se `estado` ainda não foi anotado.
+    mudarSemEnviar(estado, mudar) {
+      if (naoAnotado || (estado !== doApp && estado !== base)) return null;
+      const novo = mudar(base);
+      if (novo === base) return base;
+      foram = foram.filter(id => !novo.transacoes?.some(t => t.id === id)); // voltou para o Meu
+      baixado = null;
+      perdido = true; // o download confere
+      assumir(novo);
+      avisar();
+      return novo;
+    },
+    // `fn(ids)`: dos lançamentos, os que são ou foram da Casa, ou nulo se a pessoa não tem casa (`quais`, em casaSync.js). Só é chamada
+    // quando o banco recusa um gasto novo por já existir, ou quando uma edição não acha o lançamento.
+    usarACasa(fn) { perguntarACasa = fn; },
     // O estado do banco só pode entrar no lugar de um estado já anotado.
     podeSubstituir: estado => estado === base && !naoAnotado,
     // Evento `storage`: verdadeiro se outra aba anotou algo na fila.
@@ -411,13 +436,23 @@ export function criarSincronizador({ api, armazenamento, uid, aoRecusar = () => 
     },
     // A conta mudou por fora da fila (uma importação que parou no meio): precisa ser baixada de novo.
     esquecerDownload() { baixou = false; },
-    // Quantos lançamentos ficam só no aparelho, se a pessoa ainda não foi avisada deste número; senão, 0.
-    novosIgnorados() {
+    // Quantos lançamentos ficam só no aparelho, se a pessoa ainda não foi avisada deste número; senão, 0. Só informa: quem mostra o
+    // aviso chama `ignoradosVistos(n)` quando ele termina. Fechado antes disso, ele volta.
+    ignoradosPorDizer() {
       const { ignorados } = calcularSituacao();
       if (ignorados === (ignoradosAvisados ?? (Number(lembrado(chaveIgnorados(uid))) || 0))) return 0;
-      ignoradosAvisados = ignorados;
-      lembrar(chaveIgnorados(uid), String(ignorados));
+      if (!ignorados) this.ignoradosVistos(0); // nada a dizer, e se voltarem a existir é aviso novo
       return ignorados;
+    },
+    ignoradosVistos(n) {
+      ignoradosAvisados = n;
+      lembrar(chaveIgnorados(uid), String(n));
+    },
+    // Os dois de uma vez, como o App ainda usa: o aviso conta como visto antes de aparecer.
+    novosIgnorados() {
+      const n = this.ignoradosPorDizer();
+      if (n) this.ignoradosVistos(n);
+      return n;
     },
     situacao: () => (retrato ??= calcularSituacao()),
     porEnviar: () => Boolean(naoAnotado) || fila.ler().some(op => !op.adiada), // lida na hora: conta também o que outra aba acabou de anotar
@@ -514,10 +549,13 @@ export const avisoDeIgnorados = n => n === 1
 
 // `avisos`: ver explicar, em sincronizar.js. Um texto só, ou null.
 export function avisoDoOutroAparelho(avisos) {
-  const apagados = new Map(avisos.filter(a => a.tabela === 'lancamentos').map(a => [a.linha.id, a.linha]));
+  const deLancamentos = tipo => new Map(avisos.filter(a => a.tabela === 'lancamentos' && a.tipo === tipo).map(a => [a.linha.id, a.linha]));
+  const apagados = deLancamentos('apagado'), naCasa = deLancamentos('na_casa');
   const doCiclo = tipo => avisos.some(a => a.tabela === 'ciclos' && a.tipo === tipo);
-  const [{ descricao } = {}] = apagados.values();
+  const [{ descricao } = {}] = apagados.values(), [{ descricao: daCasa } = {}] = naCasa.values();
   return [
+    naCasa.size === 1 && `${daCasa ? `“${daCasa}”` : 'Este gasto'} já tinha ido para a Casa em outro aparelho. A sua mudança não foi salva.`,
+    naCasa.size > 1 && `${naCasa.size} gastos já tinham ido para a Casa em outro aparelho. As suas mudanças neles não foram salvas.`,
     apagados.size === 1 && `${descricao ? `“${descricao}”` : 'Este lançamento'} já tinha sido apagado em outro aparelho. A sua mudança não foi salva.`,
     apagados.size > 1 && `${apagados.size} lançamentos já tinham sido apagados em outro aparelho. As suas mudanças neles não foram salvas.`,
     doCiclo('encerrado') && 'Este ciclo já tinha sido encerrado em outro aparelho. A sua mudança nele não foi salva.',

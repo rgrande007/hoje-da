@@ -1,12 +1,14 @@
 'use strict';
-// Carrega declarações de nível superior de src/main.jsx para que os testes rodem
-// o código REAL do app (e não uma cópia).
+// Carrega declarações de nível superior do app (src/tokens.js, src/base.jsx e src/main.jsx) para que os testes rodem
+// o código REAL (e não uma cópia).
 // Só funciona para declarações sem JSX (funções puras, constantes).
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SCRIPT = '\n' + fs.readFileSync(path.join(__dirname, '..', 'src', 'main.jsx'), 'utf8');
+// Os três arquivos como um só, na ordem em que o navegador os lê, sem o `export` das declarações.
+const SCRIPT = '\n' + ['tokens.js', 'base.jsx', 'main.jsx'].map(nome => fs.readFileSync(path.join(__dirname, '..', 'src', nome), 'utf8')).join('\n')
+  .replace(/^export (?=(?:const|let|function|async|class) )/gm, '');
 
 const PARES = { '(': ')', '[': ']', '{': '}' };
 

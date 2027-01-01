@@ -1,6 +1,8 @@
 // Chaves do armazenamento local por pessoa (src/dados/cache.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { memoria } from './apoio-sync.mjs';
+import { chaveAreas, chaveCasa, chaveConviteCriado, chaveFilaCasa, chaveRecusaCasa, chaveSaiu } from '../src/dados/casaChaves.js';
 import { apagarCopia, CHAVE_SESSAO, chaveBase, chaveEstado, chaveFila, chaveIgnorados, chaveOrdem, guardarOrdem, lerOrdens, usuarioSalvo } from '../src/dados/cache.js';
 
 const A = '00000000-0000-4000-8000-00000000000a';
@@ -39,13 +41,22 @@ test('usuarioSalvo devolve null sem sessão, com texto ilegível ou sem armazena
 test('apagarCopia leva estado, fila e base da pessoa, e só dela', () => {
   const sobra = [chaveEstado(B), chaveFila(B), chaveFila(B) + ':0001:x', chaveBase(B), chaveIgnorados(B), CHAVE_SESSAO, 'orcamento_diario_v6'];
   const dados = new Map([chaveEstado(A), chaveFila(A), chaveFila(A) + '_corrompida', chaveFila(A) + ':0001:x', chaveBase(A), chaveIgnorados(A), ...sobra].map(k => [k, 'x']));
-  apagarCopia({ removeItem: k => dados.delete(k), key: i => [...dados.keys()][i], get length() { return dados.size; } }, A);
-  assert.deepEqual([...dados.keys()], sobra);
+  apagarCopia({ getItem: k => dados.get(k) ?? null, setItem: (k, v) => dados.set(k, v), removeItem: k => dados.delete(k), key: i => [...dados.keys()][i], get length() { return dados.size; } }, A);
+  assert.deepEqual([...dados.keys()].filter(k => k !== chaveSaiu(A)), sobra);
+});
+
+test('apagarCopia leva também o que é da Casa desta pessoa, inclusive lançamentos por enviar', () => {
+  const daCasa = uid => [chaveCasa(uid), chaveFilaCasa(uid) + '_1', chaveRecusaCasa(uid) + '_1', chaveAreas(uid), chaveConviteCriado(uid)];
+  const arm = memoria();
+  for (const chave of [...daCasa(A), ...daCasa(B)]) arm.setItem(chave, 'x');
+  apagarCopia(arm, A);
+  for (const chave of daCasa(A)) assert.equal(arm.getItem(chave), null, chave);
+  for (const chave of daCasa(B)) assert.equal(arm.getItem(chave), 'x', chave);
 });
 
 test('ordem dos cartões: uma por pessoa e uma sem login, por formato, e só neste aparelho', () => {
   const dados = new Map();
-  const aparelho = { getItem: k => dados.get(k) ?? null, setItem: (k, v) => dados.set(k, v), removeItem: k => dados.delete(k) };
+  const aparelho = { getItem: k => dados.get(k) ?? null, setItem: (k, v) => dados.set(k, v), removeItem: k => dados.delete(k), key: i => [...dados.keys()][i], get length() { return dados.size; } };
   assert.equal(new Set([chaveOrdem(A), chaveOrdem(B), chaveOrdem(null)]).size, 3);
   assert.ok([chaveOrdem(A), chaveOrdem(null)].every(k => k.startsWith('hd_ordem')));
   assert.equal(guardarOrdem(aparelho, A, 'largo', ['a']), true);

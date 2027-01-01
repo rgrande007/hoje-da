@@ -87,6 +87,9 @@ dialog.janela :is(button, input, [role="button"]) { scroll-margin: 8px 0; }
 
 /* Foco visível para quem navega por teclado (o toque não mostra o contorno) */
 :focus-visible { outline: 3px solid #5464CE; outline-offset: 2px; border-radius: 12px; }
+/* O título que recebe o foco ao abrir a tela não é um controle, e não se chega nele pelo Tab: sem contorno, como nas telas de entrada.
+   Só para quem tem uma Casa: sem ela, o app fica como sempre foi. */
+[data-casa] h1[tabindex="-1"]:focus-visible { outline: none; }
 /* Campo de texto com moldura (o valor do lançamento): um contorno só, em volta da moldura */
 .campo:focus-within { outline: 3px solid #5464CE; outline-offset: 2px; }
 .campo .campo-interno:focus-visible { outline: none; }
@@ -114,6 +117,8 @@ dialog.janela :is(button, input, [role="button"]) { scroll-margin: 8px 0; }
 
 /* Rótulos presos ao desenho de um gráfico: ampliados pelo aparelho, cairiam uns sobre os outros. O balão e a legenda crescem. */
 .no-grafico { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* Com a Casa, a barra de baixo tem cinco botões: ampliados, os nomes ficariam uns sobre os outros em 320 px */
+.cinco-na-barra { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* O valor do ciclo já é grande: com a letra ampliada cresce só até caber em 320 px */
 .valor-do-ciclo { -webkit-text-size-adjust: 140%; text-size-adjust: 140%; }
 

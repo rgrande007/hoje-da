@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { SCRIPT, carregar, dateFixa } = require('./extrair');
 
-const NOMES = ['T', 'fmt', 'fmtDate', 'diaCurto', 'fmtDateKey', 'diaDoApp', 'hojeDoApp', 'inicioDoCiclo', 'fmtDateLabel', 'temHoraReal', 'contar', 'emCentavos', 'GRUPOS', 'CATS', 'getCat', 'janelaDoCiclo', 'lancamentosDoCiclo',
+const NOMES = ['T', 'fmt', 'fmtDate', 'diaCurto', 'fmtDateKey', 'diaDoApp', 'hojeDoApp', 'inicioDoCiclo', 'fmtDateLabel', 'temHoraReal', 'contar', 'emCentavos', 'GRUPOS', 'CATS', 'CATS_NOVAS', 'getCat', 'janelaDoCiclo', 'lancamentosDoCiclo',
   'calcStats', 'temPrevisao', 'projecaoMargem', 'usoDoCiclo', 'contaDoDia', 'partesDoUso', 'pedacosDoUso', 'grupoDaCategoria', 'contaDoPlanejado', 'gastosPorCategoria', 'gastosPorGrupo', 'porcentagem', 'porcentagensDosGrupos', 'categoriasDoFechamento', 'porcentagensDoFechamento', 'porcentagensDaLista',
   'contaDoFechamento', 'semanaDoCiclo', 'somarDias', 'diasEntre', 'ultimoDiaDoCiclo', 'gastosDoArquivado', 'cicloAnteriorResumido', 'gastosPorDia', 'pontosDoAcumulado', 'desenhoDoCiclo', 'passouDaCota', 'resumoDoDia', 'preferenciasDe', 'arquivarCiclo', 'estadoNovoCiclo', 'estadoIniciado',
   'comLancamentosDepoisDoFim', 'quantosFicamFora', 'periodoDoAtalho', 'textoDoDiaDoCiclo', 'textoDosDiasRestantes', 'fimDoCiclo', 'escalaDaSemana', 'eixoDosDias'];

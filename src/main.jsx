@@ -1,206 +1,50 @@
 import React from 'react';
-import { createPortal, flushSync } from 'react-dom';
+import { flushSync } from 'react-dom';
 import ReactDOM from 'react-dom/client';
+import {
+  AnelDoBotao, Avatar, AvisoAtual, BalaoDoDia, BarraDoDia, BOTAO_CONTINUAR, BOTAO_DA_PERGUNTA, BOTAO_DE_CARTAO, BOTAO_DESCARTAR, BotaoDaConta,
+  BotaoDeAviso, BotaoDeJanela, CABECALHO_PRESO, CabecalhoDaFolha, CampoDeValor, CampoDoPlanejado, cantosDaParte, Card, CartaoDeAviso, CATS,
+  ColunaEscolhida, combinaComBusca, comSinal, contaDoPlanejado, contar, corDoDinheiro, corDoSaldo, dataEditadaISO, dataLancamentoISO, diaCurto,
+  diaDaLista, diaNoPonto, diaPorExtenso, diasEntre, DICA_DO_BALAO, Dinheiro, eixoDosDias, emCentavos, emDuasPartes, entrouDeUmaVez, escalaDaSemana,
+  EtiquetaDeEstado, FaixaDaFolha, Flutua, fmt, fmtDate, fmtDateKey, fmtDateLabel, fmtTime, focoDoElemento, gastosPorCategoria, gastosPorGrupo, getCat,
+  getStatusDiario, grupoDaCategoria, GRUPOS, haptic, hojeDoApp, Icone, Janela, LegendaDoGrafico, lerPreferencia, LINK_DE_CARTAO, maioresGastos,
+  MoneyInput, NativeDatePicker, novoId, NumeroGrande, parseValorBR, parteDaBarra, passouDaCota, PerguntaDeSaida, porcentagem, porcentagensDosGrupos,
+  ROTULO_DE_CAMPO, rotulosAoLado, rotulosDasLinhas, ScreenHeader, semFoco, semMais, Snackbar, SO_PARA_LEITOR, somaDaLista, somarDias, tamanhoDoNumeroGrande,
+  teclaDoValor, temHoraReal, TEMPO_AVISO_COM_ACAO, textoDaSoma, textoDoPlanejado, textoDoResumo, TituloNoPapel, useAlturaLivre, useDiaDoApp,
+  useDiaEscolhido, useLarguraNaTela, useLayout, useSegurarSaida, useUmaVez, VALOR_EM_COLUNA, valorDeTexto,
+} from './base.jsx';
+import { AjustesDaCasa } from './casa/AjustesDaCasa.jsx';
+import { contaEmTela, Contas, ContasQueSeRepetem, JanelasDasContas } from './casa/Contas.jsx';
+import { JanelaConvidar, lerConviteCriado, TelaConvite } from './casa/Convite.jsx';
+import { EscolherMes, FechamentoDoMes } from './casa/FechamentoDoMes.jsx';
+import { AltoDaAba, AnaliseDaCasa, HistoricoDaCasa } from './casa/HistoricoEAnalise.jsx';
+import { aprenderArea, criarLadoDoMeu, criarLancador, itemDaCasa, itemMeu, lerAprendidas, OS_DOIS, semOItem, semOsDaCasa } from './casa/lancar.js';
+import { mesNaTela } from './casa/mesDaCasa.js';
+import { useConectado } from './casa/MesDaCasa.jsx';
+import { corDaPessoa, pessoasDaCasa } from './casa/Pessoas.jsx';
+import { PlanejarACasa } from './casa/PlanejarACasa.jsx';
+import { textoDaSaida } from './casa/saida.js';
+import { TelaCasa } from './casa/TelaCasa.jsx';
+import { JanelaExcluirDaCasa, TelaLancar } from './casa/TelaLancar.jsx';
 import { criarApi, dadosDaConta, entrarComGoogle, sair, verificarAcesso } from './dados/api.js';
 import { criarAtualizacao } from './dados/atualizacao.js';
 import { apagarCopia, chaveEstado, chaveFila, chaveImportando, guardarOrdem, lerOrdens, usuarioSalvo } from './dados/cache.js';
+import { casaGuardada, dadosDaCopia, lerCasaParaCopia, montarCopia, textoDaCasaNaCopia, textoDaCopiaGuardada } from './dados/copiaCasa.js';
+import { chaveAreas, chaveCasa, chaveFilaCasa, limparCasaDeQuemSaiu, saiuDaCasa, soltarConviteCriado, tirarCopiasDeOutros } from './dados/casaChaves.js';
+import { contarFilaDaCasa, sairDaCasa } from './dados/casaFila.js';
+import { acompanhar, criarCasaSync, ouvirSinalDe, retratoComFila } from './dados/casaSync.js';
+import { concluirEntrada, conviteGuardado, entrarPeloConvite, esquecerConvite, esquecerTentativa, lerQuemConvidou, pessoaParaCasa, receberConvite } from './dados/conviteRecebido.js';
 import { conferirAcesso, decidirTela, faltaBaixar, proximaSituacao } from './dados/portao.js';
 import { avisoAntesDeImportarBackup, avisoAntesDeTrocarCiclo, cicloAtualSeraEncerrado, desistirDeTrazer, lembrarModo, lerOferta, modoLembrado, podeDesistir, pularImportacao, salvarModo, textoDoErro, trazerDados } from './dados/primeiroAcesso.js';
+import { abasDe, CASA_LIGADA, casaRespondeu, casaVisivel } from './dados/recursos.js';
 import { conferirDeTemposEmTempos, avisoDeEnvio, avisoDeIgnorados, criarSincronizador, textoDoBloqueio } from './dados/sessaoSync.js';
+import { hojeDaCasa, textoDosQueJaEstao } from './dados/regrasCasa.js';
 import { prepararRestauracao } from './dados/sincronizar.js';
 import { supabase } from './dados/supabase.js';
 import { ContaAtual, EmDuasPartes, TelaEspera, TelaLogin, TelaSemAcessoAoServidor } from './telas/TelaLogin.jsx';
 import { TelaModoUso } from './telas/TelaModoUso.jsx';
 import { TelaTrazerDados } from './telas/TelaTrazerDados.jsx';
-// ─── Design tokens ────────────────────────────────────────────────────────────
-const T = {
-  // superfícies e texto. `fundo` fica atrás de tudo e não rola: o papel, com o gradiente claro no alto. A folha é lisa.
-  // `ceu`: a cor lisa do primeiro pixel do fundo, a mesma da barra do sistema, da abertura e do app instalado.
-  // No celular o fundo começa nela e só então abre no gradiente (`--alto`, em estilos.css): não há risco entre a barra e a tela
-  bg: '#F5F0EF', ceu: '#C3C6F6', bgAlt: '#F1EBEC', bgSuave: '#FBF8F8', card: '#FFFFFF', sep: '#EAE3E2', borda: '#DDD2D2', trilhoDaBarra: '#E4DEE4',
-  text: '#1E2247', textSec: '#5F5B70', textTer: '#5F5B70', campo: '#8D8799', // `campo`: contorno de campo e chão de gráfico
-  // marca: ação principal, item ativo, links, foco
-  marca: '#5464CE', marcaTexto: '#4250B4', marcaClara: '#EEF0FF', marcaMedia: '#838CE0', tinta: '#29327B',
-  acento: '#D36C73', avisoFundo: '#1E2247', // `acento`: só o que passou da cota ou do planejado, num gráfico
-  lancar: '#D09A1C', lancarTexto: '#241800',
-  // dinheiro: verde entrou ou sobra, vermelho saiu, vinho faltou. Quem escolhe é corDoDinheiro ou corDoSaldo
-  greenText: '#1F7A4D', redText: '#C23B4B', vinho: '#A61E2E',
-  // estado, sempre com ícone e palavra (EtiquetaDeEstado). Verde, amarelo e vermelho são preenchimento; texto usa o tom "Text"
-  noPlano: '#4250B4', green: '#509F74', greenLight: '#E6F4EC', yellow: '#DFB965', yellowLight: '#FFEBD3', yellowText: '#8A4A00', red: '#D36C73', redLight: '#FDECEF',
-  // a margem dos dias anteriores: a faixa e a parte dela na barra
-  margem: '#FFE6A0', margemTexto: '#3F3100', margemBorda: '#A47E12',
-  margemUsada: 'repeating-linear-gradient(135deg, #FFE6A0 0 4px, #D9B23C 4px 6px)',
-  // gradientes: tokens à parte, nunca recebem transparência colada
-  fundo: 'var(--alto), radial-gradient(80% 640px at 0% 0, rgba(112,138,252,0.66) 0%, rgba(112,138,252,0) 100%), radial-gradient(80% 600px at 100% 0, rgba(186,132,244,0.56) 0%, rgba(186,132,244,0) 100%), #F5F0EF url(/papel.webp) 0 0 / 240px 240px',
-  fundoCheio: 'var(--alto), radial-gradient(80% 95% at 0% 0, rgba(118,142,250,0.62) 0%, rgba(118,142,250,0) 100%), radial-gradient(80% 95% at 100% 100%, rgba(186,132,244,0.55) 0%, rgba(186,132,244,0) 100%), #F5F0EF url(/papel.webp) 0 0 / 240px 240px', // telas de entrada
-  linkNoFundo: '#29327B', secNoFundo: '#1E2247', // texto direto sobre o fundo: `marcaTexto` e `textSec` não chegam a 4,5:1 ali
-  // atrás do número principal da tela, e só dele: o de todo dia e o de quando o dinheiro acabou. Texto branco sólido
-  gradFolha: 'radial-gradient(60% 90% at 100% 0%, rgba(255,170,190,0.12) 0%, rgba(255,170,190,0) 100%), linear-gradient(118deg, #3757CC 0%, #5A5AD4 50%, #814DC8 100%)',
-  gradFalta: 'linear-gradient(118deg, #7A1B45 0%, #A3234A 55%, #B5415A 100%)',
-  brilhoTopo: 'radial-gradient(44% 62% at 60% 0%, rgba(255,150,140,0.18) 0%, rgba(255,150,140,0) 100%)',
-  linhaNaCor: 'inset 0 -1px 0 rgba(255,255,255,0.22)',
-  picoteDaLista: 'radial-gradient(circle, #D6C9CC 1.9px, transparent 2.4px) 0 50% / 10px 6px round', // entre um dia e outro
-  // escala
-  rP: 12, rM: 16, rG: 20, rPilula: 999, rBarra: 7, rColuna: 6, rQuadro: 4, rEmenda: 2,
-  sombra: '0 0 0 1px rgba(60,50,110,0.07), 0 10px 24px -14px rgba(52,44,110,0.28)', sombraFolha: '0 0 0 1px rgba(60,50,110,0.07), 0 24px 40px -18px rgba(66,56,170,0.50)', // `sombraFolha`: só a folha principal
-  sombraAlta: '0 14px 36px rgba(15,23,42,0.20)',
-  contorno: 'inset 0 0 0 2px #4250B4', contornoDaBarra: 'inset 0 0 0 1.5px #5464CE', // botão secundário e escolhido
-  sombraLancar: '0 6px 12px -4px rgba(110,74,0,0.45)',
-  fNav: 13, fPeq: 14, fTexto: 16, fForte: 16, fTitulo: 18, fTela: 24, fNumero: 48, fMensagem: 64, pesoValor: 600, toque: 44, // `fMensagem`: a frase das telas de entrada no computador
-  // números grandes (NumeroGrande): o máximo de cada lugar; valor longo diminui até caber
-  nDia: 80, nDiaLargo: 96, nFechamento: 80, nPrevisao: 72, nPrevisaoLargo: 60, nPainel: 144, nValor: 56, nJanela: 52, nTotal: 44, nCabecalho: 36, nLista: 24,
-  nMoeda: '0.42em', nCentavos: '0.58em', // em parte do número: "R$" e o sinal; a vírgula e os centavos
-  font: "'Sofia Sans', 'Sofia Reserva', system-ui, sans-serif",
-  fonteNumero: "'Sofia Sans Condensed', 'Sofia Reserva Condensed', 'Sofia Sans', system-ui, sans-serif",
-  border: '1px solid #EAE3E2',
-};
-
-// Cor de preenchimento da marca → cor equivalente legível para texto.
-const COR_DE_TEXTO = {
-  [T.green]: T.greenText,
-  [T.red]: T.redText,
-  [T.yellow]: T.yellowText,
-  [T.marca]: T.marcaTexto,
-};
-const textoCor = c => COR_DE_TEXTO[c] || c;
-
-// A cor de um valor. Vale para o app inteiro, e nunca vai sozinha: `comSinal`, uma palavra ou um ícone diz o mesmo.
-// Dinheiro que entrou (> 0) ou saiu (< 0). Medida (cota, planejado, restante) não entra nem sai: fica em T.text, sem sinal.
-const corDoDinheiro = v => emCentavos(v) > 0 ? T.greenText : emCentavos(v) < 0 ? T.redText : T.text;
-// O que sobra (> 0) ou falta (< 0): o número do dia, o resultado da conta e do ciclo
-const corDoSaldo = v => emCentavos(v) < 0 ? T.vinho : corDoDinheiro(v);
-
-// Cor com transparência: em #RRGGBB o alfa vai colado; em oklch() vai dentro dos parênteses
-function comAlfa(cor, alfaHex) {
-  if (/^#[0-9a-f]{6}$/i.test(cor)) return cor + alfaHex;
-  if (/^oklch\([^)/]+\)$/.test(cor)) return `${cor.slice(0, -1)} / ${Math.round(parseInt(alfaHex, 16) / 255 * 100) / 100})`;
-  return cor;
-}
-
-// Elementos clicáveis que não são <button> também respondem a Enter/Espaço (teclado, leitor de tela)
-const aoTeclar = fn => e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(e); } };
-
-// ─── Utilitários ──────────────────────────────────────────────────────────────
-// Menos de meio centavo é zero, sem sinal (o Intl escreveria "-R$ 0,00").
-const fmt = v => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Math.abs(v) < 0.005 ? 0 : v);
-// Com sinal e sem espaço: "−R$ 18,50", "+R$ 50,00"; zero fica sem sinal
-const comSinal = v => emCentavos(v) === 0 ? fmt(0) : `${v > 0 ? '+' : '−'}${fmt(Math.abs(v))}`;
-const semMais = v => emCentavos(v) < 0 ? comSinal(v) : fmt(v);
-const fmtDate    = d => new Date(d).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-const diaCurto   = (d, comAno) => new Date(d).toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', ...(comAno && { year: 'numeric' }) });
-const diaPorExtenso = d => new Date(d).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' });
-const fmtDateKey = d => { const dt = new Date(d); return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`; };
-
-// O "hoje" de tudo o que aparece na tela: conta, data, gastos do dia, gráficos e textos mudam juntos, só quando o App
-// confere a data (useDiaDoApp). O que é gravado usa a hora real. Fora do App (testes, telas de entrada), é o do relógio.
-let diaDoApp = null;
-function hojeDoApp() {
-  return diaDoApp ? new Date(diaDoApp + 'T12:00:00') : new Date();
-}
-// Até a próxima conferência, em ms: logo depois da meia-noite, ou em 5 minutos (um relógio pode atrasar ou dormir com o aparelho)
-function esperaDoDia(agora) {
-  const meiaNoite = new Date(agora);
-  meiaNoite.setHours(24, 0, 1, 0);
-  return Math.min(300000, meiaNoite - agora);
-}
-// Confere a data na volta ao app, no toque, na tecla e pelo relógio, que só anda com o app à vista. Virou o dia: o App redesenha.
-function useDiaDoApp() {
-  const [dia, setDia] = React.useState(() => (diaDoApp = fmtDateKey(new Date())));
-  React.useEffect(() => {
-    let relogio;
-    const conferir = () => {
-      clearTimeout(relogio);
-      const agora = new Date(), hoje = fmtDateKey(agora);
-      if (hoje !== diaDoApp) { diaDoApp = hoje; setDia(hoje); }
-      if (!document.hidden) relogio = setTimeout(conferir, esperaDoDia(agora));
-    };
-    const eventos = ['focus', 'pageshow', 'pointerdown', 'keydown'];
-    conferir();
-    document.addEventListener('visibilitychange', conferir);
-    eventos.forEach(e => window.addEventListener(e, conferir, true));
-    return () => {
-      clearTimeout(relogio);
-      document.removeEventListener('visibilitychange', conferir);
-      eventos.forEach(e => window.removeEventListener(e, conferir, true));
-      diaDoApp = null;
-    };
-  }, []);
-  return dia;
-}
-// fim do dia do app
-
-function fmtDateLabel(dateStr) {
-  const hoje = hojeDoApp(); hoje.setHours(0,0,0,0);
-  const ontem = new Date(hoje); ontem.setDate(ontem.getDate() - 1);
-  const d = new Date(dateStr); d.setHours(0,0,0,0);
-  if (d.getTime() === hoje.getTime()) return 'Hoje';
-  if (d.getTime() === ontem.getTime()) return 'Ontem';
-  const diff = (hoje.getTime() - d.getTime()) / 86400000;
-  if (diff < 7) return d.toLocaleDateString('pt-BR', { weekday: 'long' }).replace(/^\w/, c => c.toUpperCase());
-  return fmtDate(dateStr);
-}
-// O dia de uma lista: o número em destaque e o nome ao lado, com o mês quando não é o de hoje ("28", "Segunda, dez")
-function diaDaLista(data) {
-  const d = new Date(data), hoje = hojeDoApp(), perto = fmtDateLabel(data);
-  if (perto === 'Hoje' || perto === 'Ontem') return { numero: d.getDate(), nome: perto };
-  const semana = d.toLocaleDateString('pt-BR', { weekday: 'long' }).replace('-feira', '').replace(/^./, c => c.toUpperCase());
-  const mes = d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
-  return { numero: d.getDate(), nome: d.getMonth() === hoje.getMonth() && d.getFullYear() === hoje.getFullYear() ? semana : `${semana}, ${mes}` };
-}
-const HORA_CURTA = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }); // uma só: criar o formato é o que demora, e a lista escreve centenas
-const fmtTime    = d => HORA_CURTA.format(new Date(d));
-
-// Lançamentos de outro dia ficam ao meio-dia exato (o meio-dia impede que o fuso empurre a data
-// para o dia vizinho). Nesses, não existe horário real para mostrar.
-function temHoraReal(iso) {
-  const d = new Date(iso);
-  return !(d.getHours() === 12 && d.getMinutes() === 0 && d.getSeconds() === 0 && d.getMilliseconds() === 0);
-}
-// Data gravada num lançamento: hoje guarda o horário real; outro dia fica ao meio-dia.
-function dataLancamentoISO(dateKey, agora = new Date()) {
-  if (!dateKey || dateKey === fmtDateKey(agora)) return agora.toISOString();
-  return new Date(dateKey + 'T12:00:00').toISOString();
-}
-// Ao editar: se o dia não mudou, mantém o horário original do lançamento.
-function dataEditadaISO(originalISO, dateKey, agora = new Date()) {
-  if (originalISO && dateKey === fmtDateKey(originalISO)) return originalISO;
-  return dataLancamentoISO(dateKey, agora);
-}
-
-// Valor digitado → número. Aceita "1.500,00", "1500,00", "1.500" (milhar) e "1500.00" (ponto decimal).
-function parseValorBR(texto) {
-  const t = String(texto || '').replace(/[^0-9,.]/g, '');
-  let normal;
-  if (t.includes(','))                    normal = t.replace(/\./g, '').replace(',', '.');
-  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) normal = t.replace(/\./g, '');
-  else                                    normal = t;
-  const v = Math.round(parseFloat(normal) * 100) / 100; // nunca fração de centavo
-  return isFinite(v) && v > 0 ? v : 0;
-}
-
-// Texto que chega de uma vez (colado, ditado, arrastado) → reais, ou 0 quando não dá para ter certeza de qual é o valor.
-// Lê os dois jeitos de escrever ("1.234,56" e "1,234.56"). Não adivinha com mais de um número, com sinal de menos, com três
-// casas ("1,500" pode ser 1,50 ou mil e quinhentos) nem com qualquer palavra além de "R$", "reais" e "centavos": em "mil e 500",
-// o número que sobra não é o valor. O menos só é aceito do jeito que o app escreve um gasto ("−R$ 14,00"). As marcas invisíveis
-// que vêm junto de um texto copiado (as de direção, a de largura zero) não contam.
-function valorDeTexto(texto) {
-  const t = String(texto || '').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '').replace(/\s+/g, ' ').trim().replace(/ ?[.,;!]+$/, '')
-    .replace(/^[-\u2212](?=R\$ ?\d{1,3}(?:\.\d{3})*,\d{2}$)/, '');
-  const emReais = v => parseValorBR(v.toFixed(2));
-  const porExtenso = t.match(/^(?:R\$ ?)?(\d{1,3}(?:\.\d{3})*|\d+) rea(?:l|is),?(?: e)? (\d{1,2})(?: centavos?)?$/i);
-  if (porExtenso) return emReais(Number(porExtenso[1].replace(/\./g, '')) + Number(porExtenso[2]) / 100);
-  const centavos = t.match(/^(\d{1,2}) centavos?$/i);
-  if (centavos) return emReais(centavos[1] / 100);
-  const n = t.replace(/^\+? ?(?:R\$)? ?/i, '').replace(/ ?rea(?:l|is)$/i, '');
-  const milhares = [[/^\d{1,3}(?: \d{3})+(?:[.,]\d{1,2})?$/, ' '], [/^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d{1,2})?$/, '.'], [/^[1-9]\d{0,2}(?:,\d{3})+\.\d{1,2}$|^[1-9]\d{0,2}(?:,\d{3}){2,}$/, ',']];
-  for (const [forma, separador] of milhares) if (forma.test(n)) return emReais(Number(n.split(separador).join('').replace(',', '.')));
-  return /^\d+$|^\d*[.,]\d{1,2}$/.test(n) ? emReais(Number(n.replace(',', '.'))) : 0;
-}
-
-// crypto.randomUUID só existe em HTTPS/localhost; o fallback permite testar pelo IP da rede local.
-const novoId = () => (typeof crypto !== 'undefined' && crypto.randomUUID)
-  ? crypto.randomUUID()
-  : 'tx-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+import { comAlfa, T } from './tokens.js';
 
 function baixarArquivo(nome, conteudo, tipo = 'application/json') {
   const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
@@ -211,22 +55,6 @@ function baixarArquivo(nome, conteudo, tipo = 'application/json') {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
-}
-
-// O formato sai da largura da janela; `baixo` é a janela com pouca altura (celular deitado).
-function decidirLayout(largura, altura) {
-  return { formato: largura >= 1200 ? 'largo' : largura >= 768 ? 'trilho' : 'celular', baixo: altura > 0 && altura < 560 };
-}
-
-function useLayout() {
-  const medir = () => ({ largura: window.innerWidth, altura: window.innerHeight });
-  const [medida, setMedida] = React.useState(medir);
-  React.useEffect(() => {
-    const aoMudar = () => setMedida(medir());
-    window.addEventListener('resize', aoMudar);
-    return () => window.removeEventListener('resize', aoMudar);
-  }, []);
-  return { ...decidirLayout(medida.largura, medida.altura), ...medida };
 }
 
 // ─── Storage ──────────────────────────────────────────────────────────────────
@@ -313,53 +141,7 @@ function deveLembrarBackup(state, info = {}, agora = new Date(), comConta = fals
   return agora.getTime() - referencia >= DIAS_ENTRE_BACKUPS * 86400000;
 }
 
-// ─── Háptico + Sonoro ─────────────────────────────────────────────────────────
-let _audioCtx = null;
-function getAudioCtx() {
-  if (!_audioCtx || _audioCtx.state === 'closed') {
-    _audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  }
-  return _audioCtx;
-}
-
-function haptic(type = 'light') {
-  if (navigator.vibrate) {
-    const map = { light: [8], medium: [25], success: [8, 40, 15], error: [35, 25, 35] };
-    navigator.vibrate(map[type] || [8]);
-  }
-  try {
-    const ctx = getAudioCtx();
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.connect(g); g.connect(ctx.destination);
-    const now = ctx.currentTime;
-    if (type === 'success') { o.frequency.value = 900; g.gain.setValueAtTime(0.07, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.15); }
-    else if (type === 'error') { o.frequency.value = 200; g.gain.setValueAtTime(0.07, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.2); }
-    else { o.frequency.value = 660; g.gain.setValueAtTime(0.04, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.08); }
-    o.start(); o.stop(now + 0.25);
-  } catch {}
-}
-
 // ─── Categorias ───────────────────────────────────────────────────────────────
-// `grupo`: para que o gasto serve, de início; a pessoa pode trocar (ver grupoDaCategoria). "Outros" não tem.
-const GRUPOS = [
-  { id: 'essencial', label: 'Essencial', emoji: '🧺' },
-  { id: 'desejos',   label: 'Desejos',   emoji: '✨' },
-];
-const CATS = [
-  { id: 'alimentacao', label: 'Alimentação', emoji: '🍎', grupo: 'essencial', cor: 'oklch(0.66 0.16 48)'  },
-  { id: 'comer_fora',  label: 'Comer fora',  emoji: '🍽️', grupo: 'desejos',   cor: 'oklch(0.58 0.16 335)' },
-  { id: 'transporte',  label: 'Transporte',  emoji: '🚌', grupo: 'essencial', cor: 'oklch(0.56 0.18 252)' },
-  { id: 'moradia',     label: 'Moradia',     emoji: '🏠', grupo: 'essencial', cor: 'oklch(0.56 0.16 210)' },
-  { id: 'saude',       label: 'Saúde',       emoji: '💊', grupo: 'essencial', cor: 'oklch(0.56 0.18 152)' },
-  { id: 'lazer',       label: 'Lazer',       emoji: '🎮', grupo: 'desejos',   cor: 'oklch(0.56 0.20 295)' },
-  { id: 'educacao',    label: 'Educação',    emoji: '📚', grupo: 'essencial', cor: 'oklch(0.58 0.18 225)' },
-  { id: 'vestuario',   label: 'Vestuário',   emoji: '👕', grupo: 'desejos',   cor: 'oklch(0.60 0.18 0)'   },
-  { id: 'pets',        label: 'Pets',        emoji: '🐾', grupo: 'essencial', cor: 'oklch(0.58 0.16 60)'  },
-  { id: 'assinaturas', label: 'Assinaturas', emoji: '📺', grupo: 'desejos',   cor: 'oklch(0.56 0.16 272)' },
-  { id: 'outros',      label: 'Outros',      emoji: '📦', cor: T.textSec              },
-];
-const getCat = id => CATS.find(c => c.id === id) || CATS.find(c => c.id === 'outros');
-
 const INCOME_CATS = [
   { id: 'salario',   label: 'Salário',   emoji: '💼', cor: 'oklch(0.58 0.18 152)' },
   { id: 'freela',    label: 'Freela',    emoji: '💻', cor: 'oklch(0.56 0.18 252)' },
@@ -370,11 +152,6 @@ const INCOME_CATS = [
 const getIncomeCat = id => INCOME_CATS.find(c => c.id === id) || INCOME_CATS[4];
 const SK_LAST_CAT = 'hd_last_cat';
 const SK_LAST_INCOME_CAT = 'hd_last_income_cat';
-
-// Uma escolha guardada que não faz falta: aparelho que recusa a leitura é como se não houvesse nenhuma
-function lerPreferencia(chave) {
-  try { return localStorage.getItem(chave); } catch { return null; }
-}
 
 // ─── Lógica central ───────────────────────────────────────────────────────────
 // O primeiro dia do ciclo, à meia-noite do aparelho. Ele é guardado como instante (a meia-noite de onde o ciclo foi criado),
@@ -456,111 +233,6 @@ function podeIniciarCiclo(valor, saldoAnterior, dias) {
   return valor > 0 && dias > 0 && valor + (saldoAnterior || 0) > 0;
 }
 
-function getStatusDiario(stats, { gastosHoje = 0, ratioMargem = 0 } = {}) {
-  const base = (isFinite(stats.valorDiarioBase) && stats.valorDiarioBase > 0) ? stats.valorDiarioBase : 1;
-  const margem = stats.disponivelHoje;
-  const cotaDiaExcedida = gastosHoje > base;
-  const isPrimeiroDia = stats.diaAtual === 1;
-  const isUltimoDia  = stats.diasRestantes === 0 && !stats.cicloEncerrado;
-  const semGastosHoje = gastosHoje === 0;
-
-  // Estado 1 — saldo do período negativo (déficit acumulado)
-  if (margem < 0) {
-    if (stats.cicloEncerrado) {
-      return {
-        titulo: 'Saiu do plano (encerrado)',
-        pill: 'Passou',
-        frase: 'Esse ciclo encerrou além do combinado. Confira o resumo e inicie o próximo.',
-        nivel: 'vermelho',
-      };
-    }
-    if (isUltimoDia) {
-      return {
-        titulo: 'Saiu do plano',
-        pill: 'Passou',
-        frase: 'Último dia e o plano está no negativo. Use o aprendizado no próximo ciclo.',
-        nivel: 'vermelho',
-      };
-    }
-    return {
-      titulo: 'Saiu do plano',
-      pill: 'Passou',
-      frase: 'Os próximos dias são a chance de equilibrar.',
-      nivel: 'vermelho',
-    };
-  }
-
-  // Ciclo encerrado com saldo positivo
-  if (stats.cicloEncerrado) {
-    const noPlano = ratioMargem >= 0.25 || margem === 0; // zero: sem sobra e sem falta, como no fechamento
-    const pillName  = ratioMargem >= 1.5 ? 'Com folga' : noPlano ? 'No plano' : 'Apertado';
-    const nivelName = ratioMargem >= 1.5 ? 'verde'     : noPlano ? 'azul'     : 'amarelo';
-    return {
-      titulo: 'Ciclo encerrado',
-      pill: pillName,
-      frase: 'Ciclo encerrado dentro do plano. Confira o resumo e inicie o próximo.',
-      nivel: nivelName,
-    };
-  }
-
-  // Estado 2 — saldo ok, mas cota do dia ultrapassada (usou folga acumulada)
-  if (cotaDiaExcedida) {
-    const pillName  = ratioMargem >= 1.5 ? 'Com folga' : ratioMargem >= 0.25 ? 'No plano' : 'Apertado';
-    const nivelName = ratioMargem >= 1.5 ? 'verde'     : ratioMargem >= 0.25 ? 'azul'     : 'amarelo';
-    let frase;
-    if (ratioMargem >= 1.5) {
-      frase = 'Hoje pesou mais. Mas a margem dos outros dias cobre bem.';
-    } else if (ratioMargem >= 0.25) {
-      frase = isUltimoDia
-        ? 'Último dia e passou da cota. O plano ainda fecha no positivo.'
-        : 'Passou da cota de hoje, mas o plano ainda está de pé.';
-    } else {
-      frase = isUltimoDia
-        ? 'Último dia no limite. Tente não ultrapassar muito mais.'
-        : 'Hoje foi além do esperado. A margem ficou curtinha — vale segurar.';
-    }
-    return { titulo: 'Cota do dia usada', pill: pillName, frase, nivel: nivelName };
-  }
-
-  // Estado 3 — saldo ok mas baixo (< 25% da cota)
-  if (ratioMargem < 0.25) {
-    return {
-      titulo: 'Apertado',
-      pill: 'Apertado',
-      frase: isUltimoDia
-        ? 'Último dia do ciclo com pouca margem. Praticamente chegou no combinado.'
-        : 'Está apertado por hoje. Bom momento para segurar um pouco.',
-      nivel: 'amarelo',
-    };
-  }
-
-  // Estado 4 — No plano (0.25 ≤ ratio < 1.5)
-  if (ratioMargem < 1.5) {
-    let frase;
-    if (isPrimeiroDia) {
-      frase = 'Primeiro dia do ciclo. Ainda é cedo para sentir o ritmo.';
-    } else if (isUltimoDia) {
-      frase = 'Último dia e praticamente no combinado. Bom ritmo até aqui.';
-    } else if (semGastosHoje) {
-      frase = 'Sem gastos hoje ainda. O plano segue no caminho certo.';
-    } else {
-      frase = 'No ritmo certo. Dá para continuar o dia com tranquilidade.';
-    }
-    return { titulo: 'No plano', pill: 'No plano', frase, nivel: 'azul' };
-  }
-
-  // Estado 5 — Com folga (ratio ≥ 1.5)
-  let frase;
-  if (isUltimoDia) {
-    frase = 'Último dia e com boa margem. O ciclo praticamente fechou dentro do plano.';
-  } else if (semGastosHoje && !isPrimeiroDia) {
-    frase = 'Sem gastos hoje. Você está com boa margem acumulada.';
-  } else {
-    frase = 'Você está com folga. Dá para gastar um pouco sem sair do plano.';
-  }
-  return { titulo: 'Com folga', pill: 'Com folga', frase, nivel: 'verde' };
-}
-
 // A frase do estado na folha do dia, ou null quando a etiqueta e a faixa já dizem tudo. Ela aparece quando algo pede atenção
 // (apertado, saiu do plano, hoje passou da cota) e quando há o que contar (primeiro e último dia, ciclo encerrado).
 function fraseDoDia(stats, status, gastosHoje) {
@@ -592,7 +264,7 @@ function contaDoDia(stats, gastosHoje = 0, entradasHoje = 0) {
   const gasto    = centavos(gastosHoje);
   const entradas = centavos(entradasHoje);
   const sobra    = total - centavos(stats.valorDiarioBase) - entradas + gasto;
-  const folga    = Math.abs(sobra) <= 1 ? 0 : sobra;
+  const folga    = Math.abs(sobra) <= 1 || stats.diasParaComecar > 0 ? 0 : sobra; // antes do começo não há dias anteriores
   const cota     = total - folga - entradas + gasto;
   const linhas = [];
   if (folga !== 0) linhas.push({ id: 'folga', rotulo: folga > 0 ? 'Margem dos dias anteriores' : 'Saiu do plano nos dias anteriores', valor: folga / 100 });
@@ -694,463 +366,7 @@ function getPlanRhythmStatus(stats) {
   return { estado, titulo, frase, cor, ratioRitmo, deltaDiario };
 }
 
-// ─── Ícones em traço ──────────────────────────────────────────────────────────
-const ICONES = {
-  engrenagem: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33 1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82 1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></>,
-  esq: <path d="M15 18l-6-6 6-6" />,
-  dir: <path d="M9 18l6-6-6-6" />,
-  baixo: <path d="M6 9l6 6 6-6" />,
-  cima: <path d="M6 15l6-6 6 6" />,
-  mais: <path d="M12 5v14M5 12h14" />,
-  menos: <path d="M5 12h14" />,
-  pessoa: <><circle cx="12" cy="8" r="4" /><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6" /></>,
-  casa: <><path d="M3 11l9-8 9 8" /><path d="M5 10v10h14V10" /><path d="M10 20v-6h4v6" /></>,
-  relogio: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
-  grafico: <path d="M5 20V10M12 20V4M19 20v-7" />,
-  alca: <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" strokeWidth="3" />,
-  lapis: <><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></>,
-  lixo: <><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6l-1 14H6L5 6" /></>,
-  ok: <path d="M20 6L9 17l-5-5" />,
-  seta: <path d="M5 12h14M13 6l6 6-6 6" />,
-  agenda: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></>,
-  repetir: <><path d="M17 2l4 4-4 4" /><path d="M3 11V9a3 3 0 0 1 3-3h15" /><path d="M7 22l-4-4 4-4" /><path d="M21 13v2a3 3 0 0 1-3 3H3" /></>,
-  fechar: <path d="M18 6L6 18M6 6l12 12" />,
-  apagar: <><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z" /><path d="M17 9.5l-5 5M12 9.5l5 5" /></>,
-  texto: <path d="M5 6h14M5 12h14M5 18h9" />,
-  busca: <><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /></>,
-  cadeado: <><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></>,
-  sino: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" /><path d="M13.7 21a2 2 0 0 1-3.4 0" /></>,
-  baixar: <><path d="M12 3v12" /><path d="M7 10l5 5 5-5" /><path d="M5 21h14" /></>,
-  subir: <><path d="M12 15V3" /><path d="M7 8l5-5 5 5" /><path d="M5 21h14" /></>,
-  ajuda: <><circle cx="12" cy="12" r="9" /><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.8" /><path d="M12 17h.01" /></>,
-  sair: <><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="M16 17l5-5-5-5" /><path d="M21 12H9" /></>,
-  pessoas: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5" /><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8" /><path d="M18 14.8c2 .7 3.5 2.4 3.5 5.2" /></>,
-  tendencia: <><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></>,
-  onda: <><path d="M3 9c3-4 6-4 9 0s6 4 9 0" /><path d="M3 16c3-4 6-4 9 0s6 4 9 0" /></>,
-  alvo: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></>,
-  noAlvo: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="3" /></>,
-  alerta: <><path d="M12 3.5L2.5 20h19z" /><path d="M12 10v4.5M12 17.4v.1" /></>,
-  info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6" /><path d="M12 7.5h.01" /></>,
-  carteira: <><rect x="3" y="6" width="18" height="14" rx="3" /><path d="M3 10.5h18" /><path d="M15.5 15h2" /></>,
-  disco: <><path d="M5 3h11l3 3v15H5z" /><path d="M8 3v5h7V3" /><rect x="8" y="13" width="8" height="5" rx="1" /></>,
-  pasta: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
-};
-function Icone({ nome, tamanho = 24, cor = 'currentColor', traco = 2 }) {
-  return (
-    <svg width={tamanho} height={tamanho} viewBox="0 0 24 24" fill="none" stroke={cor} strokeWidth={traco}
-      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONES[nome]}</svg>
-  );
-}
-
-// ─── Primitivos UI ────────────────────────────────────────────────────────────
-// A folha: caixa branca lisa sobre o papel.
-function Card({ children, style = {}, className = '' }) {
-  return <div className={className} style={{ background: T.card, borderRadius: T.rG, overflow: 'hidden', boxShadow: T.sombra, ...style }}>{children}</div>;
-}
-
-// O alto da folha principal da tela (uma só por tela), em gradiente. Sem largura, `direita` desce para a linha de baixo.
-// `numero`: o dia, em algarismos grandes; `titulo` e `apoio`: ao lado dele; `direita`: na ponta.
-// `children`: o rótulo e o número principal, que ficam na cor junto com o cabeçalho; sem eles, é só a faixa do período.
-// `inteira`: não há nada embaixo. `falta`: o dinheiro acabou, e o gradiente é o de vinho. `calmo`: numa janela, claro. O texto é o de `color`: branco sólido, ou escuro no `calmo`.
-function CabecalhoDaFolha({ numero = null, titulo, apoio = null, direita = null, falta = false, calmo = false, respiro = '12px 20px 16px', inteira = false, children = null }) {
-  return (
-    <div style={{ flexShrink: 0, borderRadius: inteira ? T.rG : `${T.rG}px ${T.rG}px 0 0`, background: calmo ? T.marcaClara : falta ? T.gradFalta : T.gradFolha, color: calmo ? T.text : '#FFFFFF' }}>
-      <div style={{ minHeight: 60, padding: '8px 20px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', boxShadow: children && !calmo ? T.linhaNaCor : 'none' }}>
-        <span style={{ flex: '1 1 auto', minWidth: 0, display: 'flex', alignItems: 'center', gap: 12 }}>
-          {numero !== null && <span style={{ flexShrink: 0, fontFamily: T.fonteNumero, fontSize: T.nCabecalho, fontWeight: 800, lineHeight: 0.74, letterSpacing: '-0.012em', fontKerning: 'none' }}>{numero}</span>}
-          <span style={{ minWidth: 0 }}>
-            <span style={{ display: 'block', fontSize: T.fTexto, fontWeight: 700, lineHeight: '20px' }}>{titulo}</span>
-            {apoio && <span style={{ display: 'block', fontSize: T.fPeq, lineHeight: '18px' }}>{apoio}</span>}
-          </span>
-        </span>
-        {direita && <span style={{ flexShrink: 0, fontSize: T.fPeq, fontWeight: 700, lineHeight: '18px' }}>{direita}</span>}
-      </div>
-      {children && <div style={{ padding: respiro }}>{children}</div>}
-    </div>
-  );
-}
-
-// A faixa amarela, de borda a borda no meio da folha. `lado`: o respiro lateral dela.
-function FaixaDaFolha({ lado = 20, children }) {
-  return <div style={{ flexShrink: 0, minHeight: 44, margin: `0 -${lado}px`, padding: `8px ${lado}px`, display: 'flex', alignItems: 'center', background: T.margem, color: T.margemTexto, fontSize: T.fTexto, lineHeight: '20px' }}><span>{children}</span></div>;
-}
-
-// Valor em dinheiro numa lista ou coluna: sinal, cor e algarismos da mesma largura. `valor` < 0 saiu, > 0 entrou.
-const VALOR_EM_COLUNA = { fontVariantNumeric: 'tabular-nums lining-nums', letterSpacing: '-0.02em', whiteSpace: 'nowrap', textAlign: 'right' };
-function Dinheiro({ valor, style = {} }) {
-  return <span style={{ ...VALOR_EM_COLUNA, flexShrink: 0, fontWeight: T.pesoValor, color: corDoDinheiro(valor), ...style }}>{comSinal(valor)}</span>;
-}
-
-// Quanto do tamanho cabe em `livre`, com letra ampliada. Começa inteiro e só diminui, em no máximo quatro passos: a largura real
-// não acompanha a letra com exatidão, então cada passo é medido (`larguraEm`), e nenhum volta atrás.
-function parteQueCabe(livre, larguraEm) {
-  let parte = 1;
-  for (let passo = 0; passo < 4 && livre > 0; passo++) {
-    const larguraDele = larguraEm(parte);
-    if (larguraDele <= livre + 4) break;
-    parte = Math.max(0.1, Math.min(parte - 0.01, Math.floor(parte * livre / larguraDele * 100) / 100));
-  }
-  return parte;
-}
-
-// O valor em algarismos grandes e estreitos, com "R$" e o sinal menores. Um por tela.
-// `maximo`: um dos tokens `n*`; `largura`: a que ele tem para caber. `menos`: quanto perder na mesma proporção (o recorte da tela), em CSS.
-// Com a letra aumentada no aparelho a conta não basta: ele é medido, e diminui até caber na caixa.
-// `comMais`: escreve o sinal também no que entra. `falado`: o que o leitor de tela diz no lugar do número. `depois`: logo após os centavos
-function NumeroGrande({ valor, maximo, largura, cor = corDoSaldo(valor), menos = null, comMais = false, falado = semMais(valor), depois = null, texto = null, style = {} }) {
-  const n = texto ? Math.min(maximo, Math.floor(largura / (texto.length * 0.4))) : tamanhoDoNumeroGrande(comMais ? -Math.abs(valor) : valor, maximo, largura);
-  const sinal = emCentavos(valor) < 0 ? '−' : comMais && emCentavos(valor) > 0 ? '+' : '';
-  const [inteiro, centavos] = fmt(Math.abs(valor)).replace(/^R\$\s*/, '').split(',');
-  const ref = React.useRef(null);
-  // A medida vai direto para a tela, sem estado: medir de novo dá sempre o mesmo resultado e nunca pede outro desenho
-  React.useLayoutEffect(() => {
-    const numero = ref.current, caixa = numero.parentElement;
-    const por = parte => caixa.style.setProperty('--parte', parte);
-    const medir = () => {
-      por(1);
-      por(parteQueCabe(caixa.clientWidth, parte => { por(parte); return numero.offsetWidth; }));
-    };
-    medir();
-    const olheiro = new ResizeObserver(medir);
-    olheiro.observe(numero);
-    olheiro.observe(caixa);
-    return () => olheiro.disconnect();
-  }, [valor, texto, n]);
-  const tamanho = menos ? `(${n}px - ${menos} * ${(n / largura).toFixed(4)})` : `${n}px`;
-  return (
-    <div style={{ minWidth: 0, fontFamily: T.fonteNumero, fontSize: `calc(${tamanho} * var(--parte, 1))`, fontWeight: 800, lineHeight: 0.74, letterSpacing: '-0.012em', fontKerning: 'none', whiteSpace: 'nowrap', color: cor, padding: '0.03em 0 0.1em', marginLeft: '-0.02em', ...style }}>
-      <span style={SO_PARA_LEITOR}>{texto ?? falado}</span>
-      <span ref={ref} aria-hidden="true" style={{ position: 'relative', display: 'inline-block' }}>{texto ?? <><span style={{ fontSize: T.nMoeda, letterSpacing: 0, marginRight: '0.143em' }}>{sinal}R$</span>{inteiro}<span style={{ fontSize: T.nCentavos }}><span style={{ margin: '0 0.035em 0 0.03em' }}>,</span>{centavos}</span>{depois}</>}</span>
-    </div>
-  );
-}
-
-// O alto das telas em que o título fica no papel, e a folha principal vem logo abaixo.
-function TituloNoPapel({ titulo, tituloRef, onVoltar = null, direita = null, grande = false }) {
-  const { formato } = useLayout();
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', flexWrap: direita ? 'wrap' : 'nowrap', gap: 4, minHeight: T.toque, boxSizing: 'content-box', padding: `${formato === 'celular' ? 12 : 20}px 0 12px` }}>
-      {onVoltar && (
-        <button onClick={onVoltar} aria-label="Voltar" style={{
-          width: T.toque, height: T.toque, flexShrink: 0, marginLeft: -12, padding: 0, border: 'none', borderRadius: T.rP, background: 'none', color: T.linkNoFundo, cursor: 'pointer',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}><Icone nome="esq" /></button>
-      )}
-      <h1 ref={tituloRef} tabIndex={tituloRef && -1} style={{ flex: '1 1 0', minWidth: 'min-content', fontSize: grande ? T.fNumero : T.fTela, fontWeight: 800, lineHeight: grande ? 1.125 : '28px', letterSpacing: '-0.01em', color: T.text }}>{titulo}</h1>
-      {direita}
-    </div>
-  );
-}
-
-// Cabeçalho preso ao alto: repete o fundo da tela, que não rola, para o conteúdo passar por baixo sem emenda. Vai até as bordas da
-// janela, onde o conteúdo é uma coluna ao centro: o gradiente é medido pela largura.
-const CABECALHO_PRESO = { position: 'sticky', top: -1, zIndex: 10, flexShrink: 0, margin: '0 calc(50% - 50vw)', padding: '1px calc(50vw - 50%) 0', background: T.fundo };
-
-// `abaixo`: faixa presa junto com o cabeçalho (continua à vista quando a tela rola).
-// Preso 1px acima da borda: com a rolagem entre dois pixels, o conteúdo aparecia numa fresta em cima dele.
-function ScreenHeader({ title, tituloRef, onBack, abaixo }) {
-  return (
-    <header style={CABECALHO_PRESO}>
-      <div style={{ padding: '0 16px' }}><TituloNoPapel titulo={title} tituloRef={tituloRef} onVoltar={onBack} /></div>
-      {abaixo}
-    </header>
-  );
-}
-
-// O aviso de baixo ({ message, action, onAction }), para a janela aberta mostrá-lo dentro dela.
-const AvisoAtual = React.createContext(null);
-
-// Toda sobreposição do app: folha embaixo no celular, janela ao centro nos outros formatos. Esc, X e clique
-// fora chamam `onFechar`; quem abriu decide se fecha.
-// `titulo`: o <h2> do alto (sem ele, `rotulo` é o nome lido). `abaixo`: faixa presa sob o título.
-// `rodape`: botões presos embaixo. `variante` 'lado': fora do celular, janela pequena ao lado do trilho.
-// O filho com `data-foco-inicial` recebe o foco ao abrir; sem ele (ou desativado), o X.
-// `onTecla`: as teclas apertadas em qualquer lugar da janela, menos o Esc. `avisoNoTitulo`: o aviso fica por cima do título, ao lado do X, e não do conteúdo.
-function Janela({ titulo, rotulo, avisoNoTitulo = false, onFechar, onTecla, variante = 'folha', largura = 480, abaixo = null, rodape = null, children }) {
-  const { formato, baixo, altura } = useLayout();
-  const idTitulo = React.useId();
-  const dialogRef = React.useRef(null);
-  const fecharRef = React.useRef(null);
-  const apertouForaRef = React.useRef(false);
-  const onFecharRef = React.useRef(onFechar);
-  onFecharRef.current = onFechar;
-
-  // useLayoutEffect: na saída, o close() precisa do elemento ainda na página para devolver o foco a quem abriu
-  React.useLayoutEffect(() => {
-    const dialog = dialogRef.current;
-    const quemAbriu = document.activeElement;
-    const abrir = () => {
-      dialog.showModal();
-      (dialog.querySelector('[data-foco-inicial]:not(:disabled)') || fecharRef.current).focus();
-    };
-    // O Chrome não deixa segurar dois Esc seguidos: ele fecha sozinho. A janela reabre e o dono decide.
-    const aoFecharSozinho = () => { abrir(); onFecharRef.current(); };
-    abrir();
-    dialog.addEventListener('close', aoFecharSozinho);
-    return () => {
-      dialog.removeEventListener('close', aoFecharSozinho);
-      dialog.close();
-      // O botão que abriu pode ter sumido (o do trilho, quando a janela do navegador estreita)
-      if (!quemAbriu.isConnected) document.querySelector('[data-botao-da-conta]')?.focus();
-    };
-  }, []);
-
-  const folha = formato === 'celular';
-  const lado = variante === 'lado' && !folha;
-  const respiro = lado ? 16 : folha ? 20 : 28;
-  // Quase sem altura, título e botões presos tomariam a janela toda: rola o painel inteiro, não só o meio
-  const rolaInteira = altura < 360;
-  const fim = `calc(${baixo ? 12 : respiro}px + env(safe-area-inset-bottom))`;
-  return (
-    <dialog ref={dialogRef} className={lado ? 'janela janela-leve' : 'janela'} aria-modal="true"
-      aria-labelledby={titulo ? idTitulo : undefined} aria-label={titulo ? undefined : rotulo}
-      // O Esc do teclado passa sempre pelo dono: pelo `cancel`, o Chrome fecharia à força no segundo seguido
-      onKeyDown={e => {
-        if (e.key !== 'Escape') onTecla?.(e);
-        if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing) return;
-        e.preventDefault();
-        if (!e.repeat) onFechar();
-      }}
-      // Esc que não dá para segurar (`cancelable` falso): o `close` que vem em seguida é quem chama onFechar
-      onCancel={e => { e.preventDefault(); if (e.cancelable) onFechar(); }}
-      // só o clique que começa e termina fora: selecionar um texto e soltar no véu não fecha
-      onPointerDown={e => { apertouForaRef.current = e.target === e.currentTarget; }}
-      onClick={e => { if (e.target === e.currentTarget && apertouForaRef.current) onFechar(); }}>
-      <div tabIndex={-1} className="pop-in" style={{
-        position: 'absolute', left: 0, right: 0, bottom: 0, display: 'flex', flexDirection: 'column',
-        background: T.card, color: T.text, fontFamily: T.font, boxShadow: T.sombraAlta, overflowY: rolaInteira ? 'auto' : 'hidden',
-        ...(folha
-          ? { margin: '0 auto', maxWidth: 560, maxHeight: baixo ? '100%' : '92%', borderRadius: `${T.rG}px ${T.rG}px 0 0` }
-          : lado
-          ? { left: 'calc(92px + env(safe-area-inset-left))', right: 'auto', bottom: 'calc(16px + env(safe-area-inset-bottom))', width: 348, maxHeight: 'calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom))', borderRadius: T.rG }
-          : { top: 0, margin: 'auto', width: `min(${largura}px, 100vw - 48px)`, height: 'fit-content', maxHeight: baixo ? '100%' : 'calc(100% - 48px)', borderRadius: T.rG }),
-      }}>
-        <div style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: 12, padding: `${folha || baixo || lado ? 12 : 20}px ${respiro}px 8px` }}>
-          {titulo && <h2 id={idTitulo} style={{ flex: 1, minWidth: 0, fontSize: folha || lado ? T.fTitulo : T.fTela, fontWeight: 800, lineHeight: 1.25, letterSpacing: -0.4 }}>{titulo}</h2>}
-          <button ref={fecharRef} onClick={onFechar} aria-label="Fechar" style={{
-            width: T.toque, height: T.toque, flexShrink: 0, marginLeft: 'auto', border: 'none', borderRadius: T.rP,
-            background: T.bgAlt, color: T.textSec, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}><Icone nome="fechar" tamanho={20} /></button>
-        </div>
-        {/* Por cima do texto, logo abaixo do título e da faixa `abaixo` (por isso o `order`): sem altura, não tira nenhum botão
-            do lugar. Preso, para continuar à vista quando o painel inteiro rola */}
-        <div style={{ position: 'sticky', top: 8, zIndex: 1, order: avisoNoTitulo ? -1 : 1, flexShrink: 0, height: 0, padding: `0 ${respiro + (avisoNoTitulo ? T.toque + 12 : 0)}px 0 ${respiro}px` }}>
-          <Snackbar {...React.useContext(AvisoAtual)} />
-        </div>
-        {abaixo}
-        <div style={{ order: 1, padding: `4px ${respiro}px ${rodape ? '8px' : fim}`, ...(rolaInteira ? { flexShrink: 0 } : { flex: '1 1 auto', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain' }) }}>{children}</div>
-        {rodape && <div style={{ order: 1, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8, padding: `8px ${respiro}px ${fim}` }}>{rodape}</div>}
-      </div>
-      {/* A ponta aponta para a foto, no pé do trilho; em tela baixa ela cairia no canto redondo */}
-      {lado && !baixo && <div style={{
-        position: 'absolute', left: 'calc(86px + env(safe-area-inset-left))', bottom: 'calc(44px + env(safe-area-inset-bottom))',
-        width: 12, height: 12, background: T.card, transform: 'rotate(45deg)',
-      }} />}
-    </dialog>
-  );
-}
-
-// Botão de janela, em toda a largura: `principal` é a ação da janela (em gradiente), `secundario` tem contorno, `fundo` é cheio
-// (texto branco: use um tom de texto), e sem nada disso é só texto.
-function BotaoDeJanela({ principal = false, secundario = false, fundo = principal ? T.marcaTexto : secundario ? T.card : 'none', cor = fundo === 'none' || secundario ? T.marcaTexto : '#FFFFFF', children, ...resto }) {
-  return (
-    <button {...resto} style={{
-      width: '100%', minHeight: fundo === 'none' ? T.toque : 56, flexShrink: 0, padding: '8px 16px', border: 'none', borderRadius: fundo === 'none' ? T.rP : T.rM,
-      background: fundo, boxShadow: secundario ? T.contorno : 'none', color: cor, cursor: resto.disabled ? 'not-allowed' : 'pointer', fontFamily: T.font, lineHeight: 1.25,
-      fontSize: fundo === 'none' ? T.fTexto : T.fForte, fontWeight: fundo === 'none' ? 700 : 800,
-    }}>{children}</button>
-  );
-}
-
-// ─── Foto de quem está usando ─────────────────────────────────────────────────
-// Foto, inicial do nome ou, sem conta, a engrenagem. `tamanho` é o diâmetro do círculo.
-function Avatar({ pessoa, tamanho = 44 }) {
-  const [fotoQueFalhou, setFotoQueFalhou] = React.useState(null); // o endereço: outra foto ganha nova chance
-  const falhou = Boolean(pessoa?.foto_url) && fotoQueFalhou === pessoa.foto_url;
-  const { tipo, url, inicial } = avatarDaPessoa(pessoa, falhou);
-  const circulo = { width: tamanho, height: tamanho, flexShrink: 0, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' };
-  if (tipo === 'foto') return <img src={url} alt="" referrerPolicy="no-referrer" onError={() => setFotoQueFalhou(url)} style={{ ...circulo, objectFit: 'cover', background: T.bgAlt }} />;
-  if (tipo === 'inicial') return <span aria-hidden="true" style={{ ...circulo, background: T.marca, color: '#FFFFFF', fontFamily: T.font, fontSize: tamanho < T.toque ? T.fForte : T.fTitulo, fontWeight: 800, lineHeight: 1 }}>{inicial}</span>;
-  return <span style={circulo}><Icone nome="engrenagem" /></span>;
-}
-
-// Abre "Conta e ajustes". O alvo nunca é menor que 44×44, mesmo com o círculo menor.
-function BotaoDaConta({ pessoa, onAbrir, tamanho = 44, cor = T.secNoFundo }) {
-  return (
-    <button onClick={onAbrir} data-botao-da-conta aria-label={pessoa ? 'Conta e ajustes' : 'Ajustes'} style={{
-      width: Math.max(tamanho, T.toque), height: Math.max(tamanho, T.toque), flexShrink: 0, padding: 0, border: 'none', borderRadius: '50%',
-      background: 'none', color: cor, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-    }}>
-      <Avatar pessoa={pessoa} tamanho={tamanho} />
-    </button>
-  );
-}
-
 // ─── Movimento ────────────────────────────────────────────────────────────────
-// As animações ficam em estilos.css; aqui está o que decide se elas tocam.
-const JA_TOCARAM = new Set();
-// Uma animação que termina toca uma vez por abertura do app: `chave` diz qual. A resposta não muda enquanto o componente
-// estiver na tela, então desenhar de novo não a recomeça, nem voltar à aba.
-function useUmaVez(chave) {
-  const [toca] = React.useState(() => !JA_TOCARAM.has(chave));
-  React.useEffect(() => { JA_TOCARAM.add(chave); }, []);
-  return toca;
-}
-// fim de useUmaVez
-
-// O primeiro passo: um anel atrás de "Gastei!" enquanto não há lançamento. Acaba sozinho ou no primeiro toque ou tecla.
-function AnelDoBotao({ chave }) {
-  const toca = useUmaVez(chave);
-  const [parou, setParou] = React.useState(false);
-  React.useEffect(() => {
-    if (!toca || parou) return;
-    const parar = () => setParou(true);
-    window.addEventListener('pointerdown', parar);
-    window.addEventListener('keydown', parar);
-    return () => { window.removeEventListener('pointerdown', parar); window.removeEventListener('keydown', parar); };
-  }, [toca, parou]);
-  return <span aria-hidden="true" className={`anel${toca && !parou ? ' anel-do-botao' : ''}`} style={{ position: 'absolute', inset: 0, zIndex: -1, borderRadius: T.rM, background: T.marca, pointerEvents: 'none' }} />;
-}
-
-// Um desenho (nunca texto) que sobe e desce 4 px, duas vezes, e para
-function Flutua({ chave, children }) {
-  return <div className={useUmaVez(chave) ? 'flutua' : undefined}>{children}</div>;
-}
-
-// O valor chegou ao limite: treme uma moldura em volta dele, e o número fica parado
-function TremorDaMoldura({ raio = T.rP }) {
-  return <span aria-hidden="true" className="shake" style={{ position: 'absolute', inset: '-4px -6px', borderRadius: raio, border: `4px solid ${T.marcaMedia}`, pointerEvents: 'none' }} />;
-}
-
-// Uma barra dos gráficos de dias: desliza para cima dentro da coluna, com o pedaço acima da cota em `T.acento`, separado por um fio.
-// `h`: altura da barra; `altura`: a do gráfico; `linha`: a da cota; `maxima`: a largura.
-function BarraDoDia({ h, altura, linha, cor, passou, escolhida, maxima = 40 }) {
-  const alto = Math.min(T.rColuna, h), acima = Math.max(3, h - linha - 2);
-  const borderRadius = `${alto}px ${alto}px 0 0`;
-  return (
-    <div className="desenho" style={{ position: 'relative', width: '100%', maxWidth: maxima, height: altura, margin: '0 auto' }}>
-      {escolhida && <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: h, borderRadius, boxShadow: `0 0 0 3px ${comAlfa(T.marca, '59')}` }} />}
-      <div style={{ position: 'relative', height: '100%', overflow: 'hidden' }}>
-        <div style={{ height: '100%', overflow: 'hidden', borderRadius, background: cor, transform: `translateY(${altura - h}px)`, transition: 'transform 0.4s ease' }}>
-          {passou && <div style={{ height: acima, borderBottom: `2px solid ${T.card}`, boxSizing: 'content-box', background: T.acento }} />}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// O dia escolhido num gráfico de barras. O mouse mostra ao passar, o toque ao tocar (de novo, ou fora do gráfico, fecha) e o
-// teclado pelo foco; Esc fecha. `areaRef`: a do gráfico, a mesma a cada desenho (o balão se mede por ela). `diaEm(evento)` diz o dia do ponto, ou null. `clicar` devolve o dia que o mouse pediu para abrir.
-function useDiaEscolhido(areaRef, diaEm) {
-  const [escolha, setEscolha] = React.useState({ dia: null }); // `como`: mouse, toque ou teclado
-  const toque = React.useRef({}); // com o que e onde foi o último toque, e o dia que já estava escolhido
-  const { dia, como } = escolha;
-  const escolher = (novo, por) => setEscolha(antes => antes.dia === novo && antes.como === por ? antes : { dia: novo, como: por });
-  React.useEffect(() => {
-    if (dia === null) return;
-    const aoTocar = e => { if (!areaRef.current?.contains(e.target)) escolher(null); };
-    const aoTeclar = e => { if (e.key === 'Escape') escolher(null); };
-    document.addEventListener('pointerdown', aoTocar);
-    window.addEventListener('keydown', aoTeclar);
-    return () => { document.removeEventListener('pointerdown', aoTocar); window.removeEventListener('keydown', aoTeclar); };
-  }, [dia === null]);
-  return {
-    dia, como, escolher,
-    descer: e => { toque.current = { mouse: e.pointerType === 'mouse', antes: dia, x: e.clientX, y: e.clientY, deLado: false }; },
-    mover: e => {
-      if (e.pointerType === 'mouse') return escolher(diaEm(e), 'mouse');
-      // Com o dedo, só depois de andar de lado: no começo de uma rolagem o balão piscaria
-      const t = toque.current, x = Math.abs(e.clientX - t.x);
-      if (!t.deLado && !(x > 8 && x > Math.abs(e.clientY - t.y))) return;
-      t.deLado = true;
-      escolher(diaEm(e), 'toque');
-    },
-    cancelar: () => escolher(toque.current.antes ?? null, 'toque'), // a tela rolou: o toque não era no gráfico
-    sair: e => { if (e.pointerType === 'mouse') escolher(null); },
-    clicar: e => {
-      const novo = diaEm(e);
-      if (toque.current.mouse) return novo;
-      if (!toque.current.deLado) escolher(novo === toque.current.antes ? null : novo, 'toque');
-      return null;
-    },
-  };
-}
-// fim de useDiaEscolhido
-
-// O que houve no dia escolhido, por cima da tela e sem empurrar nada: em cima do gráfico, embaixo dele ou, sem altura, ao lado da
-// coluna do dia, para não cobrir a barra dele, "Cota" nem "Média". `centro` e `coluna`: o meio da coluna, a partir da esquerda do
-// gráfico, e a largura dela; `acima`: quanto um rótulo passa do alto dele. Quem não vê ouve o mesmo pelo controle do gráfico.
-function BalaoDoDia({ areaRef, centro, coluna, acima = 0, resumo, dica = null }) {
-  const ref = React.useRef(null);
-  // Mostra o máximo que couber: 0, tudo; 1, uma compra e quantas mais; 2, só quantas foram
-  const [nivel, setNivel] = React.useState(0);
-  const alturas = React.useRef({}); // a de cada nível deste conteúdo, para voltar a mostrar mais quando a tela rola e abre lugar
-  const { chave, titulo, valor, comparacao } = resumo;
-  const { itens, resto } = nivel === 0 ? resumo : resumoCurto(resumo);
-  const conteudo = `${chave} ${dica} ${valor}`, niveis = resumo.itens.length > 0 ? [0, 1, 2] : [0];
-  React.useLayoutEffect(() => {
-    const por = () => {
-      const area = areaRef.current, caixa = ref.current;
-      if (!area || !caixa) return;
-      const a = area.getBoundingClientRect(), tela = area.closest('main').getBoundingClientRect();
-      const pe = area.closest('main').querySelector('.pe')?.getBoundingClientRect().top ?? tela.bottom; // o botão preso do fechamento
-      const lugar = h => lugarDoValor({
-        centro: a.left + centro, w: caixa.offsetWidth, h, topo: a.top - acima, pe: a.bottom, tela: { esq: tela.left, dir: tela.right, topo: tela.top, pe: Math.min(pe, tela.bottom) },
-        coluna: { esq: a.left + centro - coluna / 2, dir: a.left + centro + coluna / 2 },
-        rotulos: [...area.querySelectorAll('[data-rotulo]')].map(e => { const r = e.getBoundingClientRect(); return { esq: r.left, dir: r.right, topo: r.top, pe: r.bottom }; }),
-      });
-      if (alturas.current.conteudo !== conteudo) alturas.current = { conteudo };
-      alturas.current[nivel] = caixa.offsetHeight;
-      // O primeiro que cabe, ou que ainda não foi medido (e então é desenhado, medido e conferido aqui de novo)
-      const certo = niveis.find(n => alturas.current[n] === undefined || lugar(alturas.current[n]).cabe) ?? niveis.at(-1);
-      if (certo !== nivel) return setNivel(certo);
-      const { x, y } = lugar(alturas.current[nivel]);
-      caixa.style.transform = `translate(${x}px, ${y}px)`;
-      caixa.style.visibility = a.bottom < tela.top || a.top > tela.bottom ? 'hidden' : 'visible';
-    };
-    por();
-    window.addEventListener('scroll', por, true);
-    window.addEventListener('resize', por);
-    return () => { window.removeEventListener('scroll', por, true); window.removeEventListener('resize', por); };
-  });
-  const suave = comAlfa('#FFFFFF', 'D9');
-  return createPortal(
-    <div ref={ref} aria-hidden="true" data-balao-do-dia style={{ position: 'fixed', left: 0, top: 0, zIndex: 20, width: 256, pointerEvents: 'none', fontFamily: T.font }}>
-      <div className="fade-in" style={{ padding: '12px 16px', borderRadius: T.rP, background: T.avisoFundo, color: '#FFFFFF', boxShadow: T.sombraAlta, fontSize: T.fPeq, fontWeight: 500, lineHeight: '16px' }}>
-        <div style={{ fontWeight: 600, color: suave }}>{titulo}</div>
-        {valor && <div style={{ marginTop: 2, fontSize: T.fTitulo, fontWeight: 800, lineHeight: '24px' }}>{valor}</div>}
-        <div style={{ marginTop: valor ? 0 : 2, fontWeight: 700 }}>{comparacao}</div>
-        {nivel < 2 && itens.length > 0 && (
-          <div style={{ marginTop: 8, paddingTop: 8, borderTop: `1px solid ${comAlfa('#FFFFFF', '33')}`, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: nivel === 1 ? 4 : 8 }}>
-            {itens.map(t => (
-              <div key={t.id}>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 8px' }}>{/* com letra ampliada o valor desce, em vez de sair do balão */}
-                  <span>{t.emoji}</span>
-                  <span style={{ flex: '1 1 96px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.nome}</span>
-                  <span style={{ flexShrink: 0, marginLeft: 'auto', fontWeight: 700 }}>{fmt(t.valor)}</span>
-                </div>
-                {t.passou && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 2, fontWeight: 700 }}>
-                    <span style={{ width: 8, height: 8, margin: '0 4px', borderRadius: '50%', background: T.acento }} />Passou da cota aqui
-                    {nivel === 1 && resto > 0 && <span style={{ marginLeft: 'auto', fontWeight: 500, color: suave }}>e mais {resto}</span>}
-                  </div>
-                )}
-              </div>
-            ))}
-            {resto > 0 && !(nivel === 1 && itens[0].passou) && <div style={{ color: suave }}>e mais {resto}</div>}
-          </div>
-        )}
-        {nivel === 2 && <div style={{ color: suave }}>{contar(itens.length + resto, 'gasto', 'gastos')} neste dia</div>}
-        {dica && nivel === 0 && itens.length > 0 && <div style={{ marginTop: 8, color: suave }}>{dica}</div>}
-      </div>
-    </div>, document.body);
-}
-
-// A coluna do dia escolhido, atrás das barras: num dia sem gasto não há barra para destacar
-function ColunaEscolhida() {
-  return <div style={{ position: 'absolute', inset: 0, borderRadius: `${T.rP}px ${T.rP}px 0 0`, background: comAlfa(T.marca, '14') }} />;
-}
-
 // Arrastar um cartão do painel (mouse, dedo ou caneta). `alvosDe(id)`: onde ele pode ficar. `aoSoltar(id, alvo)`: alvo null se
 // foi solto fora de um lugar ou cancelado (Esc, outra janela, o sistema tomou o toque). O cartão anda por `transform`, sem
 // redesenhar, e nunca sai da área do painel: ela não cresce nem ganha barra de rolagem enquanto ele passa.
@@ -1280,161 +496,12 @@ function mudarMovimento(ligado) {
 }
 // fim da chave "Movimento"
 
-// Etiqueta de estado: `cor` é o preenchimento do estado (T.green, T.yellow, T.red ou T.noPlano), ou 'passou'. Cor, ícone e palavra dizem o mesmo.
-const ETIQUETAS = {
-  [T.green]: { fundo: T.greenLight, texto: T.greenText, icone: 'ok' },
-  [T.noPlano]: { fundo: T.marcaClara, texto: T.marcaTexto, icone: 'noAlvo' },
-  [T.yellow]: { fundo: T.yellowLight, texto: T.yellowText, icone: 'alerta' },
-  [T.red]: { fundo: T.redLight, texto: T.redText, icone: 'cima' },
-  passou: { fundo: T.vinho, texto: '#FFFFFF', icone: 'fechar' }, // cheia, só quando o dinheiro acabou
-};
-// Sobre o gradiente o número é sempre branco, e quem diz o estado é a etiqueta: as que pedem atenção ficam mais fortes
-const ETIQUETAS_NA_COR = {
-  [T.yellow]: { fundo: T.yellow, texto: T.lancarTexto },
-  passou: { fundo: '#FFFFFF', texto: T.vinho },
-};
-function EtiquetaDeEstado({ cor, icone, naCor = false, children }) {
-  const { fundo, texto, icone: doEstado } = { ...(ETIQUETAS[cor] || ETIQUETAS[T.noPlano]), ...(naCor && ETIQUETAS_NA_COR[cor]) };
-  return (
-    <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0, minHeight: 28, padding: '0 12px 0 8px', borderRadius: T.rPilula,
-      background: fundo, color: texto, fontSize: T.fPeq, fontWeight: 700, lineHeight: '18px', whiteSpace: 'nowrap',
-    }}>
-      <Icone nome={icone || doEstado} tamanho={16} traco={2.6} />
-      {children}
-    </span>
-  );
-}
-
-// Nome de um campo, escrito em cima dele
-const ROTULO_DE_CAMPO = { display: 'block', marginBottom: 8, fontSize: T.fPeq, fontWeight: 700, lineHeight: 1.25, color: T.textSec };
-
-// O valor num campo de texto de verdade, para teclado físico: os dígitos entram pelos centavos, como no teclado desenhado
-// `gasto`: o que sai é vermelho com −; o que entra, verde com +
-function CampoDeValor({ value, gasto, onChange, onConfirmar }) {
-  const [raw, setRaw] = React.useState(value ? String(Math.round(value * 100)) : '');
-  const [noLimite, setNoLimite] = React.useState(false);
-  const inputRef = React.useRef(null);
-  const limiteTimer = React.useRef(null);
-  React.useEffect(() => () => clearTimeout(limiteTimer.current), []);
-
-  const onChangeRef = React.useRef(onChange);
-  React.useEffect(() => { onChangeRef.current = onChange; });
-  // useLayoutEffect: a tela recebe o valor antes da próxima tecla (um Enter logo depois do dígito)
-  React.useLayoutEffect(() => { onChangeRef.current(Number(raw || 0) / 100); }, [raw]);
-
-  function aplicar({ raw: novo, limite }) {
-    clearTimeout(limiteTimer.current);
-    setNoLimite(limite);
-    if (limite) {
-      haptic('error');
-      limiteTimer.current = setTimeout(() => setNoLimite(false), 1600);
-    }
-    setRaw(novo);
-  }
-
-  // O cursor fica sempre no fim: um dígito no meio do número daria outro valor. Um trecho selecionado continua valendo.
-  function manterNoFim({ target }) {
-    const fim = target.value.length;
-    if (target.selectionStart === target.selectionEnd && target.selectionStart !== fim) target.setSelectionRange(fim, fim);
-  }
-
-  return (
-    <div className="campo" onMouseDown={e => { if (e.target !== inputRef.current) { e.preventDefault(); inputRef.current.focus(); } }} style={{
-      position: 'relative', height: 84, padding: '0 20px', display: 'flex', alignItems: 'center', gap: 4, background: T.card, cursor: 'text',
-      border: `2px solid ${T.marcaTexto}`, borderRadius: T.rM, outlineOffset: -2, color: Number(raw) ? corDoDinheiro(gasto ? -1 : 1) : T.textSec,
-      fontFamily: T.fonteNumero, fontSize: T.nJanela, fontWeight: 800,
-    }}>
-      {noLimite && <TremorDaMoldura raio={T.rM} />}
-      <span aria-hidden="true" style={{ alignSelf: 'flex-end', fontSize: T.nMoeda, lineHeight: '68px' }}>{Number(raw) ? (gasto ? '−' : '+') : ''}R$</span>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <input
-          ref={inputRef}
-          className="campo-interno"
-          data-foco-inicial
-          inputMode="decimal"
-          autoComplete="off"
-          enterKeyHint="done"
-          aria-label={gasto ? 'Valor do gasto' : 'Valor da entrada'}
-          placeholder="0,00"
-          value={raw ? (Number(raw) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : ''}
-          onChange={({ nativeEvent, target }) => aplicar(entrouDeUmaVez(nativeEvent) ? valorColado(nativeEvent.data ?? target.value, raw) : valorDigitado(target.value, raw))}
-          onPaste={e => { e.preventDefault(); aplicar(valorColado(e.clipboardData.getData('text'), raw)); }}
-          onSelect={manterNoFim}
-          onKeyDown={e => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); onConfirmar(); } }}
-          style={{
-            display: 'block', width: '100%', height: 72, padding: 0, border: 'none', background: 'none', color: 'inherit',
-            fontSize: 'inherit', fontWeight: 'inherit', letterSpacing: '-0.012em', fontFamily: 'inherit',
-          }}
-        />
-      </div>
-      {noLimite && (
-        <span role="status" style={{ flexShrink: 0, fontFamily: T.font, fontSize: T.fPeq, fontWeight: 700, color: T.yellowText }}>O valor máximo é R$ 99.999,99</span>
-      )}
-    </div>
-  );
-}
-
-// ─── Planejar ─────────────────────────────────────────────────────────────────
-// Um valor em reais, opcional, lido como o "Valor do ciclo": "150" são R$ 150,00. Enter passa para o campo seguinte.
-function CampoDoPlanejado({ nome, valor, onMudar, focoInicial }) {
-  const [focado, setFocado] = React.useState(false);
-  const [texto, setTexto] = React.useState(null); // o que a pessoa digitou; antes disso, o campo acompanha `valor`, que pode chegar de outro aparelho
-  const inputRef = React.useRef(null);
-  const entrouRef = React.useRef(false);
-  const intocado = focado && texto === null;
-  React.useEffect(() => { if (intocado) inputRef.current.select(); }, [intocado, valor]); // digitar põe outro no lugar
-  return (
-    <div className="campo" onMouseDown={e => { if (e.target !== inputRef.current) { e.preventDefault(); inputRef.current.focus(); } }} style={{
-      minWidth: 124, height: 48, flexShrink: 0, marginLeft: 'auto', padding: '0 12px', display: 'flex', alignItems: 'center', gap: 4, cursor: 'text',
-      border: `1px solid ${T.campo}`, borderRadius: T.rP, background: T.card, outlineOffset: -1,
-    }}>
-      <span aria-hidden="true" style={{ flexShrink: 0, fontSize: T.fPeq, fontWeight: 600, color: T.textSec }}>R$</span>
-      <input
-        ref={inputRef}
-        className="campo-interno"
-        size={1} /* com `fieldSizing`, o campo cresce com o valor */
-        data-campo-do-planejado
-        data-foco-inicial={focoInicial || undefined}
-        type="text"
-        inputMode="decimal"
-        autoComplete="off"
-        enterKeyHint="next"
-        aria-label={`Planejado para ${nome}, em reais`}
-        placeholder="0,00"
-        value={texto ?? (!(valor > 0) ? '' : focado ? valor.toFixed(2).replace('.', ',') : valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 }))}
-        onChange={e => {
-          if (!entrouDeUmaVez(e.nativeEvent)) {
-            const digitado = planejadoDigitado(e.target.value);
-            if (!digitado) return;
-            setTexto(digitado.texto);
-            onMudar(digitado.valor);
-            return;
-          }
-          const lido = valorDeTexto(e.target.value); // colado ou ditado: sem um valor certo, fica como estava
-          if (!lido || lido > LIMITE_DO_PLANEJADO) return;
-          setTexto(lido.toFixed(2).replace('.', ','));
-          onMudar(lido);
-        }}
-        onMouseDown={() => { entrouRef.current = !focado; }}
-        onFocus={() => setFocado(true)}
-        onClick={e => { if (entrouRef.current && e.target.selectionStart === e.target.selectionEnd) e.target.select(); entrouRef.current = false; }}
-        onBlur={() => { setFocado(false); setTexto(null); }}
-        onKeyDown={e => {
-          if (e.key !== 'Enter') return;
-          e.preventDefault();
-          const campos = [...e.target.closest('dialog').querySelectorAll('[data-campo-do-planejado]')];
-          (campos[campos.indexOf(e.target) + 1] ?? { focus: () => e.target.blur() }).focus();
-        }}
-        style={{ flex: '1 1 auto', fieldSizing: 'content', minWidth: 0, height: 44, padding: 0, border: 'none', background: 'none', color: T.text, textAlign: 'right', fontSize: T.fForte, fontWeight: 700, fontFamily: T.font }}
-      />
-    </div>
-  );
-}
+// Quem tem uma Casa vê, nas abas do Meu, que o que é só dele continua só dele. `alto`: o título com a chave "Meu | Casa", no lugar do de sempre.
+const SO_VOCE_VE = CASA_LIGADA && <span style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 4 }}><Icone nome="cadeado" tamanho={16} />Só você vê</span>;
 
 // Quanto planejar para cada categoria, e de que grupo ela é. Tudo opcional, e nada aqui muda o "Disponível hoje".
 // `onSalvar(inicial, plano)` devolve `false` se o aparelho não gravou: a janela fica, com o aviso dentro dela.
-function JanelaPlanejar({ state, voltarRef, onSalvar, onFechar }) {
+function JanelaPlanejar({ state, voltarRef, titulo = 'Planejar o ciclo', onSalvar, onFechar }) {
   const { formato, largura, baixo } = useLayout();
   const computador = formato !== 'celular';
   const duas = largura >= 900;
@@ -1483,7 +550,7 @@ function JanelaPlanejar({ state, voltarRef, onSalvar, onFechar }) {
   );
 
   return (
-    <Janela titulo="Planejar o ciclo" onFechar={fechar} largura={duas ? 880 : 560} abaixo={<>{pergunta}{!baixo && resumo}</>} rodape={computador ? (
+    <Janela titulo={titulo} onFechar={fechar} largura={duas ? 880 : 560} abaixo={<>{pergunta}{!baixo && resumo}</>} rodape={computador ? (
       <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12 }}>
         <button onClick={fechar} style={{ height: T.toque, padding: '0 16px', border: 'none', borderRadius: T.rP, background: 'none', color: T.marcaTexto, fontSize: T.fForte, fontWeight: 700, fontFamily: T.font, cursor: 'pointer' }}>Cancelar</button>
         <div style={{ width: 200 }}><BotaoDeJanela principal onClick={salvar}>Salvar planejado</BotaoDeJanela></div>
@@ -1515,198 +582,6 @@ function JanelaPlanejar({ state, voltarRef, onSalvar, onFechar }) {
         ))}
       </div>
     </Janela>
-  );
-}
-
-// ─── Teclado numérico reutilizável ────────────────────────────────────────────
-// `raw` é o valor em centavos, como texto; `limite` avisa que não cabe mais dígito
-function aplicarTecla(raw, tecla) {
-  if (tecla === '⌫') return { raw: raw.slice(0, -1), limite: false };
-  if (tecla === 'C') return { raw: '', limite: false };
-  if (!/^[0-9]$/.test(tecla)) return { raw, limite: false };
-  if (raw.length >= 7) return { raw, limite: true };
-  return { raw: raw + tecla, limite: false };
-}
-
-// Onde está o foco: num campo de digitar, numa escolha já marcada (`data-escolha`: o Enter confirma o
-// lançamento em vez de acioná-la de novo; numa ainda não marcada, ele a marca), em algo que o Enter aciona ou em nada
-function focoDoElemento(el) {
-  if (!el) return 'livre';
-  const semTexto = ['button', 'submit', 'reset', 'checkbox', 'radio', 'file'];
-  if (el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return 'campo';
-  if (el.tagName === 'INPUT' && !semTexto.includes(el.type)) return 'campo';
-  if (el.dataset && 'escolha' in el.dataset) return el.getAttribute?.('aria-pressed') === 'false' ? 'botao' : 'escolha';
-  return el.tabIndex >= 0 ? 'botao' : 'livre';
-}
-
-// O que uma tecla do teclado físico faz no valor; null = a tecla não é nossa
-function teclaDoValor({ key, ctrlKey, metaKey, altKey, repeat }, foco) {
-  if (ctrlKey || metaKey || altKey) return null;
-  if (key === 'Escape') return 'voltar';
-  if (foco === 'campo') return null;
-  if (key === 'Backspace') return '⌫';
-  if (key === 'Enter') return (foco === 'livre' || foco === 'escolha') && !repeat ? 'confirmar' : null;
-  return /^[0-9]$/.test(key) ? key : null;
-}
-
-function MoneyInput({ value, gasto, onChange, onConfirmar, onVoltar }) {
-  const { largura } = useLayout();
-  const [raw, setRaw] = React.useState(value ? String(Math.round(value * 100)) : '');
-
-  const [noLimite, setNoLimite] = React.useState(false); // feedback ao passar de R$ 99.999,99
-  const limiteTimer = React.useRef(null);
-  React.useEffect(() => () => clearTimeout(limiteTimer.current), []);
-
-  const onChangeRef = React.useRef(onChange);
-  React.useEffect(() => { onChangeRef.current = onChange; });
-
-  // useLayoutEffect: a tela recebe o valor antes da próxima tecla (um Enter logo depois do dígito)
-  React.useLayoutEffect(() => {
-    onChangeRef.current(parseInt(raw || '0', 10) / 100);
-  }, [raw]);
-
-  function pressKey(k) {
-    if (aplicarTecla(raw, k).limite) {
-      haptic('error');
-      setNoLimite(true);
-      clearTimeout(limiteTimer.current);
-      limiteTimer.current = setTimeout(() => setNoLimite(false), 1600);
-      return;
-    }
-    haptic('light');
-    setRaw(r => aplicarTecla(r, k).raw); // o limite vale mesmo com toques muito rápidos
-  }
-
-  // Teclado físico: um único ouvinte, que usa sempre as funções do desenho atual da tela
-  const tecladoRef = React.useRef(null);
-  tecladoRef.current = { pressKey, onConfirmar, onVoltar };
-  React.useEffect(() => {
-    const aoPressionar = e => {
-      if (document.querySelector('[aria-modal="true"]')) return;
-      const tecla = teclaDoValor(e, focoDoElemento(document.activeElement));
-      if (!tecla) return;
-      const teclado = tecladoRef.current;
-      const acao = tecla === 'confirmar' ? teclado.onConfirmar
-        : tecla === 'voltar' ? teclado.onVoltar
-        : () => teclado.pressKey(tecla);
-      if (!acao) return;
-      e.preventDefault();
-      acao();
-    };
-    window.addEventListener('keydown', aoPressionar);
-    return () => window.removeEventListener('keydown', aoPressionar);
-  }, []);
-
-  const cents = parseInt(raw || '0', 10);
-  const valor = (gasto ? -cents : cents) / 100;
-  const pad = ['1','2','3','4','5','6','7','8','9', raw.length > 0 ? 'C' : '','0','⌫'];
-
-  return (
-    <div role="group" aria-label={gasto ? 'Valor do gasto' : 'Valor da entrada'} style={{ background: T.card, borderRadius: T.rG, boxShadow: T.sombra, padding: '16px 12px 12px' }}>
-      <div aria-live="polite" style={{ position: 'relative', padding: '4px 0' }}>
-        {noLimite && <TremorDaMoldura />}
-        <NumeroGrande valor={valor} comMais maximo={T.nValor} largura={Math.min(largura, 560) - 72} cor={cents > 0 ? corDoDinheiro(valor) : T.textSec}
-          falado={cents > 0 ? `${gasto ? 'Gasto' : 'Entrada'} de ${fmt(cents / 100)}` : fmt(0)} style={{ textAlign: 'center' }}
-          depois={<span className="cursor-do-valor" style={{ position: 'absolute', left: '100%', top: 0, width: 2, height: '0.74em', marginLeft: 4, borderRadius: T.rPilula, background: T.marca }} />} />
-      </div>
-      {noLimite && (
-        <div role="status" style={{ marginTop: 4, textAlign: 'center', fontSize: T.fPeq, fontWeight: 700, lineHeight: '20px', color: T.yellowText }}>
-          O valor máximo é R$ 99.999,99
-        </div>
-      )}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginTop: 8 }}>
-        {pad.map((k, i) => (
-          <button key={i} onClick={() => k && pressKey(k)} disabled={!k} aria-hidden={!k || undefined}
-            aria-label={k === '⌫' ? 'Apagar último dígito' : k === 'C' ? 'Limpar valor' : undefined} style={{
-            height: 46, borderRadius: T.rP, border: k ? `1px solid ${T.borda}` : 'none',
-            background: k === '⌫' ? T.bgAlt : k ? T.card : 'none', color: T.text,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: T.fTela, fontWeight: 700, lineHeight: 1, fontFamily: T.font, cursor: k ? 'pointer' : 'default',
-          }}>{k === '⌫' ? <Icone nome="apagar" /> : k}</button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// ─── NativeDatePicker — seletor de data com input nativo ─────────────────────
-// `emLinha`: a data numa linha só, da altura dos outros campos (na janela de lançamento)
-// `curto`: só o dia ("Hoje"), sem rótulo em cima, ao lado de outro campo (no lançamento do celular)
-// `erro`: { id, texto } escrito sob o campo e ligado ao botão dele (`botaoRef`)
-// `nota`: ao lado do rótulo
-function NativeDatePicker({ label, value, onChange, minValue, maxValue, emLinha = false, curto = false, nota = null, erro = null, botaoRef }) {
-  const inputRef = React.useRef(null);
-  const [isFocused, setIsFocused] = React.useState(false);
-
-  function openPicker() {
-    if (!inputRef.current) return;
-    try {
-      if (typeof inputRef.current.showPicker === 'function') {
-        inputRef.current.showPicker();
-      } else {
-        inputRef.current.click();
-      }
-    } catch { inputRef.current.focus(); }
-  }
-
-  const d = value ? new Date(value + 'T12:00:00') : null;
-  const dayNum = d ? String(d.getDate()).padStart(2, '0') : '--';
-  const weekday = d
-    ? (() => { const w = d.toLocaleDateString('pt-BR', { weekday: 'long' }); return w.charAt(0).toUpperCase() + w.slice(1); })()
-    : 'Selecione uma data';
-  const fullDate = d
-    ? d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })
-    : 'Toque para selecionar';
-  const perto = value ? fmtDateLabel(value + 'T12:00:00') : '';
-  const dia = ['Hoje', 'Ontem'].includes(perto) ? perto : weekday.slice(0, 3);
-  const emUmaLinha = d ? `${dia}, ${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}` : weekday;
-
-  const emUmaPalavra = !d || dia === perto ? dia : `${dia}, ${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`;
-  const escrito = curto ? emUmaPalavra : emLinha ? emUmaLinha : `${weekday}, ${fullDate}`; // o nome começa pelo que se vê
-
-  return (
-    <div style={{ position: 'relative' }}>{/* o campo invisível rola junto com o que está à vista */}
-      {!curto && <div style={{ ...ROTULO_DE_CAMPO, display: 'flex', justifyContent: 'space-between', gap: 8 }}>{label}{nota && <span style={{ color: T.marcaTexto }}>{nota}</span>}</div>}
-      <div ref={botaoRef} role="button" tabIndex={0} aria-label={`${escrito}. ${label}${curto ? `: ${fullDate}` : ''}`} aria-describedby={erro?.id} onClick={openPicker} onKeyDown={aoTeclar(openPicker)} style={{
-        minHeight: 52, padding: '8px 12px', borderRadius: T.rP, background: T.card, border: `1px solid ${T.campo}`,
-        display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer',
-        boxShadow: isFocused ? `0 0 0 3px ${T.marca}` : 'none', // o foco está no campo invisível
-        ...((curto || emLinha) && { minHeight: 48, gap: 8, ...(perto !== 'Hoje' && { background: T.marcaClara, borderColor: T.marcaTexto }) }), // outro dia se destaca
-        ...(curto && { justifyContent: 'center' }),
-      }}>
-        {curto ? <>
-          <span style={{ display: 'flex', flexShrink: 0, color: T.marcaTexto }}><Icone nome="agenda" tamanho={20} /></span>
-          <span style={{ fontSize: T.fTexto, fontWeight: 700, lineHeight: 1.4, whiteSpace: 'nowrap', color: T.marcaTexto }}>
-            {emUmaPalavra}
-          </span>
-        </> : emLinha ? <>
-          <span style={{ display: 'flex', flexShrink: 0, color: T.marcaTexto }}><Icone nome="agenda" tamanho={20} /></span>
-          <span style={{ flex: 1, minWidth: 0, fontSize: T.fTexto, fontWeight: 500, lineHeight: 1.4, color: T.text }}>{emUmaLinha}</span>
-          <span style={{ display: 'flex', flexShrink: 0, color: T.textTer }}><Icone nome="baixo" tamanho={20} /></span>
-        </> : <>
-          <span style={{ minWidth: 32, flexShrink: 0, fontFamily: T.fonteNumero, fontSize: T.nLista, fontWeight: 800, lineHeight: 1, color: T.text }}>{dayNum}</span>
-          <div style={{ flex: 1, minWidth: 0, lineHeight: 1.4 }}>
-            <div style={{ fontSize: T.fTexto, fontWeight: 800, color: T.text }}>{weekday}</div>
-            <div style={{ fontSize: T.fPeq, color: T.textSec }}>{fullDate}</div>
-          </div>
-          <span style={{ display: 'flex', flexShrink: 0, color: T.textTer }}><Icone nome="dir" tamanho={20} /></span>
-        </>}
-      </div>
-      <input
-        ref={inputRef}
-        type="date"
-        tabIndex={-1}
-        aria-hidden="true" // quem abre o calendário é o botão: pelo Tab, digitar aqui mudaria a data sem nada à vista
-        value={value}
-        min={minValue}
-        max={maxValue}
-        onChange={e => { if (e.target.value) { haptic('light'); onChange(e.target.value); } }}
-        onFocus={() => setIsFocused(true)}
-        onBlur={() => setIsFocused(false)}
-        style={{ position: 'absolute', opacity: 0, width: 1, height: 1, overflow: 'hidden', pointerEvents: 'none' }}
-      />
-      {erro && <div id={erro.id} style={{ marginTop: 8, fontSize: T.fTexto, fontWeight: 700, lineHeight: 1.4, color: T.redText }}>{erro.texto}</div>}
-    </div>
   );
 }
 
@@ -2198,12 +1073,6 @@ function SpendingGauge({ stats, aoLado = false, anterior = null, margem = null }
   );
 }
 
-// Link no alto de um cartão ("Ver análise"): 44 de altura sem empurrar o título.
-const LINK_DE_CARTAO = {
-  minHeight: T.toque, minWidth: T.toque, margin: '-12px 0', padding: 0, flexShrink: 0, border: 'none', background: 'none', cursor: 'pointer',
-  fontFamily: T.font, fontSize: T.fTexto, fontWeight: 700, color: T.marcaTexto, textAlign: 'right',
-};
-
 // ─── WeeklyMiniChart — gráfico da semana atual (Seg–Dom) ─────────────────────
 // `cresce`: ocupa a altura que sobra na coluna, com o gráfico embaixo.
 function WeeklyMiniChart({ state, valorDiarioBase, onAnalise, onVerDia, altura: minima = 108, cresce = false }) {
@@ -2308,20 +1177,6 @@ function WeeklyMiniChart({ state, valorDiarioBase, onAnalise, onVerDia, altura: 
       </div>
       {!vazia && legenda.length > 0 && <LegendaDoGrafico itens={legenda} />}
     </Card>
-  );
-}
-
-// O que o gráfico não diz por escrito. `itens`: [nome, desenho]; com `background` é um quadrado, sem ele uma linha.
-function LegendaDoGrafico({ itens }) {
-  return (
-    <div style={{ marginTop: 16, display: 'flex', flexWrap: 'wrap', gap: '8px 16px' }}>
-      {itens.map(([rotulo, desenho]) => (
-        <div key={rotulo} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: T.fPeq, fontWeight: 500, color: T.textSec }}>
-          <span aria-hidden="true" style={{ flexShrink: 0, ...(desenho.background ? { width: 12, height: 12, borderRadius: T.rQuadro } : { width: 16 }), ...desenho }} />
-          {rotulo}
-        </div>
-      ))}
-    </div>
   );
 }
 
@@ -2696,34 +1551,6 @@ function UsoDoDiaBar({ base, accBufferStart, gastosHoje, cota: cotaDoDia = base,
 // ═══════════════════════════════════════════════════════════════
 // TELA 2 — Painel principal  (v4 — hierarquia reestruturada)
 // ═══════════════════════════════════════════════════════════════
-// Molde dos avisos do painel: ícone num quadrado, título, texto e, em `children`, os botões.
-function CartaoDeAviso({ icone, corDoIcone = T.marcaTexto, titulo, texto, corDoTexto = T.textSec, children }) {
-  return (
-    <Card style={{ padding: 16 }}>
-      <div style={{ display: 'flex', gap: 12, alignItems: titulo ? 'flex-start' : 'center', textAlign: 'left' }}>
-        <div aria-hidden="true" style={{ width: 24, flexShrink: 0, color: corDoIcone, display: 'flex', justifyContent: 'center' }}>{icone}</div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          {titulo && <div style={{ fontSize: T.fForte, fontWeight: 800, lineHeight: 1.25, color: T.text }}>{titulo}</div>}
-          <div style={{ fontSize: T.fTexto, fontWeight: 500, lineHeight: 1.45, color: corDoTexto, marginTop: titulo ? 4 : 0 }}>{texto}</div>
-        </div>
-      </div>
-      {children && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>{children}</div>}
-    </Card>
-  );
-}
-
-function BotaoDeAviso({ principal = false, onClick, children }) {
-  return (
-    <button onClick={onClick} style={{
-      minHeight: T.toque, padding: '0 16px', borderRadius: T.rP, border: 'none', boxShadow: principal ? 'none' : T.contorno, cursor: 'pointer',
-      background: principal ? T.marcaTexto : T.card, color: principal ? '#FFFFFF' : T.marcaTexto, fontSize: T.fTexto, fontWeight: 800, fontFamily: T.font,
-    }}>{children}</button>
-  );
-}
-
-// Aviso que é um botão inteiro: só o molde aparece. O anel de foco vai por dentro: o cartão pode estar sobre a faixa do topo.
-const BOTAO_DE_CARTAO = { display: 'block', width: '100%', padding: 0, border: 'none', borderRadius: T.rG, background: 'none', cursor: 'pointer', fontFamily: T.font, outlineOffset: -4 };
-
 function LembreteBackup({ onBackup, onAdiar }) {
   return (
     <div className="fade-in" role="status">
@@ -2761,36 +1588,6 @@ function AvisoDeEnvio({ aviso, onReenviar }) {
         : <CartaoDeAviso icone={<Icone nome="subir" tamanho={20} />} corDoIcone={T.textSec} texto={aviso.texto} />}
     </div>
   );
-}
-
-// Largura de um elemento, medida na tela; `inicial` vale até a primeira medida.
-function useLarguraNaTela(inicial) {
-  const ref = React.useRef(null);
-  const [largura, setLargura] = React.useState(inicial);
-  React.useLayoutEffect(() => {
-    const medir = () => setLargura(ref.current.clientWidth || inicial);
-    medir();
-    const olheiro = new ResizeObserver(medir);
-    olheiro.observe(ref.current);
-    return () => olheiro.disconnect();
-  }, []);
-  return [ref, largura];
-}
-
-// Altura que sobra para um gráfico que cresce com o cartão: `estilo` faz a caixa ocupar o resto da coluna, e a medida é a dela.
-// O mínimo vem escrito, para a caixa também encolher: sem ele, o desenho dentro dela a seguraria no tamanho antigo.
-function useAlturaLivre(cresce, minimo) {
-  const ref = React.useRef(null);
-  const [altura, setAltura] = React.useState(minimo);
-  React.useLayoutEffect(() => {
-    if (!cresce) return;
-    const medir = () => setAltura(ref.current.clientHeight);
-    medir();
-    const olheiro = new ResizeObserver(medir);
-    olheiro.observe(ref.current);
-    return () => olheiro.disconnect();
-  }, [cresce]);
-  return { ref, altura: cresce ? Math.max(minimo, altura) : minimo, estilo: cresce ? { flex: `1 1 ${minimo}px`, minHeight: minimo } : {} };
 }
 
 // ─── GraficoDoCiclo — gasto acumulado contra o planejado ──────────────────────
@@ -2839,7 +1636,7 @@ function GraficoDoCiclo({ state, stats, cresce = false, minima = 168 }) {
   );
 }
 
-function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrganizar, alternarModoRef, flashType, onRegistrarGasto, onAdicionarExtra, onHistorico, onVerDia, botaoDaConta = null, onAnalise, onEditar, onExcluir, onFechamento, lembrarBackup = false, onBackup, onAdiarBackup, avisoEnvio = null, onReenviar, onTerminarDeTrazer, contaAberta = false, onAbrirConta, onFecharConta }) {
+function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrganizar, alternarModoRef, flashType, onRegistrarGasto, onAdicionarExtra, onHistorico, onVerDia, botaoDaConta = null, onAnalise, onEditar, onExcluir, onFechamento, lembrarBackup = false, onBackup, onAdiarBackup, avisoEnvio = null, onReenviar, onTerminarDeTrazer, contaAberta = false, onAbrirConta, onFecharConta, lancarNaBarra = false }) {
   const hojeKey = fmtDateKey(hojeDoApp());
   const stats = React.useMemo(() => calcStats(state), [state, hojeKey]);
   const { formato, largura, altura } = useLayout();
@@ -2945,13 +1742,15 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
     <button onClick={onFechamento} style={{ ...botaoCheio, width: '100%' }}>Ver resumo do ciclo</button>
   ) : (
     <div style={{ display: 'flex', gap: 12 }}>
-      {/* Gastei! — ação primária */}
-      <div style={{ position: 'relative', isolation: 'isolate', flex: '1.75 1 0px', minWidth: 0 }}>
-        {state.transacoes.length === 0 && <AnelDoBotao chave={`primeiro gasto ${state.dataInicio}`} />}
-        <button onClick={onRegistrarGasto} aria-label="Registrar gasto" style={{ ...botaoCheio, width: '100%' }}>
-          Gastei!
-        </button>
-      </div>
+      {/* Gastei! — ação primária. No celular com a Casa, quem lança gasto é o "+" da barra */}
+      {!lancarNaBarra && (
+        <div style={{ position: 'relative', isolation: 'isolate', flex: '1.75 1 0px', minWidth: 0 }}>
+          {state.transacoes.length === 0 && <AnelDoBotao chave={`primeiro gasto ${state.dataInicio}`} />}
+          <button onClick={onRegistrarGasto} aria-label="Registrar gasto" style={{ ...botaoCheio, width: '100%' }}>
+            Gastei!
+          </button>
+        </div>
+      )}
       {/* Recebi — ação secundária, em verde: é dinheiro que entra */}
       <button onClick={onAdicionarExtra} aria-label="Registrar entrada de dinheiro" style={{
         flex: '1 1 0px', minWidth: 'min-content', height: 56, padding: '0 4px', border: 'none', borderRadius: T.rM, cursor: 'pointer',
@@ -3104,7 +1903,7 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
           <Flutua chave="painel vazio"><div style={{ width: 48, height: 48, margin: '0 auto 12px', borderRadius: '50%', background: T.marcaClara, color: T.marcaTexto, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Icone nome="carteira" /></div></Flutua>
           <div ref={vazioRef} tabIndex={-1} data-lista-vazia style={{ fontSize: T.fForte, fontWeight: 800, color: T.text }}>Sem lançamentos ainda</div>
           <div style={{ fontSize: T.fTexto, color: T.textSec, lineHeight: 1.5, marginTop: 4 }}>
-            {encerrado ? 'Este ciclo terminou sem nenhum registro.' : <>Toque em <strong>Gastei!</strong> ou <strong>Recebi</strong> para registrar o primeiro lançamento do dia.</>}
+            {encerrado ? 'Este ciclo terminou sem nenhum registro.' : lancarNaBarra ? <>Toque no <strong>+</strong> ou em <strong>Recebi</strong> para registrar o primeiro lançamento do dia.</> : <>Toque em <strong>Gastei!</strong> ou <strong>Recebi</strong> para registrar o primeiro lançamento do dia.</>}
           </div>
           {comDica && <div style={{ width: '100%', maxWidth: 560, margin: '24px auto 0' }}>{dica}</div>}
         </Card>
@@ -3307,43 +2106,6 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
 // ═══════════════════════════════════════════════════════════════
 // TELA 3/4 — Registrar gasto / Adicionar extra (+ Editar)
 // ═══════════════════════════════════════════════════════════════
-// Um segundo "voltar" sem tocar na página sai do app (o Chrome não deixa segurar): o navegador confirma antes.
-function useSegurarSaida(porSalvar) {
-  React.useEffect(() => {
-    if (!porSalvar) return;
-    const segurar = e => { e.preventDefault(); e.returnValue = true; }; // returnValue: navegadores mais antigos
-    window.addEventListener('beforeunload', segurar);
-    return () => window.removeEventListener('beforeunload', segurar);
-  }, [porSalvar]);
-}
-
-const BOTAO_DA_PERGUNTA = {
-  minHeight: T.toque, padding: '0 16px', borderRadius: T.rP, border: 'none', color: '#FFFFFF',
-  fontSize: T.fTexto, fontWeight: 700, fontFamily: T.font, cursor: 'pointer',
-};
-
-const BOTAO_CONTINUAR = { ...BOTAO_DA_PERGUNTA, background: T.card, color: T.marcaTexto, boxShadow: T.contorno };
-const BOTAO_DESCARTAR = { ...BOTAO_DA_PERGUNTA, background: T.redText };
-
-// "Sair sem salvar?", sob o título do lançamento e do "Editar ciclo"
-function PerguntaDeSaida({ texto, emJanela, role, children }) {
-  // Quase sem altura, a janela rola inteira: a pergunta, no alto, precisa voltar à vista
-  const perguntaRef = React.useRef(null);
-  React.useEffect(() => { perguntaRef.current.scrollIntoView({ block: 'nearest' }); }, []);
-  return (
-    <div ref={perguntaRef} role={role} className="fade-in" style={{
-      background: T.yellowLight, color: T.yellowText, padding: `8px ${emJanela ? 28 : 16}px`,
-      display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8,
-    }}>
-      <span style={{ flex: '1 0 auto', fontSize: T.fTexto, fontWeight: 700 }}>{texto}</span>
-      <div style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>{children}</div>
-    </div>
-  );
-}
-
-// Só para o leitor de tela.
-const SO_PARA_LEITOR = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' };
-
 // `emJanela`: fora do celular, o mesmo formulário numa Janela sobre a tela de onde a pessoa saiu. O App decide,
 // e o que foi digitado mora aqui: continua quando a janela do navegador muda de tamanho.
 function TelaEntrada({ state, tipo, onSalvar, onVoltar, voltarRef, initialData = null, minDate = null, emJanela = false, onExcluir }) {
@@ -3624,7 +2386,7 @@ function TelaEntrada({ state, tipo, onSalvar, onVoltar, voltarRef, initialData =
 // TELA 5 — Histórico
 // ═══════════════════════════════════════════════════════════════
 // `memoria`: a busca e o filtro, para a volta da edição encontrar a mesma lista (no celular, a tela é outra)
-function TelaHistorico({ state, onExcluir, onEditar, botaoDaConta = null, memoria }) {
+function TelaHistorico({ state, alto = null, onExcluir, onEditar, botaoDaConta = null, memoria }) {
   const { transacoes, ciclosAnteriores = [] } = state;
   const { formato, largura, altura } = useLayout();
   const computador = formato !== 'celular';
@@ -3719,7 +2481,7 @@ function TelaHistorico({ state, onExcluir, onEditar, botaoDaConta = null, memori
   const aoLadoDoGasto = larguraDosTotais - 16 - 9 * comSinal(stats.totalEntradas).length;
   const totaisJuntos = tamanhoDoNumeroGrande(-stats.totalGastos, T.nTotal, aoLadoDoGasto) >= 40;
   const doPeriodo = larguraDosTotais < 310 ? diaCurto : diaPorExtenso;
-  const periodo = <CabecalhoDaFolha titulo={`${doPeriodo(inicioDate)} a ${doPeriodo(fimDate)}`} direita={textoDoDiaDoCiclo(stats, state.diasDoMes)} />;
+  const periodo = <CabecalhoDaFolha titulo={`${doPeriodo(inicioDate)} a ${doPeriodo(fimDate)}`} apoio={alto && SO_VOCE_VE} direita={textoDoDiaDoCiclo(stats, state.diasDoMes)} />;
   const rotuloDoTotal = { fontSize: T.fPeq, lineHeight: '18px', color: T.textSec };
   const totais = (
     <section aria-label="Neste ciclo" style={{ borderRadius: T.rG, background: T.card, boxShadow: T.sombraFolha }}>
@@ -3979,7 +2741,7 @@ function TelaHistorico({ state, onExcluir, onEditar, botaoDaConta = null, memori
   return (
     <div ref={telaRef} style={{ minHeight: '100%' }}>
       <div style={{ maxWidth: largo ? larguraDoConteudo(formato, 'historico') + 2 * lado : 'none', margin: '0 auto', padding: `0 ${lado}px calc(${largo ? 32 : 80}px + env(safe-area-inset-bottom))` }}>
-          <TituloNoPapel titulo="Histórico" direita={!computador && botaoDaConta} />
+          {alto ?? <TituloNoPapel titulo="Histórico" direita={!computador && botaoDaConta} />}
           {!computador ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {temMovimentos ? (
@@ -4025,7 +2787,7 @@ function empilhaNaAnalise(grupos, altura) {
   return linhas === 1 || (linhas > 1 && altura >= 620 + 36 * grupos.length + 44 * linhas);
 }
 
-function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia, onRegistrarGasto }) {
+function TelaAnalise({ state, alto = null, botaoDaConta = null, onPlanejar, onVerDia, onRegistrarGasto }) {
   const hojeKey = fmtDateKey(hojeDoApp());
   const stats = React.useMemo(() => calcStats(state), [state, hojeKey]);
   const doCiclo = React.useMemo(() => lancamentosDoCiclo(state), [state, hojeKey]); // uma leitura das datas para a tela toda
@@ -4112,7 +2874,7 @@ function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia, onRegis
   );
   const comoTermina = (
     <section aria-label="Resultado do ciclo" style={{ borderRadius: T.rG, background: T.card, boxShadow: T.sombraFolha, display: 'flex', flexDirection: 'column' }}>
-      <CabecalhoDaFolha titulo={`${doPeriodo(inicioDate)} a ${doPeriodo(fimDate)}`} direita={encerrado ? 'Encerrado' : textoDoDiaDoCiclo(stats, state.diasDoMes)} falta={Boolean(fim) && emCentavos(stats.projecaoDiff) < 0}>
+      <CabecalhoDaFolha titulo={`${doPeriodo(inicioDate)} a ${doPeriodo(fimDate)}`} apoio={alto && SO_VOCE_VE} direita={encerrado ? 'Encerrado' : textoDoDiaDoCiclo(stats, state.diasDoMes)} falta={Boolean(fim) && emCentavos(stats.projecaoDiff) < 0}>
         {fim ? (
           <>
             <h2 style={{ fontSize: T.fTexto, fontWeight: 400, lineHeight: '20px' }}>{fim.rotulo}</h2>
@@ -4296,7 +3058,7 @@ function TelaAnalise({ state, botaoDaConta = null, onPlanejar, onVerDia, onRegis
   return (
     <div style={{ minHeight: '100%' }}>
       <div style={{ maxWidth: larguraDoConteudo(formato, 'analise') ? larguraDoConteudo(formato, 'analise') + (computador ? 2 * lado : 0) : 'none', margin: '0 auto', padding: `0 ${lado}px calc(${computador ? PE_DO_PAINEL : 24}px + env(safe-area-inset-bottom))` }}>
-        <TituloNoPapel titulo="Análise" direita={botaoDaConta} />
+        {alto ?? <TituloNoPapel titulo="Análise" direita={botaoDaConta} />}
         {estreita ? (
           <div style={{ maxWidth: 720, margin: `${Math.max(0, Math.round((altura - 480) / 4))}px auto 0` }}>{comoTermina}</div>
         ) : largo && !temDados ? ( // sem o ritmo ao lado, cada coluna fica do tamanho do conteúdo dela
@@ -4690,59 +3452,12 @@ function DialogNotificacoes({ onFechar }) {
   );
 }
 
-// ─── Snackbar ─────────────────────────────────────────────────────────────────
-const TEMPO_AVISO_COM_ACAO = 7000; // com botão, dá tempo de ler e tocar
-
-// `distancia`: quanto o aviso fica acima do fundo da tela. Sem ela (dentro de uma janela), quem o contém decide o lugar.
-// `topo`: no formulário, a que altura ele começa, por cima do conteúdo (nada muda de lugar sob o dedo).
-// `atrasDeJanela`: há uma janela aberta, que mostra o aviso dentro dela (ver AvisoAtual); este fica vazio.
-function Snackbar({ message: texto, action, onAction, distancia, topo, naDireita, aoLadoDaSeta, atrasDeJanela }) {
-  const message = atrasDeJanela ? undefined : texto;
-  // O botão some com o aviso: o foco vai para o lançamento que voltou (o `onAction` devolve o id) ou, sem ele à vista, para a aba
-  // (no formulário do celular, sem abas, para a seta). Com uma janela aberta, fica nela: a linha está atrás.
-  const tocouRef = React.useRef(null);
-  React.useEffect(() => {
-    const tocou = tocouRef.current;
-    tocouRef.current = null;
-    if (!tocou || document.activeElement !== document.body) return;
-    const janela = document.querySelector('dialog[open]');
-    if (janela) {
-      (janela.querySelector('[data-foco-inicial]:not(:disabled)') || janela.querySelector('[aria-label="Fechar"]'))?.focus();
-      return;
-    }
-    const linha = [...document.querySelectorAll('[data-lancamento]')].find(e => e.dataset.lancamento === String(tocou.id));
-    (linha || document.querySelector('[aria-current="page"]') || document.querySelector('header button'))?.focus();
-  });
-  // Fica sempre na tela: leitor de tela não anuncia uma região que nasce junto com o texto.
-  // Sem mensagem, a caixa perde o estilo e não ocupa espaço.
-  return (
-    <div className={message ? 'pop-in fundo-escuro' : undefined} style={message ? {
-      minHeight: 48, padding: '0 16px', background: T.avisoFundo, borderRadius: T.rP, boxShadow: T.sombraAlta,
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-      ...(distancia === undefined ? { marginBottom: 8 } : {
-        position: 'absolute', ...(topo === undefined ? { bottom: `calc(${distancia}px + env(safe-area-inset-bottom))` } : { top: topo }), left: naDireita ? '55%' : 0, right: 0,
-        width: naDireita ? 'calc(45% - 64px)' : 'calc(100% - 32px)', maxWidth: 480, margin: '0 auto', zIndex: 300,
-        ...(aoLadoDaSeta && { left: 48, right: 16, width: 'auto', margin: 0 }),
-      }),
-    } : undefined}>
-      <span role="status" style={{ fontSize: T.fTexto, color: '#FFFFFF', fontWeight: 500, flex: 1, padding: message ? '8px 0' : 0 }}>{message}</span>
-      {message && action && (
-        <button onClick={() => { tocouRef.current = { id: onAction() }; }} style={{
-          background: 'none', border: 'none', cursor: 'pointer', flexShrink: 0,
-          fontSize: T.fTexto, fontWeight: 800, color: T.margem, fontFamily: T.font, padding: '0 4px',
-          minWidth: 44, minHeight: 44,
-        }}>{action}</button>
-      )}
-    </div>
-  );
-}
-
 // ─── Error Boundary ───────────────────────────────────────────────────────────
 // Baixa o que estiver salvo, mesmo que o app não consiga abrir (o arquivo pode ser importado depois).
-function baixarBackupDeEmergencia(chave) {
+function baixarBackupDeEmergencia(chave, uid) {
   const raw = (() => { try { return lerSalvo(chave); } catch { return null; } })();
   let conteudo;
-  try { conteudo = JSON.stringify({ exportadoEm: new Date().toISOString(), app: 'Hoje Dá', versao: 'v6', dados: JSON.parse(raw) }, null, 2); }
+  try { conteudo = JSON.stringify(montarCopia({ dados: JSON.parse(raw), casa: CASA_LIGADA && uid ? casaGuardada(localStorage, uid) : null }), null, 2); }
   catch { conteudo = raw || ''; } // dados corrompidos: baixa o texto bruto mesmo assim
   baixarArquivo(`hoje-da-copia-${fmtDateKey(new Date())}.json`, conteudo);
 }
@@ -4779,7 +3494,7 @@ class ErrorBoundary extends React.Component {
           </p>
           <div style={{ width: '100%', maxWidth: 340, display: 'flex', flexDirection: 'column', gap: 12 }}>
             <button onClick={e => { try { sessionStorage.setItem('hd_recarregou', '1'); } catch {} window.abrirMaisNova(e.currentTarget); }} style={{ ...botao, minHeight: 56, borderRadius: T.rM, background: T.marcaTexto, color: '#FFFFFF', fontSize: T.fForte, fontWeight: 800 }}>{bloqueado ? 'Tentar de novo' : 'Recarregar'}</button>
-            {chave && !bloqueado && <button onClick={() => baixarBackupDeEmergencia(chave)} style={{ ...botao, background: T.card, boxShadow: T.contorno, color: T.marcaTexto }}>Guardar uma cópia</button>}
+            {chave && !bloqueado && <button onClick={() => baixarBackupDeEmergencia(chave, uid)} style={{ ...botao, background: T.card, boxShadow: T.contorno, color: T.marcaTexto }}>Guardar uma cópia</button>}
             {chave && !bloqueado && jaRecarregou && <button onClick={() => {
               const ok = window.confirm(uid ? AVISO_APAGAR_COM_CONTA : AVISO_APAGAR);
               if (!ok) return;
@@ -4795,22 +3510,18 @@ class ErrorBoundary extends React.Component {
 }
 
 // ─── Navegação: barra de baixo (celular) e trilho lateral (de 768 em diante) ──
-const ABAS = [
-  { id: 'painel', rotulo: 'Hoje', icone: 'agenda' },
-  { id: 'historico', rotulo: 'Histórico', icone: 'relogio' },
-  { id: 'analise', rotulo: 'Análise', icone: 'grafico' },
-];
+// As abas são as de `abasDe`: com a Casa são quatro, e na barra do celular o "+" de lançar fica no meio delas.
 const ALTURA_DA_BARRA = 68;
 
-function TabBar({ tela, onChange }) {
+function TabBar({ tela, onChange, comCasa, onLancar }) {
   return (
-    <nav aria-label="Navegação principal" style={{
+    <nav aria-label="Navegação principal" className={comCasa ? 'cinco-na-barra' : undefined} style={{
       height: `calc(${ALTURA_DA_BARRA}px + env(safe-area-inset-bottom))`, flexShrink: 0, display: 'flex',
       background: T.card, borderTop: `1px solid ${T.borda}`, padding: '8px 16px calc(8px + env(safe-area-inset-bottom))',
     }}>
-      {ABAS.map(aba => {
+      {abasDe(comCasa).map((aba, i) => {
         const active = tela === aba.id;
-        return (
+        const botao = (
           <button key={aba.id} onClick={() => onChange(aba.id)} aria-current={active ? 'page' : undefined} style={{
             flex: 1, minHeight: 51, border: 'none', borderRadius: T.rP, background: 'none', cursor: 'pointer', fontFamily: T.font,
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4,
@@ -4820,6 +3531,14 @@ function TabBar({ tela, onChange }) {
             {aba.rotulo}
           </button>
         );
+        if (!(comCasa && onLancar) || i !== 2) return botao;
+        return [
+          <button key="lancar" onClick={onLancar} aria-label="Lançar" style={{
+            width: 56, height: 52, flexShrink: 0, margin: '0 8px', padding: 0, border: 'none', borderRadius: T.rM, background: T.lancar, color: T.lancarTexto, boxShadow: T.sombraLancar,
+            cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+          }}><Icone nome="mais" /></button>,
+          botao,
+        ];
       })}
     </nav>
   );
@@ -4827,7 +3546,7 @@ function TabBar({ tela, onChange }) {
 
 // `contaAberta`: a janela da conta está aberta, e o item dela fica ativo, como uma aba.
 // `onLancar` falta quando não há o que lançar (ciclo encerrado). `pessoa`: quem está usando, com login. `baixo`: tudo cabe em 390 de altura.
-function Trilho({ tela, onChange, onLancar, onConta, contaAberta, pessoa, baixo }) {
+function Trilho({ tela, onChange, comCasa, onLancar, onConta, contaAberta, pessoa, baixo }) {
   const item = {
     position: 'relative', width: 64, flexShrink: 0, border: 'none', borderRadius: T.rM, background: 'none', cursor: 'pointer', padding: 0,
     display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: baixo ? 2 : 4,
@@ -4851,7 +3570,7 @@ function Trilho({ tela, onChange, onLancar, onConta, contaAberta, pessoa, baixo 
             Lançar
           </button>
         )}
-        {ABAS.map(aba => {
+        {abasDe(comCasa).map(aba => {
           const active = tela === aba.id;
           return (
             <button key={aba.id} onClick={() => onChange(aba.id)} aria-current={active ? 'page' : undefined} style={{
@@ -4918,26 +3637,55 @@ function JanelaTerminarDeTrazer({ texto, onTerminar, onFechar }) {
   );
 }
 
-// Sair da conta, no menu e nas telas de trazer os dados e de modo de uso: com alterações por enviar, confirma antes.
-function useSaida(sinc, onSair) {
-  const [aberta, setAberta] = React.useState(false);
-  function pedirSaida() {
-    if (sinc.situacao().pendentes) setAberta(true);
-    else onSair();
-  }
-  const fecharSaida = () => setAberta(false);
-  return { pedirSaida, fecharSaida, janelaSair: aberta && <JanelaSair onSair={onSair} onFechar={fecharSaida} /> };
+// Há algo da Casa desta pessoa neste aparelho? Sem nada, sair não deixa marca nenhuma. A fila conta também com a Casa
+// desligada: um lançamento que não chegou à conta nunca some sem a pessoa saber.
+function temCasaAqui(uid) {
+  return CASA_LIGADA || contarFilaDaCasa(localStorage, uid).ids.length > 0 || localStorage.getItem(chaveCasa(uid)) !== null;
 }
 
-function JanelaSair({ onSair, onFechar }) {
+// Sair da conta, em qualquer tela: com algo por enviar, confirma antes. As alterações do Pessoal ficam guardadas para a
+// próxima vez; as da Casa são apagadas, porque são de duas pessoas. Se outra aba lançar com a pergunta aberta, ela volta com
+// o número novo.
+function useSaida(sinc, onSair, uid) {
+  const [pergunta, setPergunta] = React.useState(null); // { pessoal, casa }
+  function pedirSaida() {
+    const casa = contarFilaDaCasa(localStorage, uid);
+    const pessoal = Boolean(sinc?.situacao().pendentes);
+    if (pessoal || casa.ids.length) setPergunta({ pessoal, casa });
+    else sair(casa.ids);
+  }
+  async function sair(vistos) {
+    if (temCasaAqui(uid)) {
+      const { situacao, ...casa } = await sairDaCasa(localStorage, uid, { vistos });
+      if (situacao === 'mudou') return setPergunta({ pessoal: Boolean(sinc?.situacao().pendentes), casa });
+    }
+    setPergunta(null);
+    onSair();
+  }
+  const fecharSaida = () => setPergunta(null);
+  return { pedirSaida, fecharSaida, janelaSair: pergunta && <JanelaSair {...pergunta} onSair={() => sair(pergunta.casa.ids)} onFechar={fecharSaida} /> };
+}
+
+// Para as telas que só têm o "Sair": o conteúdo recebe quem pede a saída.
+function ComSaida({ onSair, uid, children }) {
+  const { pedirSaida, janelaSair } = useSaida(null, onSair, uid);
+  return <>{children(pedirSaida)}{janelaSair}</>;
+}
+
+function JanelaSair({ pessoal, casa, onSair, onFechar }) {
+  const daCasa = textoDaSaida(casa);
   return (
-    <Janela titulo="Sair agora?" onFechar={onFechar} rodape={<>
-      <BotaoDeJanela principal onClick={() => { onFechar(); onSair(); }}>Sair mesmo assim</BotaoDeJanela>
+    <Janela titulo="Sair agora?" onFechar={onFechar} rodape={daCasa ? <>
+      <BotaoDeJanela principal data-foco-inicial onClick={onFechar}>Continuar aqui</BotaoDeJanela>
+      <BotaoDeJanela secundario cor={T.redText} onClick={onSair}>Sair e apagar</BotaoDeJanela>
+    </> : <>
+      <BotaoDeJanela principal onClick={onSair}>Sair mesmo assim</BotaoDeJanela>
       <BotaoDeJanela data-foco-inicial onClick={onFechar}>Cancelar</BotaoDeJanela>
     </>}>
-      <p style={{ fontSize: T.fTexto, color: T.textSec, lineHeight: 1.55 }}>
+      {daCasa && <p role="status" style={{ fontSize: T.fTexto, color: T.text, lineHeight: 1.55, marginBottom: pessoal ? 12 : 0 }}>{daCasa}</p>}
+      {pessoal && <p style={{ fontSize: T.fTexto, color: T.textSec, lineHeight: 1.55 }}>
         Há alterações que ainda não estão na sua conta. Elas ficam guardadas neste aparelho e vão para lá na próxima vez que você entrar aqui com a mesma conta.
-      </p>
+      </p>}
     </Janela>
   );
 }
@@ -5058,7 +3806,7 @@ function estadoRestaurado(backup, preparar, atual = {}) {
   return Object.keys(doAtual).length ? { ...pronto, ...doAtual, ...preferenciasDe(pronto) } : pronto;
 }
 
-// O que "voltar" faz na tela de lançamento. `inicial` e `atual`: { valor, descricao, categoria, data }.
+// O que "voltar" faz na tela de lançamento. `inicial` e `atual`: { valor, descricao, categoria, data } e, com a Casa, { area, pagoPor }.
 // 'esperar': a pergunta já está na tela, ou o lançamento acabou de ser salvo e a tela vai fechar sozinha.
 // 'desistirDeExcluir': a pergunta "Excluir este lançamento?" está aberta, e voltar fecha só ela.
 function saidaDoFormulario({ editando, inicial, atual, perguntando = false, salvo = false, excluindo = false }) {
@@ -5069,18 +3817,38 @@ function saidaDoFormulario({ editando, inicial, atual, perguntando = false, salv
   const mudou = centavos(atual.valor) !== centavos(inicial.valor)
     || atual.descricao.trim() !== inicial.descricao.trim()
     || atual.categoria !== inicial.categoria
-    || atual.data !== inicial.data;
+    || atual.data !== inicial.data
+    || atual.area !== inicial.area
+    || atual.pagoPor !== inicial.pagoPor;
   return mudou ? 'perguntar' : 'sair';
 }
 
 // O que está por cima fecha primeiro. Os nomes são as chaves de `aberto`, no App.
-const ORDEM_DE_FECHAR = ['recusa', 'sairDaConta', 'terminar', 'restaurar', 'recomecar', 'novoCiclo', 'lembretes', 'planejar', 'menu', 'conta', 'organizar'];
+const ORDEM_DE_FECHAR = ['recusa', 'sairDaConta', 'terminar', 'restaurar', 'recomecar', 'novoCiclo', 'lembretes', 'planejar', 'planejarCasa', 'passoDaCasa', 'janelaDaCasa', 'listaDaCasa', 'excluirDaCasa', 'conviteCasa', 'ajustesCasa', 'contaCasa', 'menu', 'conta', 'comecarCasa', 'organizar'];
+
+// As telas de um mês da Casa: abrem por cima da aba de onde a pessoa veio e são sempre um nível só. `DA_CASA`: a aba e elas.
+const DO_MES_DA_CASA = ['casaMes', 'casaContas', 'casaRepetem'];
+const DA_CASA = ['casa', ...DO_MES_DA_CASA];
+// As abas que mostram o Meu ou a Casa
+const ABAS_COM_AREA = ['historico', 'analise'];
+
+// Uma versão nova só recarrega a página no painel, ou nas boas-vindas, sem nada aberto: toda janela ou pergunta entra em `aberto` ou em `modos`.
+function podeRecarregar({ tela, tutorial, configurado, aberto, modos, aviso, cicloEmTroca }) {
+  return (tutorial || (tela === 'painel' && configurado)) && !Object.values({ ...aberto, ...modos }).some(Boolean) && !aviso && !cicloEmTroca;
+}
 
 // O que o voltar do navegador faz agora. 'sair': nada a fechar, o navegador segue para a página anterior.
-function destinoDoVoltar({ tela, aberto = {}, tutorial = false, configurado = true, cicloEmTroca = false, telaDoFechamento = 'painel' }) {
+// `origemDoMes`: a aba sob as telas do mês da Casa; `area`: o que o Histórico e a Análise mostram.
+// `vindoDoMes`: o Histórico foi aberto por "Ver lançamentos", no fechamento, e volta para ele.
+function destinoDoVoltar({ tela, aberto = {}, tutorial = false, configurado = true, cicloEmTroca = false, telaDoFechamento = 'painel', telaDaEdicao = null, origemDoMes = 'casa', vindoDoMes = false, area = 'meu' }) {
   const alvo = ORDEM_DE_FECHAR.find(nome => aberto[nome]);
   if (alvo) return { acao: 'fechar', alvo };
   if (tutorial) return configurado ? { acao: 'fechar', alvo: 'tutorial' } : { acao: 'sair' };
+  if (tela === 'casa') return { acao: 'tela', tela: configurado ? 'painel' : 'config' }; // sem ciclo, a Casa abre por cima da configuração
+  if (DO_MES_DA_CASA.includes(tela)) return { acao: 'tela', tela: origemDoMes };
+  if (vindoDoMes && area === 'casa' && tela === 'historico') return { acao: 'tela', tela: 'casaMes' };
+  if ((DA_CASA.includes(telaDaEdicao) || area === 'casa') && ['gasto', 'editar'].includes(tela)) return { acao: 'formulario' }; // e o lançamento dela também
+  if (area === 'casa' && !configurado && ABAS_COM_AREA.includes(tela)) return { acao: 'tela', tela: 'casa' };
   if (tela === 'config' || !configurado) {
     if (cicloEmTroca) return { acao: 'cancelarCiclo' };
     return configurado ? { acao: 'tela', tela: 'painel' } : { acao: 'sair' };
@@ -5098,7 +3866,7 @@ function aposVoltar(contexto) {
   if (acao === 'fechar') return { ...contexto, aberto: { ...contexto.aberto, [alvo]: false } };
   if (acao === 'cancelarCiclo') return { ...contexto, tela: contexto.telaDoCiclo || 'painel', configurado: true, cicloEmTroca: false };
   if (acao === 'formulario') return { ...contexto, tela: contexto.telaDaEdicao || 'painel' };
-  if (acao === 'tela') return { ...contexto, tela };
+  if (acao === 'tela') return { ...contexto, tela, ...(tela === 'casaMes' && { vindoDoMes: false }) };
   return contexto;
 }
 
@@ -5126,15 +3894,6 @@ function passosDaPessoa({ antes, alvo, agora }) {
 const ESPERA_DO_HISTORICO = 2000;
 
 // ─── Grupos e planejado por categoria ─────────────────────────────────────────
-// Informam; nunca entram na conta do "Disponível hoje". Recebem o estado ou uma lista de lançamentos.
-const emCentavos = valor => Math.round((Number(valor) || 0) * 100);
-
-// O grupo de uma categoria: o que a pessoa escolheu ou o de início. Null em "Outros".
-function grupoDaCategoria(id, gruposCategorias) {
-  const { grupo = null } = getCat(id);
-  return grupo && (gruposCategorias?.[id] ?? grupo);
-}
-
 // O que a janela "Planejar" edita: de cada categoria, o valor (0: sem planejado) e o grupo.
 function planoDoEstado({ planejadoCategorias, gruposCategorias }) {
   return Object.fromEntries(CATS.map(c => [c.id, { valor: emCentavos(planejadoCategorias?.[c.id]) / 100, grupo: grupoDaCategoria(c.id, gruposCategorias) }]));
@@ -5145,48 +3904,6 @@ const totalDoPlano = plano => Object.values(plano).reduce((soma, c) => soma + em
 // As categorias que a pessoa mudou desde que a janela abriu.
 function mudancasDoPlano(inicial, plano) {
   return Object.keys(plano).filter(id => emCentavos(plano[id].valor) !== emCentavos(inicial[id].valor) || plano[id].grupo !== inicial[id].grupo);
-}
-
-// O gasto de uma categoria contra o planejado dela, em reais, ou null sem planejado. `uso`: a parte já usada (1 é tudo).
-function contaDoPlanejado(gasto, planejado) {
-  const p = emCentavos(planejado), g = emCentavos(gasto);
-  return p > 0 ? { planejado: p / 100, resta: Math.max(0, p - g) / 100, acima: Math.max(0, g - p) / 100, uso: g / p } : null;
-}
-
-// O que falta ou passou, sem julgar; encerrado o ciclo, é passado.
-function textoDoPlanejado({ resta, acima }, encerrado = false) {
-  if (acima > 0) return `${fmt(acima)} acima`;
-  if (resta === 0) return 'planejado todo usado';
-  return encerrado ? `sobraram ${fmt(resta)}` : `ainda dá ${fmt(resta)}`;
-}
-
-// Os gastos por grupo, na ordem de GRUPOS, cada um com o total e as categorias dele (com gasto, da maior para a menor;
-// depois as que só têm planejado). "Outros" vem no fim, num grupo sem id. Grupo vazio não aparece.
-function gastosPorGrupo(transacoes, { planejadoCategorias, gruposCategorias } = {}) {
-  const comGasto = gastosPorCategoria(transacoes);
-  const soPlanejado = CATS.filter(c => emCentavos(planejadoCategorias?.[c.id]) > 0 && !comGasto.some(g => g.id === c.id)).map(c => ({ ...c, total: 0, lancamentos: [] }));
-  const categorias = [...comGasto, ...soPlanejado].map(c => ({ ...c, planejado: emCentavos(planejadoCategorias?.[c.id]) / 100 }));
-  return [...GRUPOS, { id: null, label: 'Outros' }].map(g => {
-    const dele = categorias.filter(c => grupoDaCategoria(c.id, gruposCategorias) === g.id);
-    return { ...g, categorias: dele, total: dele.reduce((soma, c) => soma + emCentavos(c.total), 0) / 100 };
-  }).filter(g => g.categorias.length > 0);
-}
-
-// A porcentagem de cada total, em inteiros que somam 100: quem tem o maior resto leva o ponto que falta. Uma parte
-// que não chega a 1% conta 1, escrita "<1%", tirado da maior.
-function porcentagensDosGrupos(totais) {
-  const centavos = totais.map(emCentavos);
-  const soma = centavos.reduce((s, c) => s + c, 0);
-  if (!soma) return totais.map(() => '0%');
-  const inteiros = centavos.map(c => Math.floor(c * 100 / soma));
-  const falta = 100 - inteiros.reduce((s, n) => s + n, 0);
-  const porResto = centavos.map((c, i) => [c * 100 % soma, i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
-  for (const [, i] of porResto.slice(0, falta)) inteiros[i]++;
-  const minimas = centavos.map(c => c > 0 && c * 100 < soma);
-  minimas.forEach((minima, i) => {
-    if (minima && inteiros[i] === 0) { inteiros[i] = 1; inteiros[inteiros.indexOf(Math.max(...inteiros))]--; }
-  });
-  return inteiros.map((n, i) => minimas[i] ? '<1%' : `${n}%`);
 }
 
 // As porcentagens das categorias do fechamento, em inteiros que somam 100. A categoria sozinha num grupo tem a do grupo.
@@ -5216,14 +3933,6 @@ function porcentagensDaLista(categorias, quantas, grupos) {
   if (lista.length < quatro.length) return [...partes.slice(0, quantas), `${partes.slice(quantas).reduce((s, t) => s + numero(t), 0)}%`];
   if (lista.length === quatro.length) return partes;
   return [...partes.slice(0, 4), ...porcentagensDoFechamento(lista.slice(4), grupos, numero(partes[4]), categorias.reduce((s, c) => s + emCentavos(c.total), 0))];
-}
-
-// O que se digita num campo do planejado: o texto que fica nele e o valor. Null acima do limite, e o campo não muda.
-const LIMITE_DO_PLANEJADO = 999999.99;
-function planejadoDigitado(texto) {
-  const digitado = texto.replace(/[^0-9,.]/g, '');
-  const valor = parseValorBR(digitado);
-  return valor > LIMITE_DO_PLANEJADO ? null : { texto: digitado, valor };
 }
 
 // Nos primeiros 5 dias, ou com menos de 5 gastos, a parte de cada categoria ainda não diz nada.
@@ -5270,33 +3979,6 @@ function aplicarPlano(state, inicial, plano) {
   return { ...state, planejadoCategorias, gruposCategorias };
 }
 
-// Texto como a busca o compara: sem acento e em minúsculas ("farmacia" acha "Farmácia").
-function semAcento(texto) {
-  return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-}
-
-// A busca do Histórico: pela descrição, pela categoria ou pelo começo do valor ("61", "61,00", "R$ 1.234,5" ou "12.7").
-function combinaComBusca({ descricao, categoria, valor }, busca) {
-  const procurado = semAcento(busca);
-  if (!procurado || [descricao, categoria].some(texto => semAcento(texto).includes(procurado))) return true;
-  const numero = procurado.replace(/^[-−+]?\s*(r\$)?\s*/, '');
-  if (!/^\d[\d.,]*$/.test(numero)) return false;
-  const digitado = numero.replace(/\.(?=\d{3}(\D|$))/g, '').replace('.', ',');
-  return valor.toFixed(2).replace('.', ',').startsWith(digitado);
-}
-
-// Quantos lançamentos há numa lista e quanto somam, com gastos e entradas separados (em centavos na conta, para fechar).
-function somaDaLista(lista) {
-  const somar = tipo => lista.filter(t => t.tipo === tipo).reduce((soma, t) => soma + Math.round(t.valor * 100), 0) / 100;
-  return { quantos: lista.length, gastos: somar('gasto'), entradas: somar('extra') };
-}
-
-// "3 lançamentos · R$ 112,50"; com gastos e entradas juntos, os dois aparecem, para um não descontar do outro.
-function textoDaSoma({ quantos, gastos, entradas }) {
-  const soma = gastos && entradas ? `${fmt(gastos)} em gastos · ${fmt(entradas)} em entradas` : fmt(gastos || entradas);
-  return `${contar(quantos, 'lançamento', 'lançamentos')} · ${soma}`;
-}
-
 // Os sete dias de "Esta semana", de segunda a domingo: quanto se gastou em cada um e se ele já passou, é hoje, falta ou
 // está `fora` do ciclo. Um dia fora fica vazio, mesmo com lançamento: ele não conta em nenhum número da tela.
 function semanaDoCiclo(state) {
@@ -5329,22 +4011,12 @@ function avisoDeSucesso(aviso) {
 
 // Que linha recebe o foco na volta da edição: a do lançamento ou, se ele foi excluído, a vizinha (a de baixo, depois a de
 // cima). null: nenhuma. `existe`: o lançamento ainda está no ciclo, mesmo que fora da lista à vista.
+const nomeDoBotao = botao => botao.getAttribute('aria-label') ?? botao.textContent;
 function linhaDaVolta({ id, ids }, naTela, existe) {
   if (naTela(id)) return id;
   if (existe) return null;
   const i = ids.indexOf(id);
   return [ids[i + 1], ids[i - 1]].find(vizinha => vizinha !== undefined && naTela(vizinha)) ?? null;
-}
-
-// ── Período de um ciclo ── Os dias são textos 'aaaa-mm-dd'; a conta é ao meio-dia local, longe da virada do dia.
-function somarDias(dia, n) {
-  const d = new Date(dia + 'T12:00:00');
-  d.setDate(d.getDate() + n);
-  return fmtDateKey(d);
-}
-
-function diasEntre(de, ate) {
-  return Math.round((new Date(ate + 'T12:00:00') - new Date(de + 'T12:00:00')) / 86400000);
 }
 
 // O último dia de um ciclo arquivado: o planejado ou, se foi encerrado antes dele, o dia do encerramento.
@@ -5528,38 +4200,6 @@ function semGastoNoCiclo({ totalGastos, diaAtual, diasRestantes }) {
   return totalGastos === 0 && diaAtual > diasRestantes;
 }
 
-// "1 ciclo anterior", "2 ciclos anteriores"
-function contar(n, um, varios) {
-  return `${n} ${n === 1 ? um : varios}`;
-}
-
-// O campo de valor do computador guarda o mesmo `raw` do teclado desenhado (centavos, como texto, até 7 dígitos).
-// Digitar: valem os dígitos que ficaram no campo, na ordem em que estão.
-function valorDigitado(texto, rawAnterior) {
-  const raw = texto.replace(/\D/g, '').replace(/^0+/, '');
-  // Um valor importado pode já passar do limite: apagar continua valendo
-  return raw.length > 7 && raw.length >= rawAnterior.length ? { raw: rawAnterior, limite: true } : { raw, limite: false };
-}
-
-// Colar: o texto é um valor em reais, com ou sem centavos ("45" são R$ 45,00; "1 500", R$ 1.500,00). Em centavos, só o que
-// se digita tecla a tecla. Sem um valor certo, o campo fica como estava.
-function valorColado(texto, rawAnterior) {
-  const centavos = Math.round(valorDeTexto(texto) * 100);
-  if (!centavos) return { raw: rawAnterior, limite: false };
-  const raw = String(centavos);
-  return raw.length > 7 ? { raw: rawAnterior, limite: true } : { raw, limite: false };
-}
-
-// Texto solto no campo, ditado ou posto de uma vez pela sugestão do teclado, sem o evento de colar: é lido do mesmo jeito.
-function entrouDeUmaVez({ inputType, data }) {
-  return ['insertFromDrop', 'insertFromPaste', 'insertReplacementText'].includes(inputType) || (inputType === 'insertText' && data?.length > 1);
-}
-
-// A parte cheia de uma barra de progresso, do tamanho do trilho (que corta o que passa dele): ela desliza, sem mudar de tamanho.
-function parteDaBarra(parte) {
-  return { height: '100%', borderRadius: T.rPilula, transform: `translateX(${(parte - 1) * 100}%)`, transition: 'transform 0.5s ease' };
-}
-
 // Coluna "Descrição" da tabela do Histórico: do tamanho do nome mais comprido (cerca de 8 px por letra, mais o emoji e o
 // respiro), para a categoria ficar perto dele. O espaço que sobra vai para a coluna da categoria.
 function larguraDaDescricao(nomes) {
@@ -5572,24 +4212,6 @@ function descricaoNaTabelaLarga(nomes, livre) {
   return Math.round(Math.min(Math.max(larguraDaDescricao(nomes), livre * 0.32), livre - 622));
 }
 
-// Tamanho de NumeroGrande: o maior que cabe em `larguraUtil`, na letra estreita e medida: em partes do tamanho, um algarismo ocupa 0,478, um ponto 0,234, a vírgula
-// com os respiros 0,309, "R$" 0,488 e o sinal 0,205. Pela conta do algarismo médio, o tamanho não pula quando só o valor muda.
-function tamanhoDoNumeroGrande(valor, maximo, larguraUtil) {
-  const centavos = emCentavos(valor), inteiro = String(Math.floor(Math.abs(centavos) / 100));
-  const partes = 0.478 * inteiro.length + 0.234 * Math.floor((inteiro.length - 1) / 3) + 0.734 + 0.488 + (centavos < 0 ? 0.205 : 0);
-  return Math.max(24, Math.min(maximo, Math.floor(larguraUtil / (partes - 0.03)))); // 0,03: o que o começo e o fim passam da caixa
-}
-
-// Alturas do gráfico da semana, em px. A linha da cota fica entre 1/3 e 2/3 de `altura`; um dia muito acima
-// da cota comprime só o pedaço que passou, e o gráfico nunca sai do cartão.
-function escalaDaSemana(valores, cota, altura) {
-  const maior = Math.max(...valores, cota, 1);
-  const linha = cota > 0 ? Math.min(altura * 2 / 3, Math.max(altura / 3, altura * cota / maior)) : 0;
-  const porReal = cota > 0 ? linha / cota : altura / maior;
-  const acima = maior > cota ? Math.min(porReal, (altura - linha) / (maior - cota)) : porReal;
-  return { linha, alturas: valores.map(v => v <= cota ? v * porReal : linha + (v - cota) * acima) };
-}
-
 // Quanto foi gasto em cada dia do ciclo, do primeiro até hoje. O que foi lançado depois do último dia entra nas somas
 // do ciclo, mas não é gasto de nenhum dia dele.
 function gastosPorDia(state, stats) {
@@ -5598,76 +4220,6 @@ function gastosPorDia(state, stats) {
   const noCiclo = state.transacoes.filter(t => fmtDateKey(t.data) <= fmtDateKey(fim));
   const { dias, hoje, gasto } = pontosDoAcumulado({ ...state, transacoes: noCiclo }, stats);
   return { dias, hoje, gastos: gasto.slice(1).map((v, i) => Math.round((v - gasto[i]) * 100) / 100) };
-}
-
-// Nomes embaixo das barras de um ciclo inteiro. "Hoje" vem primeiro, depois as pontas e, onde sobra lugar, os dias
-// de 5 em 5 (todos, num ciclo curto). `x` e `w` são a caixa do nome, em px.
-function eixoDosDias(dias, hoje, encerrado, largura) {
-  const passo = largura / dias;
-  const pulo = dias <= 15 && passo >= 20 ? 1 : [5, 10, 25, 50, 100].find(p => p * passo >= 24) || dias;
-  const pedidos = [...(encerrado ? [] : [[hoje, 'Hoje']]), [1, 'Dia 1'], [dias, `Dia ${dias}`]];
-  for (let dia = pulo; dia < dias; dia += pulo) pedidos.push([dia, String(dia)]);
-  const postos = [];
-  for (const [dia, texto] of pedidos) {
-    const w = texto.length * 7;
-    const x = Math.min(largura - w, Math.max(0, (dia - 0.5) * passo - w / 2));
-    if (postos.every(p => x >= p.x + p.w + 6 || p.x >= x + w + 6)) postos.push({ dia, texto, x, w });
-  }
-  return postos.sort((a, b) => a.x - b.x);
-}
-
-// Onde escrever "Cota R$ X" e "Média R$ X": o lugar mais perto da linha de cada uma, de preferência à direita,
-// sem cobrir barra, linha nem o outro rótulo. Um em cima do outro, seguem a ordem das linhas. `y` é a base da caixa (15 de altura) a partir do chão do gráfico;
-// no pior caso ela fica logo acima da barra mais alta.
-function rotulosDasLinhas(linhas, { alturas, linha, dias, largura, altura }) {
-  const ALTO = 15, passo = largura / dias;
-  const postos = [];
-  for (const { id, texto, y: alvo } of [...linhas].sort((a, b) => a.y - b.y)) { // a de baixo primeiro
-    const w = Math.min(largura, texto.length * 6.6 + 8);
-    let melhor = null;
-    for (let x = largura - w; x >= 0; x -= 8) {
-      const chao = Math.max(0, ...alturas.filter((_, i) => i * passo < x + w && (i + 1) * passo > x)) + 2;
-      const sobreDiasQueFaltam = x + w > alturas.length * passo;
-      for (let y = (alvo + 3) % 1; y <= altura + 5; y++) {
-        const custo = Math.max(y - alvo - 3, alvo - y - ALTO, 0) + Math.min(20, (largura - x - w) * 0.25)
-          + (sobreDiasQueFaltam && y < linha ? 30 : 0)
-          + (y < chao ? 200 : 0)
-          + (linhas.some(l => l.y > y - 3 && l.y < y + ALTO + 3) ? 200 : 0)
-          + (postos.some(p => x < p.x + p.w + 4 && p.x < x + w + 4 && y < p.y + ALTO + 1) ? 1000 : 0);
-        if (!melhor || custo < melhor.custo) melhor = { id, texto, x, y, w, custo };
-      }
-    }
-    postos.push(melhor);
-  }
-  return postos;
-}
-
-// O dia (de 1 a `hoje`) da coluna em que o ponto caiu; num dia que falta, nenhum.
-function diaNoPonto(x, largura, dias, hoje) {
-  if (!(largura > 0)) return null;
-  const dia = Math.min(dias, Math.max(1, Math.floor(x / largura * dias) + 1));
-  return dia <= hoje ? dia : null;
-}
-
-// Onde pôr o balão do dia escolhido, em px da janela: em cima do gráfico (`topo`) ou, sem lugar ali, embaixo (`pe`), sempre
-// dentro da `tela`. Assim ele nunca cobre a barra do dia, "Cota" nem "Média". `cabe`: falso quando não há altura em nenhum
-// dos dois; aí ele fica no lado maior, encostado na borda da tela.
-function lugarDoValor({ centro, w, h, topo, pe, tela, coluna = null, rotulos = [] }) {
-  const VAO = 8;
-  const x = Math.max(tela.esq + VAO, Math.min(tela.dir - VAO - w, centro - w / 2));
-  const emCima = topo - VAO - h, embaixo = pe + VAO;
-  if (emCima >= tela.topo + VAO) return { x, y: emCima, cabe: true };
-  if (embaixo + h <= tela.pe - VAO) return { x, y: embaixo, cabe: true };
-  // Ao lado da coluna do dia, por cima dos vizinhos: só em tela larga, onde o resto do gráfico continua à vista
-  if (coluna && tela.dir - tela.esq >= 2 * w) {
-    const min = tela.topo + VAO, max = tela.pe - VAO - h;
-    const alturas = [Math.max(min, Math.min(max, topo)), ...rotulos.flatMap(r => [r.pe + VAO, r.topo - VAO - h])].filter(y => y >= min && y <= max);
-    for (const x of [coluna.dir + VAO, coluna.esq - VAO - w].filter(x => x >= tela.esq + VAO && x + w <= tela.dir - VAO)) {
-      const y = alturas.find(y => !rotulos.some(r => x < r.dir && x + w > r.esq && y < r.pe && y + h > r.topo));
-      if (y !== undefined) return { x, y, cabe: true };
-    }
-  }
-  return { x, y: topo - tela.topo > tela.pe - pe ? tela.topo + VAO : Math.max(tela.topo + VAO, tela.pe - VAO - h), cabe: false };
 }
 
 // Os cartões do painel que mudam de lugar no computador, na ordem de leitura. O do dia e os avisos ficam sempre no começo.
@@ -5761,13 +4313,6 @@ function moverCartao(ordem, formato, encerrado, presentes, id, lado) {
   return null;
 }
 
-// Um dia passou da cota? Em centavos, como os dois valores são escritos: as barras, as frases e o balão perguntam aqui.
-function passouDaCota(gasto, cota) {
-  return emCentavos(gasto) > emCentavos(cota);
-}
-
-const DICA_DO_BALAO = { mouse: 'Clique para abrir no Histórico', teclado: 'Enter abre no Histórico' };
-
 // O que houve num dia do gráfico (`data` e `gasto`, o total da barra): quanto deu, contra a cota, e as três maiores compras.
 // `passou` marca a compra em que a soma do dia, na ordem do horário, saiu da cota. Só quando todos os gastos do dia têm hora
 // real e ela não empata com outra: sem isso a ordem não é conhecida. Fora das três, essa compra entra na lista também.
@@ -5799,31 +4344,6 @@ function resumoDoDia(state, { data, gasto }, cota) {
   };
 }
 
-// O mesmo resumo, falado
-function textoDoResumo({ valor, comparacao, itens, resto }) {
-  const curto = nome => [...nome].length > 30 ? `${[...nome].slice(0, 29).join('').trimEnd()}…` : nome; // a descrição inteira fica no Histórico
-  const compras = itens.map(t => `${curto(t.nome)}, ${fmt(t.valor)}${t.passou ? ', passou da cota aqui' : ''}`);
-  return [[valor, comparacao].filter(Boolean).join(', '), ...compras, ...(resto > 0 ? [`e mais ${resto}`] : [])].join('. ');
-}
-
-// Sem altura para a lista: a compra que passou da cota ou, sem ela, a maior, e quantas ficaram de fora
-function resumoCurto({ itens, resto }) {
-  const fica = itens.find(t => t.passou) ?? itens[0];
-  return { itens: fica ? [fica] : [], resto: resto + Math.max(0, itens.length - 1) };
-}
-
-// Uma parte do total, como se lê ao lado do valor: um gasto que existe nunca é "0%".
-function porcentagem(parte, total) {
-  const n = Math.round(parte / total * 100);
-  return parte > 0 && n === 0 ? '<1%' : `${n}%`;
-}
-
-// Os cantos de cada parte de uma barra dividida em `n`: redondos nas pontas, quase retos nas emendas.
-function cantosDaParte(i, n) {
-  const ponta = [i === 0, i === n - 1, i === n - 1, i === 0];
-  return ponta.map(p => `${p ? T.rBarra : T.rEmenda}px`).join(' ');
-}
-
 // A conta do resultado da Análise, com sinal: planejado + entradas − gasto é o número da tela. Antes do fim do ciclo o
 // gasto é o previsto; sem previsão ainda, o de até hoje. "Entradas" só aparece quando houve.
 function parcelasDoResultado(state, stats) {
@@ -5842,20 +4362,6 @@ function linhasNaColuna({ altura, lancamentos, ciclos, categorias }) {
   return quantas < 3 ? { quantas: 0, cada: 0 } : { quantas, cada: Math.min(64, Math.floor(livre / quantas)) };
 }
 
-// As três maiores compras do ciclo, da maior para a menor; com menos de cinco gastos a lista já diz tudo, e não há destaque.
-function maioresGastos(transacoes) {
-  const gastos = transacoes.filter(t => t.tipo === 'gasto' && emCentavos(t.valor) > 0);
-  return gastos.length < 5 ? [] : gastos.sort((a, b) => emCentavos(b.valor) - emCentavos(a.valor) || new Date(b.data) - new Date(a.data)).slice(0, 3);
-}
-
-// Onde escrever "Cota" e "Média" ao lado do gráfico, cada uma junto da própria linha: `y` é a base do texto (18 de altura).
-// Com as linhas a menos de 4 px, `juntas`: só a da cota é desenhada, com um nome de cada lado, na ordem dos valores.
-function rotulosAoLado(cota, media) {
-  const d = media - cota, longe = Math.abs(d) >= 26;
-  if (Math.abs(d) < 4) return d > 0 ? { cota: cota - 22, media: cota + 4, juntas: true } : { cota: cota + 4, media: cota - 22, juntas: true };
-  return d > 0 ? { cota: longe ? cota + 4 : cota - 22, media: media + 4, juntas: false } : { cota: cota + 4, media: longe ? media + 4 : media - 22, juntas: false };
-}
-
 // O que vem antes do número da previsão, ou `null` quando ainda não dá para prever. Do último dia em diante o resultado já
 // é conhecido, com ou sem gasto, e tem uma `frase`; encerrado o ciclo, é passado.
 function fimDoCiclo(stats) {
@@ -5865,21 +4371,6 @@ function fimDoCiclo(stats) {
   if (diasRestantes === 0) return { rotulo: 'Hoje é o último dia, e o ciclo está com', frase: positivo ? 'Hoje é o último dia, e o ciclo está dentro do plano.' : 'Hoje é o último dia, e você saiu do plano.' };
   if (!temPrevisao(stats)) return null;
   return { rotulo: 'No ritmo atual, o ciclo termina com' };
-}
-
-// Gastos do ciclo por categoria, da maior para a menor, com os lançamentos de cada uma (o mais novo primeiro).
-// Como no Histórico, uma categoria que não existe mais conta em "Outros".
-function gastosPorCategoria(transacoes) {
-  const porId = {};
-  for (const t of transacoes) {
-    if (t.tipo !== 'gasto') continue;
-    const c = getCat(t.categoria);
-    (porId[c.id] ||= { ...c, total: 0, lancamentos: [] }).lancamentos.push(t);
-    porId[c.id].total += Number(t.valor) || 0;
-  }
-  const lista = Object.values(porId).filter(c => c.total > 0).sort((a, b) => b.total - a.total);
-  for (const c of lista) c.lancamentos.sort((a, b) => new Date(b.data) - new Date(a.data));
-  return lista;
 }
 
 // No painel do computador os cartões começam 76 px abaixo do alto da janela e param a 32 do pé.
@@ -6005,23 +4496,11 @@ function desenhoDoCiclo({ dias, hoje, planejado, gasto, projecao, teto: tetoComP
   return { u, topo, chao, alto, planejada, real, projetada, xHoje: xh, yHoje: hojeReal[1], yPlanejado, rotulos, eixo };
 }
 
-// O que desenhar no lugar da foto. Só `https`: o endereço vem da conta, não do app.
-function avatarDaPessoa(pessoa, fotoFalhou = false) {
-  if (!pessoa) return { tipo: 'engrenagem' };
-  const [letra = '?'] = (pessoa.nome || '').trim() || (pessoa.email || '').trim();
-  const inicial = letra.toUpperCase();
-  if (!fotoFalhou && /^https:\/\//.test(pessoa.foto_url)) return { tipo: 'foto', url: pessoa.foto_url, inicial };
-  return { tipo: 'inicial', inicial };
-}
-
 // Telas que já têm colunas no computador; as outras ficam numa coluna de celular ao centro.
-const TELAS_EM_COLUNAS = ['painel', 'historico', 'analise', 'fechamento'];
+const TELAS_EM_COLUNAS = ['painel', ...DA_CASA, 'historico', 'analise', 'fechamento'];
 
 // Telas fora das abas que usam a janela inteira em duas partes: o que se lê ou preenche de um lado, o resultado ou a ação do outro.
 const TELAS_EM_DUAS_PARTES = ['config', 'boasVindas'];
-function emDuasPartes(largura) {
-  return largura >= 1024;
-}
 
 // Largura máxima do conteúdo; null é sem limite.
 function larguraDoConteudo(formato, tela, largura = 0) {
@@ -6030,6 +4509,20 @@ function larguraDoConteudo(formato, tela, largura = 0) {
   return formato === 'largo' ? 1768 : null;
 }
 
+// Sem ciclo, com a conta, o app mostra a configuração dele. A Casa não depende do ciclo.
+// `naCasa`: o formulário foi aberto por ela, ou a aba mostra a Casa.
+function telaQueAparece({ tela, comConta, configurado, naCasa = false }) {
+  return comConta && !configurado && !DA_CASA.includes(tela) && !naCasa ? 'config' : tela;
+}
+
+// Depois de baixar a conta: quem está na Casa continua nela, com ou sem ciclo.
+function telaDepoisDeBaixar(tela, configurado, naCasa = false) {
+  if (DA_CASA.includes(tela) || (naCasa && ABAS_COM_AREA.includes(tela))) return tela;
+  return !configurado ? 'config' : tela === 'config' ? 'painel' : tela;
+}
+
+const SEM_CASA = { retrato: null, carregado: false, indisponivel: false, diferenca: 0, erro: null, pendentes: 0, recusados: [] };
+const semOuvir = () => () => {};
 const versaoNova = criarAtualizacao(window);
 
 // `sinc` e `onSair` só existem com sessão; sem eles o app é só local.
@@ -6039,13 +4532,21 @@ const versaoNova = criarAtualizacao(window);
 // `onTerminarDeTrazer`: só enquanto uma importação está pela metade; `avisoTrocarCiclo` é o texto que
 // recusa trocar ou apagar o ciclo nesse tempo, e `avisoImportarBackup`, o que recusa restaurar um backup.
 // `pessoa`: quem está usando ({ nome, foto_url, email }), só com login.
-function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null, onFaltaConta, trocandoCicloRef, modo, onModoDeUso, onTrazerDados, onTerminarDeTrazer, avisoTrocarCiclo = null, avisoImportarBackup = null }) {
-  const TELAS = { config: 'config', painel: 'painel', gasto: 'gasto', extra: 'extra', historico: 'historico', editar: 'editar', analise: 'analise', fechamento: 'fechamento' };
+// `casaVista`: a pessoa usa a Casa, e a aba dela aparece; `casa`: a sincronização da Casa; `abrirNaCasa`: acabou de entrar nela, ou 'convite', de volta da tela dele;
+// `onConviteColado`: o código colado em "Tenho um convite".
+function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null, onFaltaConta, trocandoCicloRef, modo, onModoDeUso, onTrazerDados, onTerminarDeTrazer, avisoTrocarCiclo = null, avisoImportarBackup = null, casaVista = false, casa = null, abrirNaCasa = false, onConviteColado }) {
+  // A Casa (o retrato dela vem da própria sincronização). Uma vez à vista, a aba fica: ao criar ou entrar numa, o retrato some por um instante.
+  const situacaoDaCasa = React.useSyncExternalStore(React.useMemo(() => casa ? casa.assinar : semOuvir, [casa]), casa ? casa.situacao : () => SEM_CASA);
+  const casaApareceuRef = React.useRef(Boolean(abrirNaCasa));
+  if (casaRespondeu(situacaoDaCasa)) casaApareceuRef.current = true;
+  const comCasa = CASA_LIGADA && casaVista && casaApareceuRef.current;
+  const TELAS = { config: 'config', painel: 'painel', gasto: 'gasto', extra: 'extra', historico: 'historico', editar: 'editar', analise: 'analise', fechamento: 'fechamento', casa: 'casa', casaMes: 'casaMes', casaContas: 'casaContas', casaRepetem: 'casaRepetem' };
 
   const estadoInicial = () => loadState(chave) || { configurado: false, valorMensal: 0, diasDoMes: 30, dataInicio: null, transacoes: [] };
 
   const [state, setState]           = React.useState(estadoInicial);
   const [tela, setTela]             = React.useState(() => {
+    if (comCasa && abrirNaCasa) return TELAS.casa;
     const salvo = loadState(chave), configured = salvo?.configurado;
     if (configured && !calcStats(salvo).cicloEncerrado) { // encerrado, não há o que lançar, como no painel
       const action = new URLSearchParams(window.location.search).get('action');
@@ -6058,6 +4559,8 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   const [showMenu, setShowMenu]                     = React.useState(false);
   const [showConfirmRecomecar, setShowConfirmRecomecar] = React.useState(false);
   const [importPending, setImportPending]           = React.useState(null);
+  const [conferindoCopia, setConferindoCopia]       = React.useState(false);
+  const [casaNaCopia, setCasaNaCopia]               = React.useState(null); // o que dizer da Casa antes de recuperar
   const importInputRef                              = React.useRef(null);
   const [recomecarCountdown, setRecomecarCountdown] = React.useState(0);
   const recomecarTimerRef = React.useRef(null);
@@ -6111,7 +4614,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   const voltarDoPlanejarRef                         = React.useRef(null); // o "voltar" da janela "Planejar", que pode perguntar
   const [backupInfo, setBackupInfo]                 = React.useState(getBackupInfo);
   const [envio, setEnvio]                           = React.useState(() => sinc?.situacao());
-  const { pedirSaida, fecharSaida, janelaSair }     = useSaida(sinc, onSair);
+  const { pedirSaida, fecharSaida, janelaSair }     = useSaida(sinc, onSair, uid);
   const [showRecusa, setShowRecusa]                 = React.useState(false); // 'ciclo': impediu trocar ou apagar o ciclo
   useDiaDoApp(); // o dia virou: tudo é redesenhado com a data nova
   const [, setMinuto]                               = React.useState(0);
@@ -6124,6 +4627,36 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   const voltarDoFormularioRef                       = React.useRef(null); // o "voltar" da tela de lançamento aberta
   const [comMovimento, setComMovimento]             = React.useState(movimentoLigado);
   const layout = useLayout();
+  const temCasa = comCasa && Boolean(situacaoDaCasa.retrato?.casa);
+  const pessoas = temCasa ? pessoasDaCasa(situacaoDaCasa.retrato, uid) : [];
+  const euNaCasa = pessoas.find(p => p.eu);
+  if (pessoa && euNaCasa) pessoa = { ...pessoa, cor: corDaPessoa(euNaCasa.posicao) }; // a foto do app tem a mesma cor
+  const [comecandoCasa, setComecandoCasa] = React.useState(false);
+  const [mesDaCasa, setMesDaCasa]         = React.useState(null); // o mês escolhido nas setas; nulo: o de agora
+  const [contaDaCasaAberta, setContaDaCasaAberta] = React.useState(false); // "Como chegamos aqui", no celular
+  const [comConvite, setComConvite]       = React.useState(abrirNaCasa === 'convite'); // "Tenho um convite" já aberto
+  const [showConvite, setShowConvite]     = React.useState(false);
+  const [showAjustes, setShowAjustes]     = React.useState(false);
+  const voltarDosAjustesRef               = React.useRef(null); // pode perguntar antes de fechar
+  // As telas do mês, as janelas delas e a Casa nas abas Histórico e Análise
+  const [areaDasAbas, setAreaDasAbas] = React.useState('meu'); // vale até fechar o app
+  const area = temCasa ? areaDasAbas : 'meu';
+  const [mesDasAbas, setMesDasAbas]   = React.useState(null); // o mês das duas abas; nulo: o de agora
+  const [mesAberto, setMesAberto]     = React.useState(null); // o do fechamento ou das contas
+  const [vindoDoMes, setVindoDoMes]   = React.useState(false); // o Histórico aberto pelo fechamento volta para ele
+  const [origemDoMes, setOrigemDoMes] = React.useState(TELAS.casa); // a aba para onde o voltar dele leva
+  const [janelaGuardada, setJanelaGuardada] = React.useState(null); // { onde, janela }: só vale na tela em que foi aberta
+  const [showPlanejarCasa, setShowPlanejarCasa] = React.useState(false);
+  const [lancamentoPedido, setLancamentoPedido] = React.useState(null); // o que a Análise pediu para o Histórico mostrar
+  const voltarDaCasaRef          = React.useRef(null); // o "voltar" das janelas das contas, que pode perguntar
+  const voltarDoPlanejarCasaRef  = React.useRef(null);
+  const filtrosDaCasaRef         = React.useRef(null); // a busca e a pessoa do Histórico da Casa
+  const voltaDaCasaRef           = React.useRef(null); // de onde uma tela do mês foi aberta: a rolagem e o botão
+  const criouCasaRef             = React.useRef(null); // a Casa pedida por este aparelho: depois dela vêm as contas que se repetem
+  const retratoDaCasa = React.useMemo(() => (temCasa ? retratoComFila(situacaoDaCasa.retrato, situacaoDaCasa.pendentes) : null), [temCasa, situacaoDaCasa.retrato, situacaoDaCasa.pendentes]);
+  const conectadoNaCasa = (CASA_LIGADA ? useConectado() : true) && !situacaoDaCasa.erro?.semRede; // CASA_LIGADA é constante do build
+  const [formDaCasa, setFormDaCasa]       = React.useState(null); // o lançamento aberto por quem tem a Casa (ver TelaLancar); nulo: o de sempre
+  const [excluindoDaCasa, setExcluindoDaCasa] = React.useState(null); // o lançamento da pergunta "Excluir este gasto da Casa?"
 
   React.useEffect(() => {
     if (window.location.search) history.replaceState(null, '', '/');
@@ -6160,7 +4693,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     const comIds = sinc.registrarMudanca(state);
     if (comIds !== state) setState(prev => prev === state ? comIds : prev);
     if (state === baixadoRef.current) {
-      setTela(t => !state.configurado ? TELAS.config : t === TELAS.config ? TELAS.painel : t);
+      setTela(t => telaDepoisDeBaixar(t, state.configurado, area === 'casa'));
     }
   }, [state]);
 
@@ -6231,8 +4764,8 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   const ignorados = envio?.ignorados || 0;
   React.useEffect(() => {
     if (!sinc || snackbar || showMenu) return;
-    const novos = sinc.novosIgnorados();
-    if (novos) showSnackbar(avisoDeIgnorados(novos), null, null, 8000);
+    const novos = sinc.ignoradosPorDizer();
+    if (novos) showSnackbar(avisoDeIgnorados(novos), null, null, 8000, false, () => sinc.ignoradosVistos(novos));
   }, [ignorados, snackbar, showMenu]);
 
   // O que outro aparelho tinha mudado antes (ver avisoDoOutroAparelho). Também espera o aviso que estiver na tela.
@@ -6264,14 +4797,17 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   }
 
   // `leve`: só baixa tudo se algo mudou na conta (ver espiarConta).
-  async function sincronizar({ leve } = {}) {
+  // `naMudanca`: no meio de "Mudar para Casa" o baixado entra já, mesmo com o formulário aberto, que guarda o próprio texto.
+  // Sem isso, o "sim" seria comparado com o valor antigo, nada seria gravado e a pergunta voltaria sempre.
+  async function sincronizar({ leve, naMudanca } = {}) {
     const { estado, erro } = await sinc.sincronizarAgora({ leve });
     if (!estado) return erro;
-    if (!podeTrocarEstado(telaRef.current, prevStateRef.current)) {
+    if (!podeTrocarEstado(naMudanca ? null : telaRef.current, prevStateRef.current)) {
       trocaAdiadaRef.current = true;
       return erro;
     }
     baixadoRef.current = estado;
+    if (naMudanca && sinc.podeSubstituir(estadoRef.current)) estadoRef.current = estado; // quem espera lê logo depois
     setState(prev => sinc.podeSubstituir(prev) ? estado : prev);
     return erro;
   }
@@ -6335,10 +4871,10 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   }
 
   // `sucesso`: deu certo, e o aviso pode sair quando outro lançamento é aberto (ver avisoDeSucesso)
-  function showSnackbar(message, action, onAction, duration = action ? TEMPO_AVISO_COM_ACAO : 4000, sucesso = false) {
+  function showSnackbar(message, action, onAction, duration = action ? TEMPO_AVISO_COM_ACAO : 4000, sucesso = false, aoTerminar = null) {
     if (snackTimerRef.current) clearTimeout(snackTimerRef.current);
     setSnackbar({ message, action, onAction, sucesso });
-    snackTimerRef.current = setTimeout(() => { setSnackbar(null); snackTimerRef.current = null; }, duration);
+    snackTimerRef.current = setTimeout(() => { aoTerminar?.(); setSnackbar(null); snackTimerRef.current = null; }, duration);
   }
 
   // Salvo no formulário: ali o botão já diz "Pronto, anotado". O aviso espera e aparece uma vez só, na tela para onde se volta.
@@ -6355,7 +4891,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     haptic('success');
     try { localStorage.setItem('onboardingSeen', 'true'); } catch {} // recusado: só volta a aparecer na próxima abertura
     setOnboardingVisto(true);
-    if (!loadState(chave)?.configurado) setTela(TELAS.config);
+    if (!loadState(chave)?.configurado && !DA_CASA.includes(tela) && area !== 'casa') setTela(TELAS.config); // quem acabou de entrar na Casa continua nela
   }
 
   // Tudo o que troca o ciclo (iniciar, editar, encerrar, cancelar, restaurar, apagar) também grava antes de mudar a tela:
@@ -6393,8 +4929,8 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
 
   // Lançar e editar gravam antes de mudar o estado. Se o aparelho recusar, nada entra e `false` deixa o formulário
   // como está, com o aviso da falha: tentar de novo não duplica.
-  function handleEntrada(tipo, { valor, descricao, categoria, dataLancamento }) {
-    const novo = { id: novoId(), tipo, valor, descricao, categoria, data: dataLancamentoISO(dataLancamento) };
+  function handleEntrada(tipo, { valor, descricao, categoria, dataLancamento }, id = novoId()) {
+    const novo = { id, tipo, valor, descricao, categoria, data: dataLancamentoISO(dataLancamento) };
     const lancar = prev => ({ ...prev, transacoes: [novo, ...prev.transacoes] });
     if (!persistir(lancar(state))) return false;
     update(lancar);
@@ -6416,21 +4952,23 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     if (bloqueadoSemInternet()) return;
     const item = state.transacoes.find(t => t.id === id); // o de agora: a conta acabou de ser conferida
     if (!item) return showSnackbar('Este lançamento não está mais no ciclo atual: ele foi apagado, ou o ciclo mudou, em outro aparelho.', null, null, 8000);
-    const ids = [...scrollRef.current.querySelectorAll('[data-lancamento]')].map(e => e.dataset.lancamento);
-    voltaDaEdicaoRef.current = { tela: returnTela, rolagem: scrollRef.current.scrollTop, id: String(item.id), ids };
-    setEditReturnTela(returnTela); setEditandoItem(item); setTela(TELAS.editar);
+    lembrarLugar(item.id, returnTela);
+    if (CASA_LIGADA && temCasa && lancador && item.tipo === 'gasto') {
+      setEditandoItem(item);
+      return abrirFormDaCasa({ item: itemMeu(item), areaInicial: 'meu' }, TELAS.editar, returnTela);
+    }
+    setFormDaCasa(null); setEditReturnTela(returnTela); setEditandoItem(item); setTela(TELAS.editar);
   }
 
   // Excluir de dentro da edição: recusado, o formulário fica como está, com o aviso do motivo.
-  function handleExcluirNaEdicao() {
-    if (!handleExcluir(editandoItem.id)) return;
+  function handleExcluirNaEdicao(id = editandoItem.id) {
+    if (!handleExcluir(id)) return;
     setEditandoItem(null);
     setTela(editReturnTela);
   }
 
-  function handleSalvarEdicao(campos) {
+  function handleSalvarEdicao(campos, id = editandoItem.id) {
     if (bloqueadoSemInternet()) return false;
-    const { id } = editandoItem;
     const { achou, estado } = aplicarEdicao(state, id, campos);
     if (!achou) {
       haptic('error');
@@ -6506,13 +5044,18 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     setOnboardingVisto(false);
   }
 
-  function handleExportarDados() {
-    const dados = { exportadoEm: new Date().toISOString(), app: 'Hoje Dá', versao: 'v6', dados: state };
+  const copiandoRef = React.useRef(false);
+  async function handleExportarDados() {
+    if (copiandoRef.current) return; // toque duplo: os meses antigos da Casa podem demorar até 4 s
+    copiandoRef.current = true;
+    const daCasa = comCasa ? await lerCasaParaCopia(casa).catch(() => null) : null;
+    copiandoRef.current = false;
+    const dados = montarCopia({ dados: estadoRef.current, casa: daCasa });
     baixarArquivo(`hoje-da-copia-${fmtDateKey(new Date())}.json`, JSON.stringify(dados, null, 2));
     const info = { ultimo: new Date().toISOString() };
     saveBackupInfo(info); setBackupInfo(info);
     haptic('success');
-    showSnackbar('Cópia guardada nos seus downloads', null, null, 4000, true);
+    showSnackbar(textoDaCopiaGuardada(daCasa), null, null, daCasa?.meses_sem_lancamentos.length ? 8000 : 4000, true);
   }
 
   function handleAdiarBackup() {
@@ -6534,11 +5077,12 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
       try {
         const json = JSON.parse(ev.target.result);
         // Passa pela mesma limpeza dos dados salvos: um backup malformado não pode quebrar o app
-        const dados = json && json.app === 'Hoje Dá' ? sanitizeState(json.dados) : null;
+        const dados = dadosDaCopia(json, sanitizeState);
         if (!dados) {
           showSnackbar('⚠️ Arquivo inválido ou de outro app.');
           return;
         }
+        setCasaNaCopia(textoDaCasaNaCopia(json, temCasa));
         setImportPending(dados);
       } catch {
         showSnackbar('⚠️ Não foi possível ler o arquivo.');
@@ -6548,16 +5092,46 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     e.target.value = '';
   }
 
-  function handleConfirmarImport() {
+  const recuperandoRef = React.useRef(false);
+  const copiaNaTelaRef = React.useRef(null); // quem desiste enquanto a conta é conferida fecha a janela: nada é recuperado
+  copiaNaTelaRef.current = importPending;
+  async function handleConfirmarImport() {
     if (faltaTerminarDeTrazer(avisoImportarBackup)) return setImportPending(null);
     if (!importPending || bloqueadoSemInternet()) return;
     if (contaNaoConferida()) return setImportPending(null);
-    const next = estadoRestaurado(importPending, sinc && (backup => prepararRestauracao(backup, state, sinc.uid)), state);
+    // O que outro aparelho já pôs na conta precisa estar aqui antes: senão ganha outro id, e entra duas vezes.
+    if (sinc) {
+      if (recuperandoRef.current) return;
+      recuperandoRef.current = true;
+      setConferindoCopia(true);
+      const erro = await sincronizar().catch(e => e);
+      await new Promise(r => setTimeout(r, 50)); // o estado baixado é desenhado
+      recuperandoRef.current = false;
+      setConferindoCopia(false);
+      if (copiaNaTelaRef.current !== importPending) return;
+      if (erro) return showSnackbar('Não deu para conferir sua conta agora. Nada foi recuperado. Tente de novo.', null, null, 8000);
+    }
+    if (CASA_LIGADA && casaVista) return recuperarSemOsDaCasa(importPending); // mesmo antes de a aba aparecer
+    recuperar(importPending, estadoRef.current);
+  }
+  function recuperar(copia, state, ficaram = 0) {
+    const next = estadoRestaurado(copia, sinc && (backup => prepararRestauracao(backup, state, sinc.uid)), state);
     if (!persistir(next)) return;
     haptic('success');
     setState(next);
     setImportPending(null);
-    showSnackbar('Cópia recuperada', null, null, 4000, true);
+    if (ficaram) showSnackbar(`Cópia recuperada. ${textoDosQueJaEstao(ficaram)}`, null, null, 8000, true);
+    else showSnackbar('Cópia recuperada', null, null, 4000, true);
+  }
+  // O que da cópia já foi para a Casa fica de fora: contaria duas vezes. Sem a resposta dela, nada é recuperado.
+  async function recuperarSemOsDaCasa(copia) {
+    if (recuperandoRef.current) return;
+    recuperandoRef.current = true;
+    const r = casa && await semOsDaCasa(copia, { perguntar: ids => casa.executar('casa_quais', { p_ids: ids }), preparar: c => prepararRestauracao(c, estadoRef.current, uid) }).catch(() => ({ falhou: {} }));
+    recuperandoRef.current = false;
+    if (copiaNaTelaRef.current !== copia) return;
+    if (r && !r.falhou) return recuperar(r.estado, estadoRef.current, r.ficaram); // ela pode ter demorado: vale o estado de agora
+    showSnackbar(!r || r.falhou.situacao === 'sem_rede' ? 'Sem resposta agora. Recuperar a cópia precisa de internet, para conferir o que já está na Casa.' : 'Não deu para conferir o que já está na Casa. Nada foi recuperado. Tente de novo.', null, null, 8000);
   }
 
   function handleRecomecarDoZero() {
@@ -6573,16 +5147,44 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     localStorage.removeItem('onboardingSeen'); setOnboardingVisto(false);
   }
 
+  const fecharFormulario = tipo => { if (tipo) triggerFlash(tipo); setEditandoItem(null); setFormDaCasa(null); setTela(editReturnTela); };
   const renderTela = tela => {
+    if (CASA_LIGADA && formDaCasa && ['gasto', 'editar'].includes(tela)) return formularioDaCasa();
     switch (tela) {
-      case TELAS.config:    return <TelaConfig key={state.configurado ? 'editar' : 'novo'} emJanela={cicloEmJanela} voltarRef={voltarDoCicloRef} onIniciar={handleIniciar} saldoAnterior={state.saldoAnterior || 0} onCancelar={prevStateRef.current ? handleCancelarNovoMes : handleVoltarParaOnboarding} initialConfig={state.configurado ? state : null} anterior={state.ciclosAnteriores?.at(-1)} sugerido={valorSugerido(state.ciclosAnteriores)} conta={contaSemCiclo()} />;
-      case TELAS.painel:    return <TelaPainel state={state} uid={uid} ordensRef={ordensRef} onAvisar={showSnackbar} modoOrganizar={modoOrganizar} setModoOrganizar={setModoOrganizar} alternarModoRef={alternarModoRef} onVerDia={abrirDia} flashType={flashType} onRegistrarGasto={() => abrirLancamento('gasto')} onAdicionarExtra={() => abrirLancamento('extra')} onHistorico={() => setTela(TELAS.historico)} botaoDaConta={botaoDaConta} onAnalise={() => setTela(TELAS.analise)} onEditar={item => comContaConferida(a => a.handleEditar(item, TELAS.painel))} onExcluir={handleExcluir} onFechamento={() => { cicloVistoRef.current = state; setTelaDoFechamento(TELAS.painel); setTela(TELAS.fechamento); }} lembrarBackup={deveLembrarBackup(state, backupInfo, new Date(), Boolean(sinc))} onBackup={handleExportarDados} onAdiarBackup={handleAdiarBackup} avisoEnvio={envio ? avisoDeEnvio(envio, Date.now()) : null} onReenviar={envio?.bloqueada ? () => setShowRecusa(true) : handleReenviar} onTerminarDeTrazer={onTerminarDeTrazer} contaAberta={contaAberta} onAbrirConta={() => setContaAberta(true)} onFecharConta={() => setContaAberta(false)} />;
-      case TELAS.fechamento: return <TelaFechamentoCiclo state={state} onVerDia={abrirDia} onNovoMes={pedirNovoCiclo} onHistorico={() => setTela(TELAS.historico)} onVoltar={() => setTela(telaDoFechamento)} />;
+      case TELAS.config:    return <TelaConfig key={state.configurado ? 'editar' : 'novo'} emJanela={cicloEmJanela} voltarRef={voltarDoCicloRef} onIniciar={handleIniciar} saldoAnterior={state.saldoAnterior || 0} onCancelar={prevStateRef.current ? handleCancelarNovoMes : handleVoltarParaOnboarding} initialConfig={state.configurado ? state : null} anterior={state.ciclosAnteriores?.at(-1)} sugerido={valorSugerido(state.ciclosAnteriores)} conta={comCasa && !state.configurado && !prevStateRef.current ? <>{irParaCasa}{contaSemCiclo()}</> : contaSemCiclo()} />;
+      case TELAS.painel:    return <TelaPainel state={state} uid={uid} ordensRef={ordensRef} onAvisar={showSnackbar} modoOrganizar={modoOrganizar} setModoOrganizar={setModoOrganizar} alternarModoRef={alternarModoRef} onVerDia={abrirDia} flashType={flashType} onRegistrarGasto={() => abrirLancamento('gasto')} onAdicionarExtra={() => abrirLancamento('extra')} onHistorico={() => irParaMeu(TELAS.historico)} botaoDaConta={botaoDaConta} onAnalise={() => setTela(TELAS.analise)} onEditar={item => comContaConferida(a => a.handleEditar(item, TELAS.painel))} onExcluir={handleExcluir} onFechamento={() => { cicloVistoRef.current = state; setTelaDoFechamento(TELAS.painel); setTela(TELAS.fechamento); }} lembrarBackup={deveLembrarBackup(state, backupInfo, new Date(), Boolean(sinc))} onBackup={handleExportarDados} onAdiarBackup={handleAdiarBackup} avisoEnvio={envio ? avisoDeEnvio(envio, Date.now()) : null} onReenviar={envio?.bloqueada ? () => setShowRecusa(true) : handleReenviar} onTerminarDeTrazer={onTerminarDeTrazer} contaAberta={contaAberta} onAbrirConta={() => setContaAberta(true)} onFecharConta={() => setContaAberta(false)} lancarNaBarra={comCasa && layout.formato === 'celular'} />;
+      case TELAS.casa:
+        if (!comCasa) return null;
+        return paginaDaCasa === 'convite'
+          ? <JanelaConvidar key="convite" situacao={situacaoDaCasa} uid={uid} pessoas={pessoas} executar={casa.executar} onFechar={() => setShowConvite(false)} />
+          : <React.Fragment key="casa">{paginaDaCasa !== 'conta' && <TelaCasa situacao={situacaoDaCasa} uid={uid} dados={pessoaParaCasa(pessoa)} pessoas={pessoas} comecando={comecandoCasa} comConvite={comConvite} direita={botaoDaConta}
+              executar={(...pedido) => { if (pedido[0] === 'casa_criar') criouCasaRef.current = pedido[1].p_id; return casa.executar(...pedido); }} onComecar={() => setComecandoCasa(true)} onComecou={depoisDeCriarACasa} onSincronizar={() => casa?.sincronizar()}
+              onConvite={onConviteColado} onAjustes={() => setShowAjustes(true)} onConvidar={abrirConvite}
+              mesId={mesDaCasa} onMes={setMesDaCasa} contaAberta={aberto.contaCasa} onConta={setContaDaCasaAberta} lerMes={id => casa.lerMes(id)} descartar={id => casa.descartar(id)}
+              onLancar={() => abrirLancamento('gasto')} onCorrigir={corrigirRecusado} onEditar={l => editarDaCasa(l)} onExcluir={l => { pedirExclusaoDaCasa(l, TELAS.casa); }}
+              onConferir={id => abrirMes(TELAS.casaMes, id)} onContas={id => abrirMes(TELAS.casaContas, id)} onPreencher={id => mudarJanelaDaCasa({ nome: 'preencher', id })} onEscolherMes={() => mudarJanelaDaCasa({ nome: 'mes' })}
+              onAvisar={texto => showSnackbar(texto, null, null, 3000, true)} />}
+              {temCasa && <div style={paginaDaCasa === 'conta' ? { minHeight: '100%', display: 'flex', flexDirection: 'column' } : { display: 'contents' }}><JanelasDasContas {...daCasa} voltarRef={voltarDaCasaRef} /></div>}
+              {temCasa && janelaDaCasa?.nome === 'mes' && <EscolherMes retrato={daCasa.retrato} hoje={daCasa.hoje} eu={uid} mesId={mesNaTela(daCasa.retrato.meses, mesDaCasa, daCasa.hoje)?.id} onEscolher={id => { mudarJanelaDaCasa(null); setMesDaCasa(id); }} onFechar={() => mudarJanelaDaCasa(null)} />}
+            </React.Fragment>;
+      case TELAS.casaMes:
+        return comCasa && temCasa ? <FechamentoDoMes {...daCasa} mesId={mesAberto} voltarRef={voltarDaCasaRef} onVoltar={() => setTela(origemDoMes)} onAbrirMes={setMesAberto} onVerContas={id => abrirMes(TELAS.casaContas, id)}
+          onVerLancamentos={id => { filtrosDaCasaRef.current = null; setAreaDasAbas('casa'); setMesDasAbas(id); setVindoDoMes(true); setTela(TELAS.historico); }} /> : null;
+      case TELAS.casaContas:
+        return comCasa && temCasa ? <Contas key={mesAberto} {...daCasa} mesId={mesAberto} voltarRef={voltarDaCasaRef} onVoltar={() => setTela(origemDoMes)} onAbrirMes={setMesAberto} /> : null;
+      case TELAS.casaRepetem:
+        return comCasa && temCasa ? <ContasQueSeRepetem {...daCasa} voltarRef={voltarDaCasaRef} onVoltar={() => setTela(TELAS.casa)} onPronto={() => setTela(TELAS.casa)} /> : null;
+      case TELAS.fechamento: return <TelaFechamentoCiclo state={state} onVerDia={abrirDia} onNovoMes={pedirNovoCiclo} onHistorico={() => irParaMeu(TELAS.historico)} onVoltar={() => setTela(telaDoFechamento)} />;
       case TELAS.gasto:     return <TelaEntrada state={state} emJanela={formEmJanela} voltarRef={voltarDoFormularioRef} tipo="gasto"  minDate={state.dataInicio ? fmtDateKey(inicioDoCiclo(state.dataInicio)) : null} onSalvar={v => handleEntrada('gasto', v)}  onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setTela(editReturnTela); }} />;
       case TELAS.extra:     return <TelaEntrada state={state} emJanela={formEmJanela} voltarRef={voltarDoFormularioRef} tipo="extra"  minDate={state.dataInicio ? fmtDateKey(inicioDoCiclo(state.dataInicio)) : null} onSalvar={v => handleEntrada('extra', v)}  onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setTela(editReturnTela); }} />;
-      case TELAS.historico: return <TelaHistorico state={state} onExcluir={handleExcluir} onEditar={item => comContaConferida(a => a.handleEditar(item))} botaoDaConta={botaoDaConta} memoria={filtrosDoHistoricoRef} />;
-      case TELAS.analise:    return <TelaAnalise state={state} onRegistrarGasto={() => abrirLancamento('gasto')} onVerDia={abrirDia} botaoDaConta={botaoDaConta} onPlanejar={abrirPlanejar} />;
-      case TELAS.editar:    return <TelaEntrada state={state} emJanela={formEmJanela} voltarRef={voltarDoFormularioRef} tipo={editandoItem?.tipo || 'gasto'} initialData={editandoItem} minDate={state.dataInicio ? fmtDateKey(inicioDoCiclo(state.dataInicio)) : null} onSalvar={handleSalvarEdicao} onExcluir={handleExcluirNaEdicao} onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setEditandoItem(null); setTela(editReturnTela); }} />;
+      case TELAS.historico:
+        if (comCasa && area === 'casa') return <HistoricoDaCasa key="casa" {...daCasa} {...dasAbas} botaoDaConta={botaoDaConta} memoria={filtrosDaCasaRef} verId={lancamentoPedido} onEditar={l => editarDaCasa(l, TELAS.historico)}
+          onVerConta={id => { const mes = retratoDaCasa.ocorrencias.find(o => o.id === id)?.mes_id; if (mes) abrirMes(TELAS.casaContas, mes, { nome: 'conta', id }); }} />;
+        return <TelaHistorico state={state} alto={altoDoMeu('Meu histórico')} onExcluir={handleExcluir} onEditar={item => comContaConferida(a => a.handleEditar(item))} botaoDaConta={botaoDaConta} memoria={filtrosDoHistoricoRef} />;
+      case TELAS.analise:
+        if (comCasa && area === 'casa') return <AnaliseDaCasa key="casa" {...daCasa} {...dasAbas} botaoDaConta={botaoDaConta} onVerDia={id => { filtrosDaCasaRef.current = null; setLancamentoPedido(id); setTela(TELAS.historico); }} />;
+        return <TelaAnalise state={state} alto={altoDoMeu('Minha análise')} onRegistrarGasto={() => abrirLancamento('gasto')} onVerDia={abrirDia} botaoDaConta={botaoDaConta} onPlanejar={abrirPlanejar} />;
+      case TELAS.editar:    return <TelaEntrada state={state} emJanela={formEmJanela} voltarRef={voltarDoFormularioRef} tipo={editandoItem?.tipo || 'gasto'} initialData={editandoItem} minDate={state.dataInicio ? fmtDateKey(inicioDoCiclo(state.dataInicio)) : null} onSalvar={handleSalvarEdicao} onExcluir={() => handleExcluirNaEdicao()} onVoltar={(tipo) => { if (tipo) triggerFlash(tipo); setEditandoItem(null); setTela(editReturnTela); }} />;
       default: return null;
     }
   };
@@ -6604,6 +5206,188 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     showSnackbar('✅ Planejado salvo', null, null, 3000, true);
   }
 
+  const telaMostrada = telaQueAparece({ tela, comConta: Boolean(sinc), configurado: state.configurado, naCasa: formDaCasa ? DA_CASA.includes(editReturnTela) || area === 'casa' : area === 'casa' && ABAS_COM_AREA.includes(tela) });
+  const noFormulario = ['gasto', 'extra', 'editar'].includes(telaMostrada);
+
+  // ── Casa ──
+  // Cada tela da Casa tem a sua janela aberta: trocar de tela, de mês ou de área deixa a anterior para trás.
+  const ondeEstou = [tela, ABAS_COM_AREA.includes(tela) && area, DO_MES_DA_CASA.includes(tela) && mesAberto].filter(Boolean).join(' ');
+  const janelaDaCasa = temCasa && janelaGuardada?.onde === ondeEstou ? janelaGuardada.janela : null;
+  const mudarJanelaDaCasa = janela => setJanelaGuardada(janela && { onde: ondeEstou, janela });
+  React.useEffect(() => { setJanelaGuardada(j => (j && j.onde !== ondeEstou ? null : j)); }, [ondeEstou]);
+  const snackbarRef = React.useRef(null); // o aviso de agora: a resposta de um pedido chega depois do desenho que o fez
+  snackbarRef.current = snackbar;
+  const daCasa = {
+    retrato: retratoDaCasa, hoje: hojeDaCasa(Date.now(), situacaoDaCasa.diferenca), eu: uid, conectado: conectadoNaCasa, janela: janelaDaCasa, onJanela: mudarJanelaDaCasa,
+    executar: (...pedido) => casa.executar(...pedido), lerMes: id => casa.lerMes(id),
+    // Abrir uma janela só tira da tela o aviso de sucesso: a falha, e o que a outra pessoa fez, continuam
+    avisar: (texto, tom) => {
+      if (texto !== null) showSnackbar(texto, null, null, tom === 'ok' ? 3000 : 8000, tom === 'ok');
+      else if (avisoDeSucesso(snackbarRef.current)) fecharAviso();
+    },
+  };
+  const dasAbas = {
+    mesId: mesDasAbas, onMes: setMesDasAbas, onArea: mudarArea, onAbrirMes: id => abrirMes(TELAS.casaMes, id), onPlanejar: () => setShowPlanejarCasa(true), onLancar: () => abrirLancamento('gasto'),
+  };
+  const altoDoMeu = titulo => (comCasa && temCasa ? <AltoDaAba titulo={titulo} area="meu" onArea={mudarArea} botaoDaConta={botaoDaConta} /> : null);
+  function mudarArea(nova) {
+    setLancamentoPedido(null);
+    setAreaDasAbas(nova);
+    setVindoDoMes(false);
+    if (nova === 'meu' && !state.configurado) setTela(TELAS.config);
+  }
+  // Pelas abas vale a área de antes; sem ciclo, só há a da Casa. O que se toca no Hoje ou no fim do ciclo é sempre do Meu.
+  function irPara(aba) {
+    if (temCasa && !state.configurado && ABAS_COM_AREA.includes(aba)) setAreaDasAbas('casa');
+    setTela(aba);
+  }
+  function irParaMeu(aba) {
+    setAreaDasAbas('meu');
+    setTela(aba);
+  }
+  // `janela`: já aberta na tela nova. De uma tela do mês para outra, o voltar continua levando à mesma aba.
+  function abrirMes(telaNova, id, janela = null) {
+    if (!DO_MES_DA_CASA.includes(tela)) {
+      const botoes = [...scrollRef.current.querySelectorAll('button')], i = botoes.indexOf(document.activeElement);
+      voltaDaCasaRef.current = { tela, rolagem: scrollRef.current.scrollTop, botao: i < 0 ? null : nomeDoBotao(botoes[i]), linha: botoes[i]?.closest('[data-item]')?.querySelector('[data-lancamento]')?.dataset.lancamento };
+      setOrigemDoMes(tela);
+    }
+    setMesAberto(id);
+    setJanelaGuardada(janela && { onde: `${telaNova} ${id}`, janela });
+    setTela(telaNova);
+  }
+  function depoisDeCriarACasa() {
+    setComecandoCasa(false);
+    if (!temCasa || situacaoDaCasa.retrato.casa.id !== criouCasaRef.current) return;
+    criouCasaRef.current = null;
+    setMesAberto(null);
+    setOrigemDoMes(TELAS.casa);
+    setTela(TELAS.casaRepetem);
+  }
+  function voltarNaJanelaDaCasa() {
+    if (['preencher', 'conta', 'todas', 'pagar'].includes(janelaDaCasa.nome)) voltarDaCasaRef.current();
+    else mudarJanelaDaCasa(null);
+  }
+  function pedirExclusaoDaCasa(l, deOnde) {
+    if (!podeMexerNaCasa(l)) return;
+    lembrarLugar(l.id, deOnde);
+    setExcluindoDaCasa(itemDaCasa(l));
+  }
+  function desistirDaExclusao() {
+    voltaDaEdicaoRef.current = null;
+    setExcluindoDaCasa(null);
+  }
+  // "Repetir": o que já foi digitado vai para o formulário da conta, na aba Casa.
+  function repetirDaCasa({ categoria, descricao, valor, dia, pagoPor }) {
+    const inicial = { categoria, valor, dia: Number(dia.slice(8)), quemPaga: pagoPor === OS_DOIS ? uid : pagoPor, ...(descricao && { descricao }), digitado: valor > 0 || Boolean(descricao) };
+    setJanelaGuardada({ onde: TELAS.casa, janela: { nome: 'conta', inicial } });
+    setTela(TELAS.casa);
+  }
+  // Lançar, editar e excluir com ela. As funções daqui usam só referências: valem em qualquer redesenho.
+  const ladoDoMeu = React.useMemo(() => CASA_LIGADA && casa && sinc ? criarLadoDoMeu({
+    sinc, sincronizar: () => sincronizar({ naMudanca: true }), aplicarEdicao, ler: () => estadoRef.current, mostrar: novo => { estadoRef.current = novo; setState(novo); },
+  }) : null, [casa]);
+  const lancador = React.useMemo(() => CASA_LIGADA && ladoDoMeu ? criarLancador({ casa, uid, meu: ladoDoMeu }) : null, [ladoDoMeu]);
+  // O que já é da Casa sai do Pessoal deste aparelho: outro aparelho moveu, ou a resposta se perdeu.
+  React.useEffect(() => {
+    const ids = CASA_LIGADA && lancador ? lancador.jaSaoDaCasa(estadoRef.current) : [];
+    if (!ids.length) return;
+    for (const id of ids) ladoDoMeu.mudar(semOItem(id));
+    sincronizar();
+  }, [lancador, situacaoDaCasa.retrato]);
+  function abrirFormDaCasa(form, telaNova, deOnde) {
+    setFormDaCasa({ ...form, pedido: { ...form.pedido, item: form.item }, lancador });
+    setEditReturnTela(deOnde);
+    setTela(telaNova);
+  }
+  function lembrarLugar(id, deOnde) {
+    const ids = [...scrollRef.current.querySelectorAll('[data-lancamento]')].map(e => e.dataset.lancamento);
+    voltaDaEdicaoRef.current = { tela: deOnde, rolagem: scrollRef.current.scrollTop, id: String(id), ids };
+  }
+  function podeMexerNaCasa(l) {
+    if (!l.aguardando) return !bloqueadoSemInternet();
+    showSnackbar('Este gasto ainda não foi enviado. Dá para editar ou excluir assim que ele chegar à Casa.');
+    return false;
+  }
+  function editarDaCasa(l, deOnde = TELAS.casa) {
+    if (!lancador || !podeMexerNaCasa(l)) return;
+    lembrarLugar(l.id, deOnde);
+    abrirFormDaCasa({ item: itemDaCasa(l), areaInicial: 'casa' }, TELAS.editar, deOnde);
+  }
+  // Um gasto que o banco não aceitou: o formulário abre com ele, e o que for lançado entra no lugar dele.
+  function corrigirRecusado(op, acao) {
+    if (!lancador) return;
+    if (!temCasa && (!state.configurado || calcStats(state).cicloEncerrado)) return showSnackbar('Para lançar no Meu, comece um ciclo antes. O gasto continua guardado aqui.', null, null, 6000);
+    abrirFormDaCasa({
+      rascunho: { valor: op.valor, categoria: op.categoria, descricao: op.descricao, data: op.data, pago_por: op.pagoPor }, areaInicial: acao === 'Lançar no Meu' ? 'meu' : 'casa', pedido: { noLugarDe: op.id, data: op.data },
+    }, TELAS.gasto, TELAS.casa);
+  }
+  function salvarNoMeu(campos) {
+    const { item, pedido } = formDaCasa;
+    if (item) return handleSalvarEdicao(campos, item.id);
+    if (pedido.noLugarDe === undefined) return handleEntrada('gasto', campos);
+    const { recusados, semDestino } = casa.situacao();
+    if (![...recusados, ...semDestino].some(op => op.id === pedido.noLugarDe)) {
+      showSnackbar('Este gasto já foi resolvido em outra janela. Nada foi lançado agora.', null, null, 6000);
+      return false;
+    }
+    const id = lancador.idNoMeu(pedido.noLugarDe); // o mesmo em qualquer aba: nunca entra duas vezes
+    if (!state.transacoes.some(t => t.id === id) && handleEntrada('gasto', campos, id) === false) return false;
+    casa.descartar(pedido.noLugarDe);
+  }
+  async function excluirDaCasa(pedido, escolha) {
+    const r = await lancador.apagar(pedido, escolha);
+    if (r?.fim !== 'feito') return r;
+    haptic('error');
+    const { id } = pedido.item;
+    setFormDaCasa(f => (f?.pedido === pedido ? null : f));
+    if (telaRef.current === TELAS.editar) setTela(editReturnTela);
+    setExcluindoDaCasa(null);
+    requestAnimationFrame(() => { // pela lista do computador: a linha some com o foco, que vai para a vizinha
+      const volta = voltaDaEdicaoRef.current;
+      if (!volta || volta.id !== String(id)) return;
+      voltaDaEdicaoRef.current = null;
+      const achar = alvo => [...scrollRef.current.querySelectorAll('[data-lancamento]')].find(e => e.dataset.lancamento === alvo);
+      const vizinha = linhaDaVolta(volta, alvo => Boolean(achar(alvo)), false);
+      if (vizinha) achar(vizinha).focus({ preventScroll: true });
+    });
+    showSnackbar('Gasto excluído da Casa', null, null, 4000, true);
+    return r;
+  }
+
+  React.useEffect(() => { if (!noFormulario) setFormDaCasa(null); }, [noFormulario]);
+  function formularioDaCasa() {
+    const { lancador: doForm, item } = formDaCasa, meses = situacaoDaCasa.retrato?.meses ?? [];
+    return <TelaLancar form={formDaCasa} pessoas={pessoas} uid={uid} ciclo={!state.configurado ? null : calcStats(state).cicloEncerrado ? 'terminou' : 'aberto'} lancador={doForm} hojeNaCasa={casa ? casa.hoje() : fmtDateKey(hojeDoApp())}
+      aprendidas={lerAprendidas(localStorage, chaveAreas(uid))} onAprender={(categoria, area) => { if (!saiuDaCasa(localStorage, uid)) aprenderArea(localStorage, chaveAreas(uid), categoria, area); }}
+      inicioDoMeu={state.dataInicio ? fmtDateKey(inicioDoCiclo(state.dataInicio)) : null} inicioDaCasa={meses.map(m => m.inicio).sort()[0] ?? null} emJanela={formEmJanela} voltarRef={voltarDoFormularioRef}
+      sairDe={saidaDoFormulario} planejadoDe={lancamento => avisoDoPlanejado(state, lancamento)} onSalvarNoMeu={salvarNoMeu} onVoltar={fecharFormulario}
+      onRepetir={item || formDaCasa.rascunho ? null : repetirDaCasa} onGravou={(texto, { saiu }) => { if (saiu) showSnackbar(texto, null, null, 6000, true); else avisarSalvo(texto, null, null, 3000); }}
+      onExcluir={item && ((pedido, escolha) => (pedido.item.lado === 'casa' ? excluirDaCasa(pedido, escolha) : handleExcluirNaEdicao(pedido.item.id)))} />;
+  }
+
+  // O convite ocupa a tela no celular, sobre a aba Casa: vindo dos ajustes, em outra aba, ele leva a ela
+  function abrirConvite() {
+    setShowAjustes(false);
+    setShowConvite(true);
+    setTela(TELAS.casa);
+  }
+  React.useEffect(() => { if (!DA_CASA.includes(tela) && !(noFormulario && DA_CASA.includes(editReturnTela))) { setShowConvite(false); setComecandoCasa(false); setComConvite(false); setMesDaCasa(null); setContaDaCasaAberta(false); } }, [tela]);
+  React.useEffect(() => { if (comCasa && situacaoDaCasa.carregado) soltarConviteCriado(localStorage, uid, situacaoDaCasa.retrato); }, [comCasa, situacaoDaCasa.carregado, situacaoDaCasa.retrato]);
+  React.useEffect(() => {
+    if (!comCasa && DA_CASA.includes(tela)) setTela(TELAS.painel);
+    else if (!temCasa && DO_MES_DA_CASA.includes(tela)) setTela(TELAS.casa); // a pessoa deixou de estar nela
+  }, [comCasa, temCasa, tela]);
+  // O nome ou a foto da conta mudou: a outra pessoa vê o de agora. Uma vez por abertura.
+  const jaAtualizeiRef = React.useRef(false);
+  React.useEffect(() => {
+    if (!euNaCasa || jaAtualizeiRef.current || navigator.onLine === false) return;
+    jaAtualizeiRef.current = true;
+    const { p_nome, p_foto } = pessoaParaCasa(pessoa);
+    const foto = /^https:\/\//.test(p_foto ?? '') && p_foto.length <= 500 ? p_foto : null; // o que o banco guarda
+    if (euNaCasa.nome !== p_nome || (euNaCasa.foto_url ?? null) !== foto) casa.executar('casa_me_atualizar', { p_nome, p_foto });
+  }, [Boolean(euNaCasa)]);
+
   // Um aviso que já estava na tela ficaria por cima da janela recém-aberta. O que nasce com ela aberta continua.
   const aberto = {
     recusa: Boolean(showRecusa && envio?.bloqueada),
@@ -6614,20 +5398,36 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     novoCiclo: showNovoMes,
     lembretes: showNotif,
     planejar: showPlanejar && state.configurado,
+    excluirDaCasa: Boolean(excluindoDaCasa) && temCasa,
+    conviteCasa: showConvite && temCasa,
+    ajustesCasa: showAjustes && temCasa,
+    contaCasa: contaDaCasaAberta && temCasa && layout.formato === 'celular',
     menu: showMenu,
     conta: contaAberta,
   };
   const modos = { // níveis do voltar que não são janela: não apagam o aviso nem o põem para trás
     organizar: modoOrganizar && tela === TELAS.painel,
+    // As da Casa cuidam do próprio aviso (ver `avisar`), e no celular a conta ocupa a tela
+    planejarCasa: showPlanejarCasa && temCasa,
+    passoDaCasa: Boolean(janelaDaCasa?.passo),
+    janelaDaCasa: Boolean(janelaDaCasa),
+    listaDaCasa: Boolean(janelaDaCasa?.de),
+    comecarCasa: comecandoCasa && comCasa && !temCasa && tela === TELAS.casa,
   };
+  // O que ocupa a tela inteira no lugar da aba Casa
+  const contaNaTela = contaEmTela(janelaDaCasa, layout.formato);
+  const paginaDaCasa = aberto.conviteCasa && layout.formato === 'celular' ? 'convite' : modos.comecarCasa ? 'comecar' : contaNaTela && tela === TELAS.casa ? 'conta' : null;
   const algoAberto = Object.values(aberto).some(Boolean);
   // Uma versão nova só recarrega a página com o painel parado: nada aberto, nenhum aviso à vista ("Desfazer") e nada por enviar.
   // A escolha de um arquivo não avisa quando é cancelada: depois dela, fica para a próxima abertura.
   const escolhendoArquivoRef = React.useRef(false);
   const paradoRef = React.useRef(false);
   // Parado: o painel, ou as boas-vindas, que não têm nada para preencher
-  paradoRef.current = (!onboardingVisto || tela === TELAS.painel && state.configurado) && !algoAberto && !modoOrganizar && !snackbar && !prevStateRef.current;
-  React.useEffect(() => versaoNova.quandoPuder(() => paradoRef.current && !escolhendoArquivoRef.current && !sinc?.porEnviar()), []);
+  paradoRef.current = podeRecarregar({ tela, tutorial: !onboardingVisto, configurado: state.configurado, aberto, modos, aviso: snackbar, cicloEmTroca: prevStateRef.current });
+  // `copiandoRef`: a cópia espera os meses antigos da Casa. `casa`: o que falta enviar, ou um pedido sem resposta.
+  const casaAgoraRef = React.useRef(null);
+  casaAgoraRef.current = casa;
+  React.useEffect(() => versaoNova.quandoPuder(() => paradoRef.current && !escolhendoArquivoRef.current && !copiandoRef.current && !sinc?.porEnviar() && !casaAgoraRef.current?.porEnviar()), []);
   function fecharAviso() {
     if (snackTimerRef.current) clearTimeout(snackTimerRef.current);
     snackTimerRef.current = null;
@@ -6641,7 +5441,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   // ── Voltar do navegador ──
   // Cada janela ou tela acima do painel tem uma entrada no histórico, criada quando a pessoa a abre. Uma entrada
   // criada depois, sem um toque na página, seria pulada pelo Chrome.
-  const contexto = { tela, aberto: { ...aberto, ...modos }, tutorial: !onboardingVisto, configurado: state.configurado, cicloEmTroca: Boolean(prevStateRef.current), telaDaEdicao: editReturnTela, telaDoCiclo, telaDoFechamento };
+  const contexto = { tela, aberto: { ...aberto, ...modos }, tutorial: !onboardingVisto, configurado: state.configurado, cicloEmTroca: Boolean(prevStateRef.current), telaDaEdicao: editReturnTela, telaDoCiclo, origemDoMes, vindoDoMes, area, telaDoFechamento };
   const destino = destinoDoVoltar(contexto);
   const niveis = faltaConta ? 0 : niveisAbertos(contexto);
 
@@ -6656,9 +5456,18 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
         novoCiclo: () => setShowNovoMes(false),
         lembretes: () => setShowNotif(false),
         planejar: () => (voltarDoPlanejarRef.current || fecharPlanejar)(), // pode perguntar
+        conviteCasa: () => setShowConvite(false),
+        planejarCasa: () => (voltarDoPlanejarCasaRef.current || (() => setShowPlanejarCasa(false)))(), // também
+        passoDaCasa: voltarNaJanelaDaCasa,
+        janelaDaCasa: voltarNaJanelaDaCasa,
+        listaDaCasa: voltarNaJanelaDaCasa,
+        excluirDaCasa: desistirDaExclusao,
+        contaCasa: () => setContaDaCasaAberta(false),
+        ajustesCasa: () => (voltarDosAjustesRef.current || (() => setShowAjustes(false)))(), // também
         menu: () => setShowMenu(false),
         conta: () => setContaAberta(false),
         organizar: () => alternarModoRef.current(), // o mesmo que "Pronto"
+        comecarCasa: () => setComecandoCasa(false),
         tutorial: handleOnboardingVisto,
       }[destino.alvo];
       fechar();
@@ -6718,26 +5527,54 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     }
   }, [niveis, pops]);
 
-  const abaAtual = ['painel', 'historico', 'analise'].includes(tela) ? tela : TELAS.painel; // sobre a qual as janelas abrem
+  const abaAtual = ['painel', ...DA_CASA, 'historico', 'analise'].includes(tela) ? tela : TELAS.painel; // sobre a qual as janelas abrem
+  const vendoACasa = DA_CASA.includes(abaAtual) || (area === 'casa' && ABAS_COM_AREA.includes(abaAtual));
   function abrirLancamento(tipo) {
     setEditReturnTela(abaAtual);
+    if (CASA_LIGADA && tipo === 'gasto' && temCasa && lancador) return abrirFormDaCasa({ areaInicial: vendoACasa ? 'casa' : null }, TELAS.gasto, abaAtual);
+    setFormDaCasa(null);
     setTela(TELAS[tipo]);
   }
+  // Sem ciclo, ou com ele encerrado, não há onde lançar
+  const lancar = state.configurado && !calcStats(state).cicloEncerrado ? () => abrirLancamento('gasto') : undefined;
+  // Na Casa o "+" existe também para quem não tem ciclo, ou está com ele encerrado
+  const lancarAqui = lancar ?? (comCasa && vendoACasa && temCasa ? () => abrirLancamento('gasto') : undefined);
+  // Pelo atalho do ícone o formulário abre antes de a Casa chegar do aparelho: troca logo no começo, antes de a pessoa digitar
+  const abriuEmRef = React.useRef(performance.now());
+  React.useLayoutEffect(() => {
+    if (CASA_LIGADA && temCasa && lancador && tela === TELAS.gasto && !formDaCasa && performance.now() - abriuEmRef.current < 1500) abrirLancamento('gasto');
+  }, [temCasa, lancador]);
 
-  const telaMostrada = sinc && !state.configurado ? TELAS.config : tela;
-  const noFormulario = ['gasto', 'extra', 'editar'].includes(telaMostrada);
   const editandoCiclo = telaMostrada === TELAS.config && state.configurado && Boolean(prevStateRef.current);
   // A tela de baixo: o formulário e "Editar ciclo" abrem em janela sobre ela. No celular eles ocupam a tela, e não há nenhuma (null).
   const fundo = noFormulario ? (layout.formato === 'celular' ? null : editReturnTela) : editandoCiclo ? (layout.formato === 'celular' ? null : telaDoCiclo) : telaMostrada;
   const formEmJanela = noFormulario && fundo !== null;
   const cicloEmJanela = editandoCiclo && fundo !== null;
   React.useLayoutEffect(() => {
-    const volta = voltaDaEdicaoRef.current ?? voltaDoCicloRef.current;
+    const volta = voltaDaEdicaoRef.current ?? voltaDoCicloRef.current ?? voltaDaCasaRef.current;
     scrollRef.current?.scrollTo(0, volta?.tela === (fundo ?? tela) ? volta.rolagem : 0);
-  }, [fundo ?? tela]);
+  }, [fundo ?? tela, paginaDaCasa, mesAberto, area]);
   const resumoDoHistorico = telaMostrada === TELAS.fechamento && telaDoFechamento === TELAS.historico; // o resumo do ciclo também volta para lá
   React.useEffect(() => { if (resumoDoHistorico) return; if (![telaMostrada, noFormulario && editReturnTela, editandoCiclo && telaDoCiclo].includes(TELAS.historico)) filtrosDoHistoricoRef.current = null; }, [telaMostrada]);
   React.useEffect(() => { if (!editandoCiclo) voltaDoCicloRef.current = null; }, [editandoCiclo]);
+  // O mesmo no Histórico e na Análise da Casa: a busca e o mês continuam na volta da edição e das telas do mês abertas por eles
+  React.useEffect(() => {
+    const sob = [telaMostrada, noFormulario && editReturnTela, DO_MES_DA_CASA.includes(telaMostrada) && origemDoMes];
+    if (telaMostrada !== TELAS.historico) setLancamentoPedido(null); // de volta da edição, o foco é da linha editada
+    if (!sob.includes(TELAS.historico)) filtrosDaCasaRef.current = null;
+    if (telaMostrada !== TELAS.historico && !(noFormulario && editReturnTela === TELAS.historico)) setVindoDoMes(false);
+    if (!ABAS_COM_AREA.some(aba => sob.includes(aba))) setMesDasAbas(null);
+  }, [telaMostrada]);
+  // De volta de uma tela do mês: o foco vai para o botão que a abriu ou, se ele mudou (o mês foi fechado), para o título
+  React.useEffect(() => {
+    if (DO_MES_DA_CASA.includes(tela) || noFormulario) return;
+    const volta = voltaDaCasaRef.current;
+    voltaDaCasaRef.current = null;
+    if (volta?.tela !== tela || document.activeElement !== document.body) return;
+    const botao = volta.botao && [...scrollRef.current.querySelectorAll('button')].find(b => nomeDoBotao(b) === volta.botao);
+    const linha = volta.linha && [...scrollRef.current.querySelectorAll('[data-lancamento]')].find(e => e.dataset.lancamento === volta.linha);
+    (botao || linha || scrollRef.current.querySelector('h1[tabindex]'))?.focus({ preventScroll: true });
+  }, [tela]);
   // De volta da edição: o lançamento fica à vista e com o foco. Excluído, o foco vai para a linha vizinha.
   React.useEffect(() => {
     if (noFormulario) return;
@@ -6745,7 +5582,8 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     voltaDaEdicaoRef.current = null;
     if (volta?.tela !== telaMostrada) return;
     const achar = id => [...scrollRef.current.querySelectorAll('[data-lancamento]')].find(e => e.dataset.lancamento === id);
-    const linha = linhaDaVolta(volta, id => Boolean(achar(id)), state.transacoes.some(t => String(t.id) === volta.id));
+    const existe = (vendoACasa ? situacaoDaCasa.retrato?.lancamentos ?? [] : state.transacoes).some(t => String(t.id) === volta.id); // mudou de área: saiu desta lista
+    const linha = linhaDaVolta(volta, id => Boolean(achar(id)), existe);
     const alvo = linha ? achar(linha) : scrollRef.current.querySelector('[data-lista-vazia]');
     alvo?.scrollIntoView({ block: 'nearest' });
     if (alvo && !alvo.contains(document.activeElement)) alvo.focus({ preventScroll: true });
@@ -6755,7 +5593,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   function abrirDia(id) {
     diaPedidoRef.current = String(id);
     filtrosDoHistoricoRef.current = null; // uma busca ou um filtro de antes esconderia o dia pedido
-    setTela(TELAS.historico);
+    irParaMeu(TELAS.historico);
   }
   React.useEffect(() => {
     const id = diaPedidoRef.current;
@@ -6770,7 +5608,9 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   React.useEffect(() => {
     if (jaAbriuRef.current && document.activeElement === document.body) document.querySelector('[aria-current="page"]')?.focus();
     jaAbriuRef.current = true;
-  }, [telaMostrada, onboardingVisto]);
+  }, [telaMostrada, onboardingVisto, paginaDaCasa]);
+  // O mesmo para quem deixa de ter a Casa com o foco na chave "Meu | Casa", que some
+  React.useEffect(() => (temCasa ? () => requestAnimationFrame(() => { if (semFoco()) document.querySelector('[aria-current="page"]')?.focus(); }) : undefined), [temCasa]);
 
   React.useEffect(() => {
     if (noFormulario && avisoDeSucesso(snackbar)) fecharAviso(); // o "salvo" do anterior não vale para este
@@ -6787,10 +5627,13 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   const contaSemCiclo = semLinha => onSair && !state.configurado && !prevStateRef.current
     ? <ContaAtual T={T} email={pessoa?.email} onSair={pedirSaida} noFundo semLinha={semLinha} /> : null;
 
+  const irParaCasa = comCasa && <div style={{ marginTop: 12 }}><BotaoDeJanela onMouseDown={e => e.preventDefault()} onClick={() => setTela(TELAS.casa)}>Ir para a Casa</BotaoDeJanela></div>; // sair do campo do valor mudaria a altura da tela, e o clique cairia fora do botão
+
   // Com trilho, a foto fica no rodapé dele
   const botaoDaConta = layout.formato === 'celular' ? <BotaoDaConta pessoa={pessoa} onAbrir={() => setShowMenu(true)} /> : null;
 
-  const showTabBar = ['painel', 'historico', 'analise'].includes(fundo ?? tela);
+  const noMesDaCasa = DO_MES_DA_CASA.includes(fundo ?? tela); // no celular o pé é da tela, com o botão dela
+  const showTabBar = (['painel', 'casa', 'historico', 'analise'].includes(fundo ?? tela) || (noMesDaCasa && layout.formato !== 'celular')) && !paginaDaCasa;
   const comNavegacao = onboardingVisto && showTabBar;
   const comBarra = comNavegacao && layout.formato === 'celular';
   const comTrilho = comNavegacao && layout.formato !== 'celular';
@@ -6801,7 +5644,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
           {/* O fundo: no <main>, sem rolar, era pintado de novo a cada quadro da rolagem. No computador ele rola com as abas (`fundo-que-rola`),
               e a letra continua nítida, porque é pintada sobre algo opaco; no celular fica parado, numa camada só dele. */}
           {layout.formato === 'celular' && <div aria-hidden="true" style={{ position: 'absolute', inset: 0, zIndex: -1, pointerEvents: 'none', willChange: 'transform', background: fundoDaTela }} />}
-          <main ref={scrollRef} className={comTrilho ? 'fundo-que-rola' : undefined} style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', ...(layout.formato === 'celular' ? { willChange: 'scroll-position' } : { background: fundoDaTela }), ...(!onboardingVisto && { paddingBottom: 'env(safe-area-inset-bottom)' }) }}>
+          <main ref={scrollRef} data-casa={temCasa || undefined} className={comTrilho ? 'fundo-que-rola' : undefined} style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', ...(layout.formato === 'celular' ? { willChange: 'scroll-position' } : { background: fundoDaTela }), ...(!onboardingVisto && { paddingBottom: 'env(safe-area-inset-bottom)' }) }}>
             {/* sempre presente: se este <div> sumisse ao redimensionar a janela, a tela seria remontada */}
             <div style={{ height: '100%', paddingRight: comTrilho ? 'env(safe-area-inset-right)' : 0, margin: '0 auto', maxWidth: larguraDoConteudo(layout.formato, onboardingVisto ? fundo ?? telaMostrada : 'boasVindas', layout.largura) === 560 ? 560 : 'none' }}>
               {!onboardingVisto ? (
@@ -6815,12 +5658,17 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
               )}
             </div>
           </main>
-          {comBarra && <TabBar tela={tela} onChange={setTela} />}
+          {comBarra && <TabBar tela={tela} onChange={irPara} comCasa={comCasa} onLancar={lancarAqui} />}
           {onboardingVisto && (
             <>
               {showNovoMes && <DialogReiniciar onConfirmar={opcoes => comContaConferida(a => a.confirmarNovoMes(opcoes))} onCancelar={() => setShowNovoMes(false)} saldoRestante={calcStats(state).saldoTotalRestante} />}
               {showNotif && <DialogNotificacoes onFechar={() => setShowNotif(false)} />}
-              {aberto.planejar && <JanelaPlanejar state={state} voltarRef={voltarDoPlanejarRef} onSalvar={handleSalvarPlano} onFechar={fecharPlanejar} />}
+              {aberto.planejar && <JanelaPlanejar state={state} titulo={comCasa && temCasa ? 'Planejar o meu' : undefined} voltarRef={voltarDoPlanejarRef} onSalvar={handleSalvarPlano} onFechar={fecharPlanejar} />}
+              {comCasa && modos.planejarCasa && <PlanejarACasa {...daCasa} voltarRef={voltarDoPlanejarCasaRef} onFechar={() => setShowPlanejarCasa(false)} />}
+              {comCasa && aberto.excluirDaCasa && <JanelaExcluirDaCasa item={excluindoDaCasa} pessoas={pessoas} hoje={casa.hoje()} onExcluir={excluirDaCasa} onFechar={desistirDaExclusao} />}
+              {comCasa && aberto.conviteCasa && !paginaDaCasa && <JanelaConvidar situacao={situacaoDaCasa} uid={uid} pessoas={pessoas} executar={casa.executar} onFechar={() => setShowConvite(false)} />}
+              {comCasa && aberto.ajustesCasa && <AjustesDaCasa situacao={situacaoDaCasa} uid={uid} pessoas={pessoas} executar={casa.executar} fecharRef={voltarDosAjustesRef} onConvidar={abrirConvite}
+                onFechar={aviso => { setShowAjustes(false); if (typeof aviso === 'string') showSnackbar(aviso, null, null, 3000, true); }} />}
               {showMenu && (
                 <Janela titulo={pessoa ? 'Conta e ajustes' : 'Ajustes'} variante="lado" onFechar={() => setShowMenu(false)}>
                   {pessoa && (
@@ -6833,9 +5681,10 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
                     </div>
                   )}
                   {[
-                    { label: 'Editar ciclo', sub: 'Mudar o valor ou as datas do ciclo atual', icone: 'lapis', action: () => { setShowMenu(false); setOrigemDoCiclo(abaAtual); comContaConferida(a => { a.handleEditarCiclo(); if (prevStateRef.current) voltaDoCicloRef.current = { tela: abaAtual, rolagem: scrollRef.current.scrollTop }; }); }, danger: false },
-                    { label: 'Planejar', sub: 'Quanto gastar em cada categoria', icone: 'alvo', action: () => { setShowMenu(false); abrirPlanejar(); }, danger: false },
-                    { label: 'Novo ciclo', sub: 'Ver o resumo do ciclo atual e começar outro', icone: 'repetir', action: () => { setShowMenu(false); comContaConferida(a => a.verFechamento()); }, danger: false },
+                    { label: 'Editar ciclo', sub: 'Mudar o valor ou as datas do ciclo atual', icone: 'lapis', action: () => { setShowMenu(false); setOrigemDoCiclo(abaAtual); comContaConferida(a => { a.handleEditarCiclo(); if (prevStateRef.current) voltaDoCicloRef.current = { tela: abaAtual, rolagem: scrollRef.current.scrollTop }; }); }, danger: false, doCiclo: true },
+                    { label: 'Planejar', sub: 'Quanto gastar em cada categoria', icone: 'alvo', action: () => { setShowMenu(false); abrirPlanejar(); }, danger: false, doCiclo: true },
+                    { label: 'Novo ciclo', sub: 'Ver o resumo do ciclo atual e começar outro', icone: 'repetir', action: () => { setShowMenu(false); comContaConferida(a => a.verFechamento()); }, danger: false, doCiclo: true },
+                    ...(temCasa ? [{ label: 'Ajustes da Casa', sub: pessoas.length > 1 ? 'Meta, início do mês e dia do acerto' : 'Meta, início do mês, acerto e convite', icone: 'casa', action: () => { setShowMenu(false); setShowAjustes(true); }, danger: false }] : []),
                     { label: 'Lembretes diários', sub: getNotifConfig().ativo ? 'Lembrete ativo' : 'Ativar notificações', icone: 'sino', action: () => { setShowMenu(false); setShowNotif(true); }, danger: false },
                     { label: 'Movimento', sub: comMovimento ? 'Animações ligadas' : 'Animações desligadas', icone: 'onda', action: () => { haptic('light'); mudarMovimento(!comMovimento); setComMovimento(!comMovimento); }, ligada: comMovimento, danger: false },
                     { label: 'Guardar uma cópia', sub: 'Baixar um arquivo com todos os seus dados', icone: 'baixar', action: () => { setShowMenu(false); handleExportarDados(); }, danger: false },
@@ -6844,8 +5693,8 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
                     ...(onModoDeUso ? [{ label: 'Modo de uso', sub: modo === 'com_outra_pessoa' ? 'Com outra pessoa' : modo === 'so_eu' ? 'Só eu' : 'Só você ou com outra pessoa', icone: 'pessoas', action: onModoDeUso, danger: false }] : []),
                     { label: 'Como funciona?', sub: 'Ver o tutorial do app', icone: 'ajuda', action: () => { setShowMenu(false); handleVoltarParaOnboarding(); }, danger: false },
                     ...(onSair ? [{ label: 'Sair', sub: 'Sair da sua conta neste aparelho', icone: 'sair', action: () => { setShowMenu(false); pedirSaida(); }, danger: false }] : []),
-                    { label: 'Recomeçar do zero', sub: 'Apaga tudo e vai para o início', icone: 'lixo', action: () => { setShowMenu(false); openRecomecarDialog(); }, danger: true },
-                  ].map((item, i) => (
+                    { label: 'Recomeçar do zero', sub: 'Apaga tudo e vai para o início', icone: 'lixo', action: () => { setShowMenu(false); openRecomecarDialog(); }, danger: true, doCiclo: true },
+                  ].filter(item => state.configurado || !item.doCiclo).map((item, i) => (
                     <button key={i} onClick={item.action} data-foco-inicial={i === 0 || undefined} {...('ligada' in item && { role: 'switch', 'aria-checked': item.ligada, 'aria-label': item.label })} style={{
                       width: '100%', minHeight: 56, padding: '8px 0', border: 'none', borderTop: i > 0 || pessoa ? T.border : 'none', background: 'none',
                       ...(item.danger && { marginTop: 24, borderTop: `1px solid ${T.campo}` }), // apaga tudo: longe dos outros
@@ -6866,10 +5715,11 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
                 action={snackbar?.action}
                 onAction={snackbar?.onAction}
                 distancia={comBarra ? ALTURA_DA_BARRA + 16 : 24}
-                atrasDeJanela={algoAberto}
+                atrasDeJanela={algoAberto || modos.planejarCasa || (modos.janelaDaCasa && !contaNaTela)}
                 {...(noFormulario && { topo: 8, aoLadoDaSeta: true })} /* por cima do título: abaixo dele cobriria o valor */
                 {...(telaMostrada === TELAS.config && { topo: 76 })} /* embaixo cobriria "Salvar alterações" */
                 {...(telaMostrada === TELAS.config && !editandoCiclo && emDuasPartes(layout.largura) && { topo: 16, naDireita: true })} /* em duas partes: à esquerda cobriria o título */
+                {...((contaNaTela || noMesDaCasa) && !noFormulario && (layout.formato === 'celular' ? { topo: 8, aoLadoDaSeta: true } : { topo: 16 }))} /* embaixo cobriria os botões do pé */
                 {...(telaMostrada === TELAS.fechamento && { topo: 64 })} /* embaixo cobriria "Iniciar próximo ciclo" */
                 {...(formEmJanela && { atrasDeJanela: true })} /* fora de `aberto`: abrir o formulário não apaga o aviso */
                 {...(cicloEmJanela && { atrasDeJanela: true })}
@@ -6885,7 +5735,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
                     <BotaoDeJanela data-foco-inicial onClick={closeRecomecarDialog}>Cancelar</BotaoDeJanela>
                   </>}>
                     <p style={{ fontSize: T.fTexto, color: T.textSec, lineHeight: 1.55 }}>
-                      Todos os seus lançamentos e o histórico serão apagados permanentemente{sinc ? ', neste aparelho e na sua conta' : ''}. Essa ação não pode ser desfeita.
+                      Todos os seus lançamentos e o histórico serão apagados permanentemente{sinc ? ', neste aparelho e na sua conta' : ''}. Essa ação não pode ser desfeita.{temCasa && ' A Casa continua como está.'}
                     </p>
                     {numCiclos > 0 && (
                       <div style={{ background: T.redLight, color: T.redText, borderRadius: T.rP, padding: '12px 16px', marginTop: 12, display: 'flex', alignItems: 'center', gap: 12, fontSize: T.fPeq, fontWeight: 600, lineHeight: 1.4 }}>
@@ -6903,11 +5753,11 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
               {janelaSair}
               {importPending && (
                 <Janela titulo="Recuperar esta cópia?" onFechar={() => setImportPending(null)} rodape={<>
-                  <BotaoDeJanela principal onClick={handleConfirmarImport}>Recuperar a cópia</BotaoDeJanela>
+                  <BotaoDeJanela principal onClick={handleConfirmarImport}>{conferindoCopia ? 'Conferindo sua conta' : 'Recuperar a cópia'}</BotaoDeJanela>
                   <BotaoDeJanela data-foco-inicial onClick={() => setImportPending(null)}>Cancelar</BotaoDeJanela>
                 </>}>
                   <p style={{ fontSize: T.fTexto, color: T.textSec, lineHeight: 1.55 }}>
-                    Os dados atuais serão substituídos pelos da cópia{sinc ? ', também os que estão na sua conta, em todos os aparelhos' : ''}. Se quiser ficar com o histórico atual, guarde uma cópia dele antes.
+                    Os dados atuais serão substituídos pelos da cópia{sinc ? ', também os que estão na sua conta, em todos os aparelhos' : ''}. Se quiser ficar com o histórico atual, guarde uma cópia dele antes.{casaNaCopia && ` ${casaNaCopia}`}
                   </p>
                   <div style={{ background: T.marcaClara, color: T.marcaTexto, borderRadius: T.rP, padding: '12px 16px', marginTop: 12, display: 'flex', alignItems: 'center', gap: 12, fontSize: T.fPeq, fontWeight: 600, lineHeight: 1.4 }}>
                     <Icone nome="pasta" tamanho={20} />
@@ -6924,7 +5774,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   if (faltaConta) return <TelaEspera T={T} onTentar={() => window.location.reload()} />;
   return (
     <div style={{ display: 'flex', height: '100dvh', background: T.ceu }}>
-      {comTrilho && <Trilho tela={fundo ?? tela} onChange={setTela} onLancar={calcStats(state).cicloEncerrado ? undefined : () => abrirLancamento('gasto')} onConta={() => setShowMenu(true)} contaAberta={showMenu} pessoa={pessoa} baixo={layout.baixo} />}
+      {comTrilho && <Trilho tela={noMesDaCasa ? TELAS.casa : fundo ?? tela} onChange={irPara} comCasa={comCasa} onLancar={lancarAqui} onConta={() => setShowMenu(true)} contaAberta={showMenu} pessoa={pessoa} baixo={layout.baixo} />}
       <AvisoAtual.Provider value={{ message: showRecusa ? undefined : snackbar?.message, action: snackbar?.action, onAction: snackbar?.onAction }}>
         {appContent}
       </AvisoAtual.Provider>
@@ -6944,10 +5794,11 @@ const travaEntreAbas = nome => fn => navigator.locks ? navigator.locks.request(n
 // `aoFalhar`: a oferta precisa ser lida de novo, porque a conta pode ter recebido uma parte.
 // `onFim(refazer)`: `refazer` se a conta recebeu só uma parte e precisa ser baixada de novo.
 // `aoSaberSeDesiste`: depois de uma falha, se a tela passou a oferecer "Desistir de trazer".
-function TrazerDados({ painel, api, sinc, uid, email, oferta, reaberta, aoRecusar, aoFalhar, aoSaberSeDesiste, onFim, onSair }) {
+// `perguntarACasa`: com a Casa à vista, quais destes ids já são dela.
+function TrazerDados({ painel, api, sinc, uid, email, oferta, reaberta, perguntarACasa, aoRecusar, aoFalhar, aoSaberSeDesiste, onFim, onSair }) {
   const [ocupado, setOcupado]     = React.useState(false);
   const [falha, setFalha]         = React.useState(null); // { erro, bloqueada }
-  const { pedirSaida, janelaSair } = useSaida(sinc, onSair);
+  const { pedirSaida, janelaSair } = useSaida(sinc, onSair, uid);
   const [resultado, setResultado] = React.useState(null);
   const chave = chaveEstado(uid);
   const lerEstado = () => loadState(chave);
@@ -6958,7 +5809,8 @@ function TrazerDados({ painel, api, sinc, uid, email, oferta, reaberta, aoRecusa
     setOcupado(true);
     setFalha(null);
     try {
-      const feito = await trazerDados({ api, sinc, armazenamento: localStorage, uid, estado: oferta.estado, lerEstado, comTrava: travaEntreAbas(chaveImportando(uid)) });
+      const feito = await trazerDados({ api, sinc, armazenamento: localStorage, uid, estado: oferta.estado, lerEstado, comTrava: travaEntreAbas(chaveImportando(uid)),
+        ...(CASA_LIGADA && perguntarACasa && { semOsDaCasa: dados => semOsDaCasa(dados, { perguntar: perguntarACasa }) }) });
       if (!feito) return onFim(false); // outra aba já trouxe
       haptic('success');
       setResultado(feito);
@@ -6985,22 +5837,60 @@ function TrazerDados({ painel, api, sinc, uid, email, oferta, reaberta, aoRecusa
 
   return <>
     <TelaTrazerDados T={T} painel={painel} email={email} resumo={oferta.resumo} confirmar={oferta.confirmar} contaTemDados={Boolean(conta?.configurado || conta?.ciclosAnteriores.length)} encerraAtual={cicloAtualSeraEncerrado(oferta.estado, conta, uid)}
-      pelaMetade={oferta.interrompida} semCiclo={!temCiclo} reaberta={reaberta} ocupado={ocupado} erro={falha && textoDoErro(falha.erro, falha.bloqueada, daParaDesistir)} resultado={resultado}
+      pelaMetade={oferta.interrompida} semCiclo={!temCiclo} reaberta={reaberta} ocupado={ocupado} erro={falha && textoDoErro(falha.erro, falha.bloqueada, daParaDesistir)} resultado={resultado} notaDaCasa={CASA_LIGADA && textoDosQueJaEstao(resultado?.naCasa ?? 0)}
       onDesistir={daParaDesistir ? desistir : undefined}
       onTrazer={trazer} onPular={() => onFim(pularImportacao(localStorage, uid))} onContinuar={() => onFim(false)} onSair={pedirSaida} />
     {janelaSair}
   </>;
 }
 
-function ModoDeUso({ sinc, onSair, ...tela }) {
-  const { pedirSaida, janelaSair } = useSaida(sinc, onSair);
+// Passar para "Só eu" esconde a Casa e tira do aparelho a cópia dela; na conta nada muda. O que espera envio vai antes. O que
+// não foi seria apagado: a pessoa vê quantos são e confirma.
+function ModoDeUso({ sinc, uid, casa, onSair, onEscolher, ...tela }) {
+  const { pedirSaida, janelaSair } = useSaida(sinc, onSair, uid);
+  const [pergunta, setPergunta] = React.useState(null); // { fila, responder }
+  const perguntar = fila => new Promise(responder => setPergunta({ fila, responder: sim => { setPergunta(null); responder(sim); } }));
+  async function escolher(modo) {
+    if (modo !== 'so_eu' || !temCasaAqui(uid)) return onEscolher(modo);
+    await casa?.sincronizar();
+    let vistos = [];
+    for (;;) {
+      const fila = contarFilaDaCasa(localStorage, uid);
+      if (fila.ids.every(id => vistos.includes(id))) break;
+      if (!await perguntar(fila)) return;
+      vistos = fila.ids;
+    }
+    await onEscolher(modo); // se não der para guardar o modo, a Casa continua inteira
+    // Se outra aba lançou neste instante, nada é apagado: vai para a Casa quando a pessoa voltar a ela, ou é contado ao sair
+    await sairDaCasa(localStorage, uid, { vistos });
+  }
   return <>
-    <TelaModoUso T={T} {...tela} onSair={pedirSaida} />
+    <TelaModoUso T={T} {...tela} onEscolher={escolher} onSair={pedirSaida} />
+    {pergunta && (
+      <Janela titulo="Passar para &quot;Só eu&quot;?" onFechar={() => pergunta.responder(false)} rodape={<>
+        <BotaoDeJanela principal data-foco-inicial onClick={() => pergunta.responder(false)}>Continuar com a Casa</BotaoDeJanela>
+        <BotaoDeJanela secundario cor={T.redText} onClick={() => pergunta.responder(true)}>Passar e apagar</BotaoDeJanela>
+      </>}>
+        <p style={{ fontSize: T.fTexto, color: T.text, lineHeight: 1.55 }}>{textoDaSaida({ ...pergunta.fila, soEu: true })}</p>
+      </Janela>
+    )}
     {janelaSair}
   </>;
 }
 
+// O convite que veio no endereço, ou o que já estava guardado. O endereço fica limpo: o código não deve sobrar no histórico.
+function conviteDaPagina() {
+  if (!CASA_LIGADA) return null;
+  const codigo = receberConvite({ ligada: CASA_LIGADA, endereco: window.location.href, armazenamento: localStorage, agora: Date.now() });
+  if (codigo) history.replaceState(history.state, '', window.location.pathname + window.location.search);
+  return conviteGuardado(localStorage, Date.now()) ?? (codigo && { codigo, tentou: null });
+}
+
 function PortaoDeSessao() {
+  const [convite, setConvite]               = React.useState(conviteDaPagina); // { codigo, tentou, colado }
+  const [conviteAdiado, setConviteAdiado]   = React.useState(false); // "Abrir o app" sem internet: volta na próxima abertura
+  const [casa, setCasa]                     = React.useState(null); // a sincronização da Casa
+  const [acabouDeEntrar, setAcabouDeEntrar] = React.useState(false);
   const [usuario, setUsuario]               = React.useState(() => usuarioSalvo(localStorage));
   const [sessaoLida, setSessaoLida]         = React.useState(false);
   const [falhouAoVoltar, setFalhouAoVoltar] = React.useState(false);
@@ -7070,13 +5960,53 @@ function PortaoDeSessao() {
 
   const temCache = React.useMemo(() => Boolean(chave && loadState(chave)), [chave]);
   const situacao = acesso.uid === uid ? acesso.situacao : undefined; // undefined: conferindo
-  const aoSair = () => sair(supabase);
+  const casaRef = React.useRef(null);
+  const aoSair = () => {
+    casaRef.current?.parar();
+    esquecerTentativa(localStorage);
+    setConvite(antes => antes && { codigo: antes.codigo, tentou: null }); // o link espera a conta certa
+    setConviteAdiado(false);
+    return sair(supabase);
+  };
 
   // Primeiro acesso: dados que já estavam no aparelho e modo de uso.
   const oferta = React.useMemo(() => uid ? lerOferta(localStorage, uid, lerCopiaAntiga) : null, [uid, respostas]);
   const reaberta = pedida.uid === uid ? pedida.tela : null;
   const modo = (acesso.uid === uid && acesso.modo) || (uid ? modoLembrado(localStorage, uid) : 'desconhecido');
   const pedir = tela => () => setPedida({ uid, tela });
+
+  // A Casa só é pedida ao banco, e só fica no aparelho, para quem usa "Com outra pessoa".
+  const comCasa = CASA_LIGADA && casaVisivel({ ligada: CASA_LIGADA, modo, temSessao: Boolean(uid) });
+  const casaAtiva = comCasa && sessaoLida && situacao !== 'negado';
+  React.useEffect(() => {
+    if (!casaAtiva) return;
+    const sync = criarCasaSync({ api, armazenamento: localStorage, uid, ouvirSinal: ouvirSinalDe(supabase), comTrava: travaEntreAbas(chaveFilaCasa(uid)), aoRecusar: conferirDeNovo });
+    const soltar = acompanhar(sync);
+    casaRef.current = sync;
+    setCasa(sync);
+    return () => { soltar(); sync.parar(); casaRef.current = null; setCasa(null); };
+  }, [casaAtiva, uid]);
+  React.useEffect(() => {
+    if (!sessaoLida) return;
+    if (uid) tirarCopiasDeOutros(localStorage, uid);
+    else limparCasaDeQuemSaiu(localStorage);
+  }, [sessaoLida, uid]);
+  // Outro link aberto nesta mesma aba: recarregar passa pela pergunta de um lançamento não salvo
+  React.useEffect(() => {
+    if (!CASA_LIGADA) return;
+    const aoMudar = () => { if (window.location.hash.startsWith('#convite=') && conviteDaPagina()) window.location.reload(); };
+    window.addEventListener('hashchange', aoMudar);
+    return () => window.removeEventListener('hashchange', aoMudar);
+  }, []);
+  function responderConvite(codigo) { // colado em "Tenho um convite"
+    receberConvite({ ligada: CASA_LIGADA, endereco: codigo, armazenamento: localStorage, agora: Date.now() });
+    setConviteAdiado(false);
+    setConvite({ codigo, tentou: conviteGuardado(localStorage, Date.now())?.tentou ?? null, colado: true });
+  }
+  function largarConvite() {
+    esquecerConvite(localStorage);
+    setConvite(null);
+  }
   function aoTerminarDeTrazer(refazer) {
     trazendoRef.current = null;
     setPedida({});
@@ -7084,9 +6014,12 @@ function PortaoDeSessao() {
     if (refazer) { sinc.esquecerDownload(); recomecar(); }
   }
   async function aoEscolherModo(escolhido) {
+    await guardarModo(escolhido);
+    setPedida({});
+  }
+  async function guardarModo(escolhido) {
     const salvo = await salvarModo({ api, armazenamento: localStorage, usuario }, escolhido);
     setAcesso(antes => ({ uid, situacao: antes.uid === uid ? antes.situacao : undefined, modo: salvo }));
-    setPedida({});
   }
 
   const envio = sinc?.situacao();
@@ -7099,26 +6032,37 @@ function PortaoDeSessao() {
   const tela = decidirTela({
     uid, sessaoLida, situacao, temCache, faltaBaixar: faltaDados(), online: navigator.onLine !== false,
     oferta, reaberta, trazendo: Boolean(uid) && trazendoRef.current === uid,
-    temCiclo: Boolean(chave && loadState(chave)?.configurado) || trocandoCicloRef.current, modo, noApp: Boolean(uid) && noAppRef.current === uid,
+    temCiclo: Boolean(chave && loadState(chave)?.configurado) || trocandoCicloRef.current, modo, convite: CASA_LIGADA && Boolean(convite) && !conviteAdiado, noApp: Boolean(uid) && noAppRef.current === uid,
   });
+  React.useEffect(() => { if (tela === 'app' && acabouDeEntrar) setAcabouDeEntrar(false); }, [tela, acabouDeEntrar]); // o App já leu
   React.useEffect(() => { if (tela === 'app') noAppRef.current = uid; if (tela === 'trazer') trazendoRef.current = uid; }, [tela, uid]);
 
-  // O login não tem nada para preencher: pode passar para a versão nova, menos a caminho do Google ou com o aviso de que a entrada falhou.
+  // O login não tem nada para preencher: pode passar para a versão nova, menos a caminho do Google, com um convite da Casa por responder ou com o aviso de que a entrada falhou.
   const entrandoRef = React.useRef(false);
   const entrar = () => { entrandoRef.current = true; return entrarComGoogle(supabase).catch(e => { entrandoRef.current = false; throw e; }); };
-  React.useEffect(() => tela === 'login' && !falhouAoVoltar ? versaoNova.quandoPuder(() => !entrandoRef.current) : undefined, [tela, falhouAoVoltar]);
+  React.useEffect(() => tela === 'login' && !falhouAoVoltar && !convite ? versaoNova.quandoPuder(() => !entrandoRef.current) : undefined, [tela, falhouAoVoltar, Boolean(convite)]);
 
   switch (tela) {
     case 'login':       return <TelaLogin T={T} painel={painel} onEntrar={entrar} falhouAoVoltar={falhouAoVoltar} />;
-    case 'negado':      return <TelaLogin T={T} painel={painel} naoAutorizado email={usuario.email} onSair={aoSair} />;
-    case 'app':         return <ErrorBoundary key={chave} chave={chave} uid={uid}><App chave={chave} uid={uid} pessoa={usuario && { ...dadosDaConta(usuario), email: usuario.email }} sinc={sinc} onSair={aoSair} onFaltaConta={recomecar} trocandoCicloRef={trocandoCicloRef} modo={modo} onModoDeUso={pedir('modo')} onTrazerDados={oferta && pedir('trazer')} onTerminarDeTrazer={oferta?.interrompida ? pedir('trazer') : undefined} avisoTrocarCiclo={avisoAntesDeTrocarCiclo(oferta)} avisoImportarBackup={avisoAntesDeImportarBackup(oferta, podeDesistirDe === uid)} /></ErrorBoundary>;
-    case 'trazer':      return <TrazerDados key={uid} painel={painel} api={api} sinc={sinc} uid={uid} email={usuario.email} oferta={oferta} reaberta={reaberta === 'trazer'} aoRecusar={conferirDeNovo} aoFalhar={() => setRespostas(n => n + 1)} aoSaberSeDesiste={sim => setPodeDesistirDe(sim ? uid : null)} onFim={aoTerminarDeTrazer} onSair={aoSair} />;
-    case 'modo':        return <ModoDeUso key={uid} painel={painel} sinc={sinc} email={usuario.email} onSair={aoSair} modoAtual={modo === 'nenhum' || modo === 'desconhecido' ? null : modo} onEscolher={aoEscolherModo} onVoltar={reaberta === 'modo' ? () => setPedida({}) : undefined} />;
+    case 'negado':      return <ComSaida key={uid} uid={uid} onSair={aoSair}>{pedirSaida => <TelaLogin T={T} painel={painel} naoAutorizado email={usuario.email} onSair={pedirSaida} />}</ComSaida>;
+    case 'app':         return <ErrorBoundary key={chave} chave={chave} uid={uid}><App chave={chave} uid={uid} pessoa={usuario && { ...dadosDaConta(usuario), email: usuario.email }} sinc={sinc} onSair={aoSair} onFaltaConta={recomecar} trocandoCicloRef={trocandoCicloRef} modo={modo} onModoDeUso={pedir('modo')} onTrazerDados={oferta && pedir('trazer')} onTerminarDeTrazer={oferta?.interrompida ? pedir('trazer') : undefined} avisoTrocarCiclo={avisoAntesDeTrocarCiclo(oferta)} avisoImportarBackup={avisoAntesDeImportarBackup(oferta, podeDesistirDe === uid)} casaVista={comCasa} casa={casa} abrirNaCasa={acabouDeEntrar} onConviteColado={responderConvite} /></ErrorBoundary>;
+    case 'convite': {
+      if (!CASA_LIGADA) return null;
+      const { codigo, tentou, colado } = convite, eu = { ...dadosDaConta(usuario), email: usuario.email };
+      const pedido = { api, armazenamento: localStorage, uid, codigo, eu, modo, salvar: guardarModo };
+      return <ComSaida key={uid + codigo} uid={uid} onSair={aoSair}>{pedirSaida => <TelaConvite eu={pessoaParaCasa(eu)} email={usuario.email} tentou={tentou === uid} onSair={pedirSaida}
+        onVoltar={colado ? () => { largarConvite(); setAcabouDeEntrar('convite'); } : undefined} criadoAqui={lerConviteCriado(uid)?.codigo === codigo}
+        ler={() => lerQuemConvidou({ api, codigo })} entrar={apagarMinha => entrarPeloConvite({ ...pedido, apagarMinha })} concluir={() => concluirEntrada(pedido)}
+        onEntrou={() => { haptic('success'); setAcabouDeEntrar(true); setConvite(null); setPedida({}); casaRef.current?.sincronizar(); }} onAgoraNao={largarConvite} onDepois={() => setConviteAdiado(true)} />}</ComSaida>;
+    }
+    case 'trazer':      return <TrazerDados key={uid} painel={painel} api={api} sinc={sinc} uid={uid} email={usuario.email} oferta={oferta} reaberta={reaberta === 'trazer'}
+      perguntarACasa={comCasa ? ids => casaRef.current ? casaRef.current.executar('casa_quais', { p_ids: ids }) : Promise.resolve({ situacao: 'sem_rede' }) : undefined} aoRecusar={conferirDeNovo} aoFalhar={() => setRespostas(n => n + 1)} aoSaberSeDesiste={sim => setPodeDesistirDe(sim ? uid : null)} onFim={aoTerminarDeTrazer} onSair={aoSair} />;
+    case 'modo':        return <ModoDeUso key={uid} painel={painel} sinc={sinc} uid={uid} casa={casa} email={usuario.email} onSair={aoSair} modoAtual={modo === 'nenhum' || modo === 'desconhecido' ? null : modo} onEscolher={aoEscolherModo} onVoltar={reaberta === 'modo' ? () => setPedida({}) : undefined} />;
     case 'semServidor': return (
-      <>
-        <TelaSemAcessoAoServidor T={T} painel={painel} semRede={situacao === 'semRede' && !temCache} onTentar={recomecar} onVerRecusa={envio.bloqueada && (() => setVerRecusa(true))} onSair={aoSair} />
+      <ComSaida key={uid} uid={uid} onSair={aoSair}>{pedirSaida => <>
+        <TelaSemAcessoAoServidor T={T} painel={painel} semRede={situacao === 'semRede' && !temCache} onTentar={recomecar} onVerRecusa={envio.bloqueada && (() => setVerRecusa(true))} onSair={pedirSaida} />
         {verRecusa && envio.bloqueada && <JanelaRecusa envio={envio} onTentar={recomecar} onDescartar={aoDescartar} onFechar={() => setVerRecusa(false)} />}
-      </>
+      </>}</ComSaida>
     );
     // Recarregar também desfaz uma leitura de sessão que ficou presa.
     default:            return <TelaEspera T={T} onTentar={() => window.location.reload()} />;

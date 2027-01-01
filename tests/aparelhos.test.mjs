@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { chaveEstado } from '../src/dados/cache.js';
 import { avisoDeEnvio, conferirDeTemposEmTempos, criarSincronizador, esperaDaConferencia, textoDoBloqueio } from '../src/dados/sessaoSync.js';
+import { prepararRestauracao } from '../src/dados/sincronizar.js';
 import { apiFalsa, falharEm, memoria, semRede } from './apoio-sync.mjs';
 
 const uid = '00000000-0000-4000-8000-00000000000a';
@@ -532,7 +533,7 @@ test('C3: antes de editar confere a conta, sem esperar pela rede lenta nem agir 
 test('C8: sem ciclo, as boas-vindas e a configuração dizem de quem é a conta e deixam sair, em cada formato', () => {
   assert.match(trecho('const contaSemCiclo =', ';\n'), /onSair && !state\.configurado && !prevStateRef\.current\s+\? <ContaAtual [^>]*onSair=\{pedirSaida\}/);
   assert.ok(SCRIPT.includes('<OnboardingScreen onComecar={handleOnboardingVisto} conta={contaSemCiclo(true)} />'));
-  assert.match(SCRIPT, /<TelaConfig [^\n]*conta=\{contaSemCiclo\(\)\}/);
+  assert.match(SCRIPT, /<TelaConfig [^\n]*conta=\{comCasa && [^\n]*\{contaSemCiclo\(\)\}<\/> : contaSemCiclo\(\)\}/);
   for (const nome of ['OnboardingScreen', 'TelaConfig']) {
     const corpo = trecho(`\nfunction ${nome}(`, '\n}\n');
     assert.equal(corpo.split('{conta}').length - 1, 2, `${nome}: uma vez na coluna única e uma em duas partes`);
@@ -612,4 +613,18 @@ test('conferência leve: um lançamento feito no meio dela não some', async () 
   assert.ok(c.b.estado.transacoes.some(t => t.id === id(3)));
   await leve(c.b);
   assert.deepEqual(c.b.estado.transacoes.map(t => t.valor).sort(), [10, 5, 7]);
+});
+
+test('recuperar uma cópia num aparelho atrasado: com a conta conferida antes, o que já está nela não duplica', async () => {
+  const c = await dois(ciclo([tx(1, 10)]));
+  await c.a.fazer(lancar(tx(2, 20)));
+  await c.a.conferir();
+  const copia = structuredClone(c.a.estado);
+  await c.a.fazer(lancar(tx(3, 30))); // depois da cópia: sai, porque a cópia substitui tudo
+  await c.a.conferir();
+  await c.b.conferir();
+  await c.b.fazer(s => prepararRestauracao(copia, s, uid));
+  await c.todos();
+  assert.deepEqual(c.linhas(), [['t1', 1000], ['t2', 2000]]);
+  for (const ap of [c.a, c.b]) assert.deepEqual(ap.estado.transacoes.map(t => t.id).sort(), [id(1), id(2)]);
 });

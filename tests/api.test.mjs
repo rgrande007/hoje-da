@@ -30,6 +30,11 @@ function clienteFalso(responder, sessao = { data: { session: { user: { id: UID }
       });
       return elo;
     },
+    rpc(funcao, args) {
+      const pedido = { funcao, args };
+      pedidos.push(pedido);
+      return Promise.resolve({ data: null, error: null, status: 200, ...responder(pedido) });
+    },
   };
 }
 
@@ -248,4 +253,22 @@ test('a sessão trocar de pessoa no meio de uma chamada interrompe as partes seg
     await assert.rejects(chamar(criarApi(cliente, UID)), /outra pessoa/);
     assert.equal(cliente.pedidos.length, 1);
   }
+});
+
+// ─── Casa ───────────────────────────────────────────────────────────────────
+test('chamar roda a função do banco com os argumentos e devolve o que ela respondeu', async () => {
+  const cliente = clienteFalso(() => ({ data: { situacao: 'lancado' } }));
+  assert.deepEqual(await criarApi(cliente, UID).chamar('casa_lancar', { p_valor: 10 }), { situacao: 'lancado' });
+  await criarApi(cliente, UID).chamar('casa_abrir');
+  assert.deepEqual(cliente.pedidos, [{ funcao: 'casa_lancar', args: { p_valor: 10 } }, { funcao: 'casa_abrir', args: {} }]);
+});
+
+test('chamar lança a queda com semRede e a recusa como veio, e não atende com a sessão de outra pessoa', async () => {
+  await assert.rejects(criarApi(clienteFalso(() => ({ ...QUEDA }))).chamar('casa_ler'), e => e.semRede === true);
+  await assert.rejects(criarApi(clienteFalso(() => ({ error: RECUSA, status: 403 }))).chamar('casa_ler'), e => e === RECUSA && !e.semRede);
+  const cliente = clienteFalso(() => ({}));
+  await assert.rejects(criarApi(cliente, '00000000-0000-4000-8000-00000000000b').chamar('casa_ler'), /outra pessoa/);
+  const semSessao = clienteFalso(() => ({}), { data: { session: null }, error: null });
+  await assert.rejects(criarApi(semSessao, UID).chamar('casa_ler'), e => !e.semRede);
+  assert.deepEqual([cliente.pedidos, semSessao.pedidos], [[], []]);
 });

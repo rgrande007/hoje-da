@@ -116,8 +116,16 @@ function preferenciasQueFaltam(preparo, conta) {
 //   estado     o da oferta, usado só se ainda não houver preparo
 //   lerEstado  o estado da pessoa guardado neste aparelho
 //   comTrava   roda uma por vez entre as abas: as duas gravariam o mesmo preparo e a mesma resposta
+//   semOsDaCasa  com a Casa à vista: tira o que já foi para ela (ver casa/lancar.js). Antes de cada envio, porque o banco recusa
+//                esses ids, e a recusa faria trocá-los: o gasto voltaria ao Pessoal com outro id. `naCasa`: quantos ficaram de fora
 // Devolve o que mostrar, ou null se outra aba já trouxe. Lança se não der.
-export function trazerDados({ api, sinc, armazenamento, uid, estado, lerEstado, comTrava = fn => fn() }) {
+export function trazerDados({ api, sinc, armazenamento, uid, estado, lerEstado, comTrava = fn => fn(), semOsDaCasa }) {
+  const limpar = async preparo => {
+    if (!semOsDaCasa) return preparo;
+    const { falhou, estado: limpo, ficaram } = await semOsDaCasa(preparo);
+    if (falhou) throw falhou.erro ?? Object.assign(new Error('A Casa não respondeu'), { semRede: true });
+    return ficaram ? guardarPreparo(armazenamento, uid, { ...limpo, naCasa: (preparo.naCasa ?? 0) + ficaram }) : preparo;
+  };
   return comTrava(async () => {
     const resposta = lerResposta(armazenamento, uid);
     if (resposta === 'feita') {
@@ -131,7 +139,8 @@ export function trazerDados({ api, sinc, armazenamento, uid, estado, lerEstado, 
     if (!preparo) {
       preparo = prepararImportacao(estado, uid);
       const naConta = outraPessoaTrouxe(armazenamento, uid) && await idsNaConta(api);
-      preparo = guardarPreparo(armazenamento, uid, naConta ? trocarIds(preparo, naConta, uid) : preparo);
+      // O id da cópia é o que a Casa conhece: a pergunta vem antes de trocá-lo.
+      preparo = guardarPreparo(armazenamento, uid, naConta ? trocarIds(await limpar(preparo), naConta, uid) : preparo);
     }
     let gravou = false;
     const marcar = metodo => (...args) => {
@@ -143,10 +152,11 @@ export function trazerDados({ api, sinc, armazenamento, uid, estado, lerEstado, 
     const importar = () => importarLocal({ ...api, salvar: marcar('salvar'), salvarPerfil: marcar('salvarPerfil') }, preparo, uid);
     let importado;
     try {
+      preparo = await limpar(preparo);
       importado = await importar().catch(async recusa => {
         const naConta = foiRecusada(recusa) && !preparo.idsTrocados && await idsNaConta(api);
         if (!naConta) throw recusa;
-        preparo = guardarPreparo(armazenamento, uid, trocarIds(preparo, naConta, uid));
+        preparo = await limpar(guardarPreparo(armazenamento, uid, trocarIds(preparo, naConta, uid)));
         const repetida = await importar();
         // Na repetição, o saldo que a primeira tentativa gravou parece ser da conta.
         return recusa.saldoPendente === 'gravado' ? { ...repetida, saldoPendente: 'gravado' } : repetida;
@@ -167,7 +177,7 @@ export function trazerDados({ api, sinc, armazenamento, uid, estado, lerEstado, 
     // Sem a resposta gravada o preparo fica: a tela volta quando o app reabrir, e repetir é seguro.
     if (responder(armazenamento, uid, 'feita')) armazenamento.removeItem(chaveImportando(uid));
     const segueAberto = preparo.configurado && mesmoId(lerEstado().cicloId, estadoComIds.cicloId);
-    return { lancamentos, ciclosAnteriores: ciclos - (segueAberto ? 1 : 0), ignorados, saldoPendente };
+    return { lancamentos, ciclosAnteriores: ciclos - (segueAberto ? 1 : 0), ignorados, saldoPendente, ...(preparo.naCasa && { naCasa: preparo.naCasa }) };
   });
 }
 

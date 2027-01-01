@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chaveBase, chaveEstado, chaveFila, chaveImportacao, chaveImportando, chaveModo } from '../src/dados/cache.js';
 import { avisoAntesDeImportarBackup, avisoAntesDeTrocarCiclo, cicloAtualSeraEncerrado, desistirDeTrazer, lembrarModo, lerOferta, modoLembrado, podeDesistir, pularImportacao, salvarModo, textoDoErro, textoDoPeriodo, textoDoResumo, trazerDados } from '../src/dados/primeiroAcesso.js';
+import { semOsDaCasa } from '../src/casa/lancar.js';
 import { criarSincronizador } from '../src/dados/sessaoSync.js';
 import { prepararRestauracao } from '../src/dados/sincronizar.js';
 import { apiFalsa, falharEm, memoria, semRede, guardado } from './apoio-sync.mjs';
@@ -466,4 +467,22 @@ test('modo de uso lido da conta: sem modo é "nenhum", e isso não fica lembrado
   assert.equal(modoLembrado(arm, uid), 'so_eu');
   assert.equal(lembrarModo(arm, uid, null), 'nenhum');
   assert.equal(modoLembrado(arm, uid), 'desconhecido');
+});
+
+// ─── Com a Casa à vista ─────────────────────────────────────────────────────
+test('três gastos que já foram para a Casa ficam de fora; sem resposta dela, nada é trazido', async () => {
+  const ap = await aparelho();
+  const naCasa = [];
+  const semOs = ({ cai = false } = {}) => dados => semOsDaCasa(dados, { perguntar: async ids => (cai ? { situacao: 'sem_rede' } : ids.filter(i => naCasa.includes(i) || naCasa.length < 3 && naCasa.push(i))) });
+  await assert.rejects(ap.trazer({ semOsDaCasa: semOs({ cai: true }) }), erro => erro.semRede === true);
+  assert.deepEqual(gravacoes(ap.api).filter(c => c[1] === 'lancamentos'), []);
+  const r = await ap.trazer({ semOsDaCasa: semOs() });
+  assert.equal(r.naCasa, 3);
+  assert.equal(r.lancamentos, 0);
+  assert.equal((await ap.api.listar('lancamentos')).length, 0);
+});
+
+test('sem a Casa, trazer os dados não pergunta nada a ela', async () => {
+  const r = await (await aparelho()).trazer();
+  assert.equal('naCasa' in r, false);
 });

@@ -113,6 +113,12 @@ export function criarApi(supabase, uid) {
       const id = await idDaPessoa();
       await executar(supabase.from('perfis').upsert({ ...campos, id }, { onConflict: 'id' }));
     },
+
+    // As funções da Casa no banco: devolve o que a função respondeu.
+    async chamar(nome, args = {}) {
+      await idDaPessoa();
+      return (await executar(supabase.rpc(nome, args))).data;
+    },
   };
 }
 

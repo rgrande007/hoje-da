@@ -1,3 +1,4 @@
+import { apagarCopiaDaCasa } from './casaChaves.js';
 import { apagarFila } from './fila.js';
 
 // Nomes das chaves do armazenamento local que são de cada pessoa. A cópia antiga
@@ -38,12 +39,14 @@ export function guardarOrdem(armazenamento, uid, formato, ordem) {
   }
 }
 
-// Apaga deste aparelho os dados da pessoa, inclusive o que ainda não foi enviado.
+// Apaga deste aparelho os dados da pessoa, inclusive o que ainda não foi enviado e o que é da Casa (sem conferir nada: é o
+// "Apagar dados e recomeçar" da tela de erro; quem sai passa por sairDaCasa).
 export function apagarCopia(armazenamento, uid) {
   apagarFila(armazenamento, chaveFila(uid));
   for (const chave of [chaveBase(uid), chaveConserto(uid), chaveIgnorados(uid), chaveEstado(uid)]) {
     armazenamento.removeItem(chave);
   }
+  apagarCopiaDaCasa(armazenamento, uid);
 }
 
 // Onde o cliente do Supabase guarda a sessão (ver supabase.js).

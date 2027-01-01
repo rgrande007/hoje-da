@@ -11,7 +11,7 @@
 - `npm run dev` — servidor local (porta 5173). Service worker só roda no build.
 - `npm run build` — build de produção em `dist/`
 - `npm run preview` — serve o build (porta 4173), com service worker e modo offline
-- `npm test` — testes em `tests/` (`*.test.js`, `*.test.mjs` e `tests/banco/*.test.mjs`; os de banco rodam localmente em PGlite, sem Docker nem nuvem). `tests/extrair.js` carrega as funções puras de `src/main.jsx` (o código real, não uma cópia) e roda no fuso de Brasília. Uma função nova usada por outra também precisa entrar na lista `NOMES` do teste. O `test-scenarios.js` antigo testa uma *cópia* do `calcStats`. `tests/dinheiro.test.js` guarda os casos de números errados já corrigidos.
+- `npm test` — testes em `tests/` (`*.test.js`, `*.test.mjs` e `tests/banco/*.test.mjs`; os de banco rodam localmente em PGlite, sem Docker nem nuvem). `tests/extrair.js` junta `src/tokens.js`, `src/base.jsx` e `src/main.jsx` num texto só (`SCRIPT`, sem `export`) e carrega as funções puras deles (o código real, não uma cópia) e roda no fuso de Brasília. Uma função nova usada por outra também precisa entrar na lista `NOMES` do teste. O `test-scenarios.js` antigo testa uma *cópia* do `calcStats`. `tests/dinheiro.test.js` guarda os casos de números errados já corrigidos.
 - `node scripts/duas-abas.mjs` — duas abas num Chrome de verdade, com uma conta de mentira: nada se perde nem vai duas vezes. Rode ao mexer na fila ou em `sessaoSync.js`.
 - `node scripts/gerar-icones.js` — gera os ícones do PWA a partir de `BRAND/icone.svg`
 
@@ -20,7 +20,10 @@ A Vercel publica automaticamente a branch `main` (produção: hoje-da.vercel.app
 
 ## Arquitetura
 - `index.html` — só a casca: metatags, fontes, `src/estilos.css`, tela de abertura (`.boot`, trocada pelo React ao montar) e `<script type="module" src="/src/main.jsx">`.
-- `src/main.jsx` — lógica, componentes, `App` e o portão de sessão (`PortaoDeSessao`).
+- `src/main.jsx` — cálculo do ciclo (`calcStats`), telas, `App` e o portão de sessão (`PortaoDeSessao`).
+- `src/base.jsx` — peças comuns ao app e à Casa: formatos, datas, ícones, categorias, campos, `Janela`, avisos e pedaços de gráfico. `src/tokens.js` — `T`, `textoCor` e `comAlfa`, sem JSX (o Node lê nos testes).
+  A dependência tem um sentido só: `tokens.js` ← `base.jsx` ← `main.jsx` e `src/casa/`. `base.jsx` nunca importa de quem o usa.
+- `src/casa/` — área Casa, para quem usa "Com outra pessoa". `CASA_LIGADA` (`recursos.js`) desliga tudo: para voltar atrás, publique com `false`, nunca uma versão antiga, que não limpa as chaves da Casa ao sair. `estadoDoMes` é a única fonte de rótulo, ícone e cor do estado de um mês; um teste barra cor escolhida pelo estado em qualquer outro lugar.
 - `src/telas/` — telas anteriores ao app: `TelaLogin`, `TelaModoUso`, `TelaTrazerDados`.
 - `src/dados/` — dados e sincronização, ESM sem JSX:
   - `supabase` (cliente, ou `null` sem as variáveis) e `api` (acesso ao banco, entrada e saída da conta)
@@ -89,13 +92,13 @@ valorDiarioBase = valorMensal / diasDoMes
 - Status canônicos: **Passou | Apertado | No plano | Com folga**
 
 ## Regras de desenvolvimento
-- Componentes do app ficam em `src/main.jsx`; `src/telas/` tem só as telas de entrada (não fragmentar mais sem combinar com o dono)
+- Tela do app fica em `src/main.jsx`, tela da Casa em `src/casa/`, e o que as duas usam em `src/base.jsx`; `src/telas/` tem só as telas de entrada (não fragmentar mais sem combinar com o dono)
 - Dependências npm de produção: só `react`, `react-dom` e `@supabase/supabase-js`; o resto é devDependency de build/teste
 - Usar sempre a terminologia canônica acima nos textos visíveis ao usuário
 - Perguntar antes de implementar decisões de layout ou UX ambíguas
-- Backend: login e sincronização entraram na etapa 1; push e a área Casa ainda não
+- Backend: login e sincronização entraram na etapa 1; a área Casa (etapa 2) tem banco, telas e fila próprios; push ainda não
 
-## Componentes principais (em `src/main.jsx`)
+## Componentes principais (em `src/main.jsx` e `src/base.jsx`)
 | Componente | Responsabilidade |
 |-----------|-----------------|
 | `calcStats` | Função pura de cálculo financeiro |
@@ -130,7 +133,7 @@ valorDiarioBase = valorMensal / diasDoMes
 | `App` | Estado global e roteamento de telas |
 
 ## Brand — Design tokens
-Identidade "Folha do dia" na constante `T`, no início de `src/main.jsx` (só literais):
+Identidade "Folha do dia" na constante `T`, em `src/tokens.js` (só literais):
 - Fundo: `T.fundo` (o papel, com um gradiente claro de azul a violeta no alto) e, nas telas de entrada, `T.fundoCheio`; no computador ficam no `<main>` e rolam com as abas (`.fundo-que-rola`), e no celular numa camada parada atrás dele: parado no `<main>`, seria pintado a cada quadro da rolagem, e sem fundo opaco no `<main>` a letra perde nitidez. Folhas são `T.card`, com raio `T.rG`. Texto direto sobre o fundo usa `T.text`, `T.secNoFundo` ou `T.linkNoFundo`: `textSec` e `marcaTexto` não chegam a 4,5:1 ali.
 - **Uma área forte por tela**: `T.gradFolha` fica só atrás do número principal (`T.gradFalta`, vinho, quando ele é negativo). Número branco, sinal e etiqueta dizem o estado; a faixa amarela vem logo abaixo. Janelas têm cabeçalho calmo; botões são cheios e lisos (`T.marcaTexto`).
 - Tamanho dos números grandes: tokens `T.n*`, desenhados por `NumeroGrande`.
@@ -259,6 +262,7 @@ Movimento (dez/2026):
 
 Grupos e planejado por categoria (dez/2026, spec em `docs/superpowers/specs/2026-12-31-grupos-e-planejado-design.md`):
 - São 11 categorias de gasto, "Outros" por último. Cada uma nasce num grupo (`GRUPOS`: 🧺 Essencial, ✨ Desejos), que a pessoa pode trocar; "Outros" não tem grupo. Mercado, aluguel e contas da casa não entram: são da área Casa.
+  Com a Casa entram mais sete (`CATS_DA_CASA`, 18, na ordem de "Ver todas"; `PRIMEIRAS_CATS`, as sete do lançamento), todas em Essencial. As listas do app continuam em `CATS`; `getCat` conhece as 18. `areaDaCategoria` (a `areaSugerida` de `regrasCasa.js`) sugere Casa ou Meu, a última escolha vence, e na dúvida é Meu.
 - O planejado é por categoria e opcional; grupo não tem teto. Nada disso entra em `calcStats`, cota, margem, previsão ou fechamento: "Disponível hoje" é a única resposta. Os textos descrevem ("ainda dá R$ 38,00", "R$ 12,00 acima"), nunca mandam reduzir.
 - As regras são funções puras que recebem o estado ou uma lista de lançamentos: `grupoDaCategoria`, `contaDoPlanejado`, `textoDoPlanejado`, `gastosPorGrupo`, `cedoParaComparar`, `avisoDoPlanejado`, `categoriaMaisApertada`, `planoDoEstado`, `aplicarPlano`.
 - Análise, "Para onde foi": uma barra com a parte de cada grupo, com nome e porcentagem escritos; depois os grupos, lado a lado no computador, e "Outros" embaixo. Com planejado, a barra da categoria é gasto ÷ planejado, com o excesso em `T.acento`; sem, é a parte dela no total. A do planejado tem trilho e a marca do limite; a da parte é uma barra solta. As porcentagens dos grupos somam 100 (`porcentagensDosGrupos`). "Outros" é vazado, para não parecer Desejos. Até o 5º dia ou com menos de 5 gastos, só valores e "Ainda é cedo para comparar.". No `largo`, as categorias ficam na coluna maior; no `trilho`, os cartões ocupam a largura toda.
@@ -266,3 +270,34 @@ Grupos e planejado por categoria (dez/2026, spec em `docs/superpowers/specs/2026
 - "Planejar" (no cartão e em "Conta e ajustes") abre `JanelaPlanejar`. Passar do valor do ciclo avisa e deixa salvar; sair com mudança pergunta. `aplicarPlano` grava só o que a pessoa mudou, por cima do que tenha chegado de outro aparelho. Ao abrir, a conta é conferida sem fazer esperar, e o que a pessoa não mexeu acompanha o que chegar, mesmo no campo com o foco: ele só guarda o próprio texto depois que ela digita. Acima de R$ 999.999,99 o campo não muda.
 - Lançar gasto: a linha do planejado fica ao lado de "Categoria", já conta o valor digitado e não acrescenta passo. Ela descreve as categorias e o botão para o leitor de tela; passar do planejado é falado uma vez, sem o valor. Fora do ciclo não aparece; o grupo nunca aparece ali.
 - Painel: uma linha no "Resumo do ciclo", só da categoria mais apertada e só a partir de 80% do planejado.
+
+Casa, o que vale para toda ela:
+- Banco: migrações 0003 a 0006, coladas de uma vez só com `scripts/montar-ligar-casa.mjs` (entra tudo ou nada) e conferidas com `supabase/ligar-casa/conferir.sql`. Entram antes do app. Enquanto o banco não chega à 0005, o app é o de sempre: sem aba, sem aviso, e a fila do Pessoal segue (`casaRespondeu`, `SEM_FUNCAO`).
+- "Só eu" não vê nada da Casa, e nada dela é pedido ao banco nem guardado. O Pessoal nunca aparece para a outra pessoa, e a Casa nunca entra em `calcStats`.
+- Regras e contas só em `src/dados/regrasCasa.js`, em centavos; componente não recalcula dinheiro, e o banco confere de novo. O app só anota: não move dinheiro.
+- Toda janela e pergunta da Casa vem de `guarda.jsx`, não de `base.jsx`: um toque duplo, ou o Enter preso, não confirma o que acabou de abrir. Valor digitado e não salvo pergunta antes de sair (`PerguntaDeSair`).
+- Mês que terminou: "Falta fechar"; com uma pessoa só na Casa, "Terminou", porque não há acerto.
+
+Casa: criar, convidar, aceitar e ajustar:
+- A aba "Casa" aparece para quem usa "Com outra pessoa" (`casaVisivel`, `abasDe`): Hoje, Casa, +, Histórico, Análise. No celular o "+" da barra lança, e "Gastei!" sai do painel. Os nomes da barra com cinco botões não crescem com a letra (`.cinco-na-barra`).
+- A Casa não depende do ciclo: sem ciclo ela abre por cima da configuração dele (`telaQueAparece`, `telaDepoisDeBaixar`), que tem "Ir para a Casa". Na aba Casa há sempre "+", com ou sem ciclo.
+- `src/casa/`: `TelaCasa` (sem casa, começar; com casa, abre `MesDaCasa`), `MesDaCasa` (o mês: folha, meta, contas, para onde foi, lançamentos e avisos), `Convite` (`JanelaConvidar`: página no celular, janela no computador; `TelaConvite`: a de quem recebe o link), `AjustesDaCasa`, `Pessoas` (círculos, duas letras se a inicial for igual), `campos`. As regras e frases vêm de `recursos.js` e `regrasCasa.js`.
+- Convite: `receberConvite` guarda o código do endereço antes do login e limpa o endereço; `decidirTela` mostra `convite` depois de "trazer dados". O código só é esquecido com uma resposta final do banco ou "Agora não". Entrar grava "Com outra pessoa"; se só isso falhar, a tela pede para tentar de novo. O link criado fica só no aparelho de quem criou. `tentou` guarda quem tocou em "Entrar na Casa" sem receber a resposta, e sai com a conta; `casa_ver_convite` só lê, e responde "aceito" a quem já entrou por aquele link. Depois de um pedido sem resposta, "Agora não" confere antes. Casa com meta, dias escolhidos, contas, lançamentos ou algo na fila do aparelho nunca é trocada sem perguntar (`oQueTemNaCasa` diz o que se perde).
+- Sair e passar para "Só eu" (`useSaida`, `ModoDeUso`): o que a Casa tem por enviar é contado e dito, e só `sairDaCasa` apaga, com os ids vistos. Se a fila mudou, a pergunta volta com o número novo. Nenhuma tela chama `apagarCopiaDaCasa`.
+- Mês da Casa: "Hoje ainda dá" no alto e o acerto logo abaixo. As regras só desta tela ficam em `mesDaCasa.js`, e as frases de pergunta em `textos.js`. As telas que faltam entram por funções (`onConferir`, `onContas`, `onEscolherMes`, `onPreencher`, `onLancar`, `onCorrigir`): sem a função, o botão não aparece. Mês que não vem no retrato é lido por `lerMes`.
+  No computador, `arranjoDaCasa` escolhe as colunas em que os cartões terminam mais perto uns dos outros: só as linhas das listas crescem, até um limite (`LINHA`), nunca um cartão em branco. Num monitor alto (860 px em diante, `LINHA_ALTA`), as linhas e o arco da meta crescem mais, as contas podem ficar embaixo da folha, e a lista mostra o que couber. Com pouco, duas colunas ao centro. "Para onde foi" só com quatro lançamentos e duas categorias.
+  O que a outra pessoa muda não tira o foco nem empurra o que se lê: se um aviso muda acima, a rolagem compensa (`medirCartoes`). Lendo a lista, quem fica no lugar é a linha (`queFicaNoLugar`).
+  Previstos acima da meta (`livre` negativo): não há cota por dia, e "Hoje ainda dá" é o que resta no mês. "As contas já passam da meta" vem das contas de agora (`contas`), nunca das previstas.
+- Pergunta que apaga: ficar é o botão cheio e recebe o foco ("Continuar aqui", "Manter"); apagar é o de contorno, em vermelho.
+- Voltar: ajustes, convite e "Como chegamos aqui" fecham antes da tela; da Casa volta-se a Hoje ou, sem ciclo, à configuração.
+
+Casa: lançar, editar e mudar de área (só com a pessoa em uma Casa):
+- Gasto abre `TelaLancar` (`src/casa/TelaLancar.jsx`), com "De quem é o gasto?" (Meu | Casa) e "Quem pagou?". Sem a Casa, com "Só eu" e em toda entrada, continua o `TelaEntrada`, que não sabe da Casa. O que o App abriu fica em `formDaCasa`, e não muda com o formulário aberto.
+- A ordem do que é gravado fica em `src/casa/lancar.js` (`criarLancador`), sem tela. Gasto da Casa nunca entra no `state`; o do Meu só aparece para a outra pessoa depois do "Mudar para Casa" confirmado, e já com o texto novo: a edição é salva e enviada antes de mover. Da Casa para o Meu é o contrário: move primeiro, edita depois.
+- `pedido` é a memória de um formulário aberto: depois de uma resposta perdida, o próximo toque corrige o mesmo registro, com o que estiver escrito, e nunca cria outro. Não recrie o `pedido` a cada redesenho.
+- O que o banco já mudou entra no Pessoal por `sinc.mudarSemEnviar`, que não gera operação. `jaSaoDaCasa` tira do Pessoal o que outro aparelho moveu, e só roda quando chega um retrato da Casa.
+- Lançar funciona sem internet (fila da Casa). Editar, excluir e mudar de área pedem conexão. Sem ciclo aberto, o Meu fica desativado com o motivo escrito (`porQueNaoMeu`).
+- Gasto repetido e mês fechado perguntam antes de gravar; na pergunta do repetido, o botão cheio nunca lança de novo.
+- Recuperar uma cópia e trazer os dados do aparelho perguntam antes à Casa (`semOsDaCasa`, `casa_quais`): o que já foi para ela fica de fora, e sem resposta nada entra.
+- No celular de 390×844 o formulário novo cabe sem rolar: teclas de 44, `junto` no cabeçalho e no `MoneyInput`. Linha nova ali precisa tirar altura de outra.
+- Na lista da Casa, o lápis e a lixeira só existem de 1340 px em diante, onde cabem na linha; no resto a linha abre a edição. Mês fechado não edita.

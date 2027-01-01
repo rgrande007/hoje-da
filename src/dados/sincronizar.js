@@ -9,7 +9,7 @@
 // Falhas são lançadas; `erro.semRede === true` quando for falta de conexão.
 import { consertar, idLivreDoProximo, origens } from './consertar.js';
 import { aplicarMudancas, ehUuid, estadoParaLinhas, garantirIds, linhaDeCicloJuntado, linhasParaEstado, mapaDaConta, preferenciasDoPerfil } from './converter.js';
-import { colunaDoPerfil, ehPreferencia } from './estadoLocal.js';
+import { colunaDoPerfil, ehItemNovo, ehPreferencia } from './estadoLocal.js';
 import { ehIdFixo, idFixo } from './idFixo.js';
 
 // O que a operação faz na conta. Um item novo só entra se ainda não está lá, e uma mudança leva só as colunas que a
@@ -93,17 +93,24 @@ export const comIdTrocado = (ops, { de, para }) => JSON.parse(JSON.stringify(ops
 const ehSaldo = op => colunaDoPerfil(op) === 'saldo_pendente_centavos';
 const mesmoInstante = (a, b) => new Date(a).getTime() === new Date(b).getTime();
 
-// O que dizer das operações sem efeito: { tipo: 'apagado' | 'encerrado' | 'iniciado', tabela, linha }. `semSaldo`: as
+// Os lançamentos destas operações que são ou foram da Casa. Só quem tem uma casa dá `perguntarACasa`.
+async function quaisDaCasa(perguntarACasa, ops) {
+  const daCasa = await perguntarACasa?.([...new Set(ops.map(op => op.id ?? op.linha.id))]);
+  return new Set((daCasa ?? []).map(minusculo));
+}
+
+// O que dizer das operações sem efeito: { tipo: 'apagado' | 'na_casa' | 'encerrado' | 'iniciado', tabela, linha }. `semSaldo`: as
 // mudanças que tentaram encerrar ou reabrir um ciclo que outro aparelho encerrou, cujo saldo não vale. `trocar`: o ciclo
 // novo da pessoa tinha o id de um que já acabou, e a conta está sem nenhum aberto: entra com outro id. Lança se foi o
 // acesso que acabou: sem ele o banco também não acha linha nenhuma, e a mudança continua na fila.
 // Sem o saldo levado, se a linha o diz (ver consertar.js).
 const digitado = c => c.valor_livre_centavos - (!c.encerrado_em && c.saldo_final_centavos || 0);
-async function explicar(api, semEfeito, uid, ops) {
+async function explicar(api, semEfeito, uid, ops, perguntarACasa) {
   if (!semEfeito.length) return { avisos: [], semSaldo: [] };
   if (!await api.lerPerfil()) throw Object.assign(new Error('Conta sem perfil'), { code: '42501' });
   const naConta = new Map(semEfeito[0].tabela === 'ciclos' ? (await api.listar('ciclos')).map(c => [minusculo(c.id), c]) : []);
   const avisos = [], semSaldo = [];
+  const daCasa = semEfeito[0].tabela === 'lancamentos' ? await quaisDaCasa(perguntarACasa, semEfeito) : new Set();
   for (const { tabela, linha, antes, mudanca } of semEfeito) {
     const atual = naConta.get(minusculo(linha.id));
     const encerrando = tabela === 'ciclos' && antes && !antes.encerrado_em && linha.encerrado_em;
@@ -122,7 +129,7 @@ async function explicar(api, semEfeito, uid, ops) {
       avisos.push({ tipo: 'iniciado', tabela, linha });
     } else {
       if (tabela === 'ciclos') semSaldo.push(mudanca);
-      avisos.push({ tipo: atual ? 'encerrado' : 'apagado', tabela, linha });
+      avisos.push({ tipo: atual ? 'encerrado' : daCasa.has(minusculo(linha.id)) ? 'na_casa' : 'apagado', tabela, linha });
     }
   }
   return { avisos, semSaldo };
@@ -135,6 +142,7 @@ export const foiRecusada = erro => Boolean(erro) && !erro.semRede && /^(22|23|42
 // O ciclo do lançamento já não está na conta. É o código da chave estrangeira, mas com a pessoa o banco responde pela
 // regra de acesso, igual à recusa por falta de acesso: só perguntando à conta dá para saber.
 export const SEM_CICLO = '23503';
+const JA_EXISTE = '23505';
 async function comMotivo(api, { tipo, tabela, linha }, erro) {
   if (tipo !== 'salvar' || tabela !== 'lancamentos' || !['42501', SEM_CICLO].includes(erro.code)) return erro;
   try {
@@ -160,13 +168,13 @@ function adiar(fila, paradas, semColuna) {
 // ser lido, esperam no fim da fila, e cada envio tenta de novo; a falha de leitura é devolvida depois de o resto passar.
 // No mais, para na primeira falha: seguir adiante poderia, por exemplo, apagar um ciclo (e em cascata os
 // lançamentos) sem que o salvar anterior tivesse chegado ao banco.
-async function esvaziar(api, fila, uid) {
+async function esvaziar(api, fila, uid, perguntarACasa) {
   let enviadas = 0;
   let maximo = Infinity;
   let ops;
   let erroDeLeitura = null;
-  const avisos = [], trocados = [];
-  const resto = () => ({ ...(avisos.length && { avisos }), ...(trocados.length && { trocados }) });
+  const avisos = [], trocados = [], foram = [];
+  const resto = () => ({ ...(avisos.length && { avisos }), ...(trocados.length && { trocados }), ...(foram.length && { foram }) });
   const semColuna = new Set();
   const paradas = new Set(); // as de `semColuna` e as que não puderam ser lidas
   try {
@@ -187,7 +195,7 @@ async function esvaziar(api, fila, uid) {
       }
       let resultado;
       try {
-        resultado = await explicar(api, await enviarLote(api, lote, uid), uid, ops);
+        resultado = await explicar(api, await enviarLote(api, lote, uid), uid, ops, perguntarACasa);
       } catch (erro) {
         if (coluna && faltaColuna(erro)) {
           paradas.add(coluna);
@@ -196,7 +204,21 @@ async function esvaziar(api, fila, uid) {
           continue;
         }
         // Uma linha ruim faz o banco recusar o lote todo: divide até ela ficar sozinha na frente.
-        if (lote.length === 1 || !foiRecusada(erro)) throw await comMotivo(api, lote[0], erro);
+        if (lote.length === 1 || !foiRecusada(erro)) {
+          // O gasto novo já tinha chegado, a resposta é que se perdeu, e outro aparelho o levou para a Casa: aqui ele não é mais nada.
+          const novos = erro.code === JA_EXISTE && lote[0].tabela === 'lancamentos' ? ops.filter(op => op.tabela === 'lancamentos' && ehItemNovo(op)) : [];
+          const daCasa = novos.length ? await quaisDaCasa(perguntarACasa, novos) : new Set();
+          if (!daCasa.has(minusculo(lote[0].linha?.id))) throw await comMotivo(api, lote[0], erro);
+          const saem = ops.filter(op => op.tabela === 'lancamentos' && daCasa.has(minusculo(op.id ?? op.linha.id)));
+          fila.retirar(saem);
+          foram.push(...new Set(saem.map(op => op.id ?? op.linha.id)));
+          for (const id of daCasa) {
+            const editado = saem.findLast(op => op.antes && op.linha && minusculo(op.linha.id) === id);
+            if (editado) avisos.push({ tipo: 'na_casa', tabela: 'lancamentos', linha: editado.linha });
+          }
+          maximo = Infinity;
+          continue;
+        }
         maximo = Math.ceil(lote.length / 2);
         continue;
       }
@@ -227,10 +249,11 @@ const emAndamento = new WeakMap();
 // Nunca lança. Chamada durante um envio da mesma fila devolve o envio em andamento: dois ao
 // mesmo tempo retirariam da fila operações que não foram enviadas.
 // `trocados`, no resultado: os ciclos novos que entraram com outro id (ver explicar). Só com `uid`.
-export function enviarFila(api, fila, uid = null) {
+// `perguntarACasa(ids)`: os que são da Casa, ou nulo; `foram`, no resultado: os que saíram da fila por isso, e saem do aparelho.
+export function enviarFila(api, fila, uid = null, perguntarACasa = null) {
   let envio = emAndamento.get(fila);
   if (!envio) {
-    envio = esvaziar(api, fila, uid).finally(() => emAndamento.delete(fila));
+    envio = esvaziar(api, fila, uid, perguntarACasa).finally(() => emAndamento.delete(fila));
     emAndamento.set(fila, envio);
   }
   return envio;

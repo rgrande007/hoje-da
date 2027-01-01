@@ -4,11 +4,11 @@ import { Aviso, Botao, ContaAtual, Emoji, Moldura } from './TelaLogin.jsx';
 
 const OPCOES = [
   { modo: 'so_eu', emoji: '🙋', titulo: 'Só eu', descricao: 'Cuide do seu próprio dinheiro.' },
-  { modo: 'com_outra_pessoa', emoji: '🏡', titulo: 'Com outra pessoa', descricao: 'Vocês dividem os gastos da casa.', nota: 'A área Casa chega na próxima atualização.' },
+  { modo: 'com_outra_pessoa', emoji: '🏡', titulo: 'Com outra pessoa', descricao: 'Vocês dividem os gastos da casa.' },
 ];
 
 function Opcao({ T, opcao, marcada, onMarcar }) {
-  const { modo, emoji, titulo, descricao, nota } = opcao;
+  const { modo, emoji, titulo, descricao } = opcao;
   return (
     // A borda desmarcada passa de 3:1 no branco: o cartão precisa ser visto como algo que se toca
     <label style={{
@@ -24,7 +24,6 @@ function Opcao({ T, opcao, marcada, onMarcar }) {
         <span id={modo + '-titulo'} style={{ display: 'block', fontSize: T.fForte, fontWeight: 700, color: T.text }}>{titulo}</span>
         <span id={modo + '-texto'}>
           <span style={{ display: 'block', marginTop: 2, fontSize: T.fTexto, lineHeight: 1.4, textWrap: 'balance', color: marcada ? T.text : T.textSec }}>{descricao}</span>
-          {nota && <span style={{ display: 'block', marginTop: 4, fontSize: T.fPeq, lineHeight: 1.4, fontWeight: 600, textWrap: 'balance', color: T.marcaTexto }}>{nota}</span>}
         </span>
       </span>
       <span aria-hidden="true" style={{
@@ -48,7 +47,8 @@ export function TelaModoUso({ T, painel, email, modoAtual, onEscolher, onVoltar,
     setSalvando(true);
     setErro(false);
     try {
-      await onEscolher(modo); // dando certo, esta tela sai
+      await onEscolher(modo); // dando certo, esta tela sai; ela só fica se a pessoa desistir de trocar
+      setSalvando(false);
     } catch {
       setErro(true);
       setSalvando(false);

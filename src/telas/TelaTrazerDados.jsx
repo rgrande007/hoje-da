@@ -31,8 +31,9 @@ const ficaramDeFora = n => n === 1
 // semCiclo           pela metade e sem ciclo aberto para mostrar: só resta terminar ou sair
 // reaberta           pelo menu: a saída é voltar
 // erro               texto a mostrar, ou null
+// notaDaCasa         quantos lançamentos já estão na Casa e ficaram de fora, ou null
 // onDesistir         só quando a conta recusa os dados e repetir não adianta
-export function TelaTrazerDados({ T, painel, email, resumo, confirmar, contaTemDados, encerraAtual, pelaMetade, semCiclo, reaberta, ocupado, erro, resultado, onTrazer, onPular, onDesistir, onContinuar, onSair }) {
+export function TelaTrazerDados({ T, painel, email, resumo, confirmar, contaTemDados, encerraAtual, pelaMetade, semCiclo, reaberta, ocupado, erro, resultado, notaDaCasa, onTrazer, onPular, onDesistir, onContinuar, onSair }) {
   const [saoMeus, setSaoMeus] = useState(false);
   if (confirmar && !saoMeus) {
     return (
@@ -49,6 +50,7 @@ export function TelaTrazerDados({ T, painel, email, resumo, confirmar, contaTemD
       <Moldura T={T} painel={painel} ancora={<Emoji T={T}>✅</Emoji>} titulo="Dados trazidos" apoio="Agora eles estão na sua conta, em qualquer aparelho.">
         <Resumo T={T} resumo={resultado} />
         {resultado.ignorados > 0 && <p style={nota(T, 12)}>{ficaramDeFora(resultado.ignorados)}</p>}
+        {notaDaCasa && <p style={nota(T, 12)}>{notaDaCasa}</p>}
         {resultado.saldoPendente === 'mantido_da_conta' && <p style={nota(T, 12)}>O saldo que já estava na sua conta foi mantido.</p>}
         <Botao T={T} onClick={onContinuar}>Continuar</Botao>
         <p style={nota(T, 16)}>A cópia deste aparelho continua guardada.</p>

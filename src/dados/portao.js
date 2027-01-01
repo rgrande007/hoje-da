@@ -11,13 +11,15 @@
 //   temCiclo    a conta, como está neste aparelho, tem um ciclo aberto
 //   trazendo    a tela de trazer os dados já está aberta: fica até a pessoa sair dela
 //   modo        ver primeiroAcesso.js
+//   convite     há um convite da Casa para responder (ver conviteRecebido.js)
 //   noApp       o app já foi mostrado a esta pessoa: a escolha do modo não toma o lugar dele
-export function decidirTela({ oferta = null, reaberta = null, temCiclo = false, trazendo = false, modo = 'so_eu', noApp = false, ...sessao }) {
+export function decidirTela({ oferta = null, reaberta = null, temCiclo = false, trazendo = false, modo = 'so_eu', noApp = false, convite = false, ...sessao }) {
   const tela = telaDaSessao(sessao);
   if (tela !== 'app') return tela;
   // Pela metade e sem ciclo aberto, o app pediria para configurar outro: primeiro termina de trazer.
   const semSaida = oferta?.interrompida && !temCiclo;
   if (oferta && (trazendo || semSaida || oferta.automatica || reaberta === 'trazer')) return 'trazer';
+  if (convite) return 'convite';
   if (reaberta === 'modo') return 'modo';
   if (noApp) return 'app';
   if (modo === 'nenhum') return 'modo';

@@ -616,6 +616,24 @@ test('aviso dos ignorados: uma vez por mudança na conta, também depois de reab
   assert.equal(depois.sinc.novosIgnorados(), 1);
 });
 
+test('aviso dos ignorados: só conta como visto quando quem mostra diz; fechado antes, volta, também depois de reabrir', async () => {
+  const ap = await aparelho({ estado: ciclo([tx(5, 0.001)]) });
+  assert.equal(ap.sinc.ignoradosPorDizer(), 1);
+  assert.equal(ap.sinc.ignoradosPorDizer(), 1);
+  const depois = await aparelho({ api: ap.api, arm: ap.arm, estado: guardado(ap.arm, chaveEstado(uid)) });
+  assert.equal(depois.sinc.ignoradosPorDizer(), 1);
+  // Mudou com o aviso na tela: o número novo ainda é dito
+  await depois.mudar(ciclo([tx(6, 0.001), tx(5, 0.001)]));
+  depois.sinc.ignoradosVistos(1);
+  assert.equal(depois.sinc.ignoradosPorDizer(), 2);
+  depois.sinc.ignoradosVistos(2);
+  assert.equal(depois.sinc.ignoradosPorDizer(), 0);
+  await depois.mudar(ciclo());
+  assert.equal(depois.sinc.ignoradosPorDizer(), 0);
+  await depois.mudar(ciclo([tx(5, 0.001), tx(6, 0.001)]));
+  assert.equal(depois.sinc.ignoradosPorDizer(), 2);
+});
+
 // ─── Já baixou alguma vez neste aparelho ────────────────────────────────────
 test('jaBaixou vale só para a sessão atual, a partir do primeiro download que dá certo', async () => {
   const ap = await aparelho({ estado: { ...VAZIO } });
@@ -1094,4 +1112,42 @@ test('o ciclo novo é o seguinte do que encerrou por último, mesmo que ele tenh
   const { cicloId, ...novo } = ciclo([]);
   await b.mudar({ ...novo, ciclosAnteriores: [ultimo, outro] });
   assert.equal(b.estado.cicloId, idDoProximo(uid, id(700), false));
+});
+
+// ─── Um gasto que foi para a Casa, ou voltou dela ───────────────────────────
+const semA1 = e => ({ ...e, transacoes: e.transacoes.filter(t => t.id !== A1.id) });
+
+test('mudarSemEnviar: a conta já mudou, e nada vai para a fila', async () => {
+  const ap = await aparelho({ estado: ciclo([A2, A1]) });
+  await ap.api.apagar('lancamentos', [A1.id]); // o banco moveu
+  ap.api.chamadas.length = 0;
+  const novo = ap.sinc.mudarSemEnviar(ap.estado, semA1);
+  assert.deepEqual(novo.transacoes.map(t => t.id), [A2.id]);
+  ap.estado = ap.sinc.registrarMudanca(novo); // o App mostra e registra, como em toda mudança
+  await parar();
+  assert.equal(ap.sinc.situacao().pendentes, 0);
+  assert.deepEqual(mutacoes(ap.api), []);
+  await ap.sincronizar();
+  assert.deepEqual(ap.estado.transacoes.map(t => t.id), [A2.id]);
+  // um estado que ainda não foi anotado não serve: quem chama grava como mudança comum
+  assert.equal(ap.sinc.mudarSemEnviar({ ...ap.estado }, semA1), null);
+});
+
+test('mudarSemEnviar durante um download já a caminho: o gasto que saiu não volta', async () => {
+  const api = apiFalsa(), ap = await aparelho({ api, estado: ciclo([A2, A1]) });
+  const listar = api.listar;
+  let soltar, lido;
+  const chegou = new Promise(r => { lido = r; });
+  api.listar = async (...a) => { const r = await listar(...a); if (a[0] === 'lancamentos') { lido(); await new Promise(s => { soltar = s; }); } return r; };
+  const baixando = ap.sincronizar(); // leu a conta antes da mudança
+  await chegou;
+  api.listar = listar;
+  await api.apagar('lancamentos', [A1.id]);
+  ap.estado = ap.sinc.registrarMudanca(ap.sinc.mudarSemEnviar(ap.estado, semA1));
+  soltar();
+  await baixando;
+  assert.deepEqual(ap.estado.transacoes.map(t => t.id), [A2.id]);
+  await ap.sincronizar();
+  assert.deepEqual(ap.estado.transacoes.map(t => t.id), [A2.id]);
+  assert.deepEqual((await baixarEstado(api)).transacoes.map(t => t.id), [A2.id]);
 });

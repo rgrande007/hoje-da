@@ -6,9 +6,9 @@ import { PGlite } from '@electric-sql/pglite';
 const PASTA_MIGRACOES = new URL('../../supabase/migrations/', import.meta.url);
 
 // No Supabase real isto existe antes de qualquer migração. Os privilégios
-// padrão imitam o projeto real, que libera tabelas novas do schema public
+// padrão imitam o projeto real, que libera tabelas e funções novas do schema public
 // para anon e authenticated: a migração precisa revogar o que não quer.
-const AMBIENTE_SUPABASE = `
+export const AMBIENTE_SUPABASE = `
   create role anon nologin;
   create role authenticated nologin;
 
@@ -24,6 +24,9 @@ const AMBIENTE_SUPABASE = `
 
   grant usage on schema public to anon, authenticated;
   alter default privileges in schema public grant all on tables to anon, authenticated;
+  alter default privileges in schema public grant execute on functions to anon, authenticated;
+
+  create publication supabase_realtime;
 `;
 
 // `ate`: para na migração com este nome; as seguintes entram com `migrar()`.
@@ -38,6 +41,8 @@ export async function criarBanco({ ate } = {}) {
   await aplicar(migracoes.filter(nome => !ate || nome <= ate));
 
   return {
+    // Um texto com vários comandos, de uma vez, como no editor do Supabase.
+    executar: sql => db.exec(sql),
     migrar: () => aplicar(migracoes.filter(nome => nome > ate)),
 
     // Roda como um usuário da API: logado (authenticated) ou, sem uid, anon.
