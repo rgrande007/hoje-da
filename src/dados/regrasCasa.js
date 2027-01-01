@@ -123,31 +123,27 @@ export function contaDaCasa({ mes, hoje, ...listas }) {
 
   const lancadas = new Map();
   for (const l of lancamentos) if (l.ocorrencia_id) lancadas.set(l.ocorrencia_id, l.valor_centavos);
-  // Reservadas saem da meta antes da cota. `no_dia_a_dia` (o banco decide ao criar): a 1ª parcela de uma
-  // compra feita até aquele dia, que é compra do dia dela. Criada com data adiante, é conta do mês inteiro, antes e depois de entrar.
-  // Por garantia, uma marcada que ainda não entrou também fica reservada.
+  // As contas saem da meta antes da cota, pelo que valem agora: o que veio ou, na que ainda vem, o previsto. A que foi tirada do mês
+  // não conta. Assim, uma conta que muda de valor se reparte pelos dias do mês, e nunca vira dinheiro de um dia só.
+  // `no_dia_a_dia` (o banco decide ao criar): a 1ª parcela de uma compra feita até aquele dia, que é compra do dia dela. Criada com data
+  // adiante, é conta do mês inteiro, antes e depois de entrar. Por garantia, uma marcada que ainda não entrou também fica separada.
   const porEntrar = o => !o.dispensada && !lancadas.has(o.id);
-  const reservadas = ocorrencias.filter(o => !o.no_dia_a_dia || porEntrar(o));
-  const idsReservados = new Set(reservadas.map(o => o.id));
-  const reservado = somar(reservadas, o => o.previsto_centavos);
-  // Lançada ou dispensada: o que sobrou ou faltou do previsto entra no "hoje ainda dá".
-  const diferenca = somar(reservadas, o => lancadas.has(o.id) ? o.previsto_centavos - lancadas.get(o.id)
-    : o.dispensada ? o.previsto_centavos : 0);
+  const separadas = ocorrencias.filter(o => porEntrar(o) || (lancadas.has(o.id) && !o.no_dia_a_dia));
+  const idsSeparados = new Set(separadas.map(o => o.id));
+  const contas = somar(separadas, o => lancadas.get(o.id) ?? o.previsto_centavos);
   const aEntrar = somar(ocorrencias.filter(porEntrar), o => o.previsto_centavos);
 
-  const doDiaADia = lancamentos.filter(l => !idsReservados.has(l.ocorrencia_id));
+  const doDiaADia = lancamentos.filter(l => !idsSeparados.has(l.ocorrencia_id));
   const compras = somar(doDiaADia, valorDe);
   const comprasHoje = somar(doDiaADia.filter(l => diaDoLancamento(l) === hoje), valorDe);
 
-  // O que as contas somam agora: o que veio, ou o previsto do que ainda vem. As dispensadas ficam fora.
-  const contas = reservado - diferenca;
-  const comum = { total, pago1, pago2, dia, dias, reservado, contas, comprasHoje, aEntrar };
+  const comum = { total, pago1, pago2, dia, dias, contas, comprasHoje, aEntrar };
   const meta = mes.meta_centavos;
   if (meta == null) return { ...comum, livre: null, cota: null, hojeDa: null, margem: null };
-  const livre = meta - reservado;
-  // Previstos acima da meta: não há cota por dia, e o "hoje" é o que resta no mês inteiro.
+  const livre = meta - contas;
+  // Contas acima da meta: não há cota por dia, e o "hoje" é o que resta no mês inteiro.
   const cota = livre < 0 ? 0 : Math.round(livre / dias);
-  const hojeDa = (livre < 0 ? livre : jaEntrou(livre, dia, dias)) - compras + diferenca + 0;
+  const hojeDa = (livre < 0 ? livre : jaEntrou(livre, dia, dias)) - compras + 0;
   return { ...comum, livre, cota, hojeDa, margem: hojeDa - cota + comprasHoje };
 }
 
@@ -238,30 +234,30 @@ export function iniciaisDaCasa(nomes) {
 // ─── Criar a Casa e ajustes ─────────────────────────────────────────────────
 export const validadeDoConvite = venceEm => `O link vale até ${diaComSemana(diaDeBrasilia(venceEm))}.`;
 
-// Com as contas previstas usando a meta inteira, ou mais, não há cota por dia: a frase que fica no lugar dela. `null` com cota ou
-// sem meta. `passou`: o mês já terminou, ou uma conta veio diferente do previsto.
-export function textoSemCota({ livre, cota, reservado, contas }, passou = contas !== reservado) {
-  if (livre == null || cota > 0 || !reservado) return null;
-  return `Sem cota por dia: as contas previstas ${livre < 0 ? `${passou ? 'passavam' : 'passam'} da meta` : `${passou ? 'usavam' : 'usam'} ${livre ? 'quase toda a meta' : 'a meta inteira'}`}.`;
+// Com as contas usando a meta inteira, ou mais, não há cota por dia: a frase que fica no lugar dela. `null` com cota ou sem meta.
+// `passou`: o mês já terminou.
+export function textoSemCota({ livre, cota, contas }, passou = false) {
+  if (livre == null || cota > 0 || !contas) return null;
+  return `Sem cota por dia: as contas ${livre < 0 ? `${passou ? 'passaram' : 'passam'} da meta` : `${passou ? 'usaram' : 'usam'} ${livre ? 'quase toda a meta' : 'a meta inteira'}`}.`;
 }
 
-// Quanto a meta dá por dia, ao criar a Casa. A cota é a de `contaDaCasa`, com um mês ainda sem gastos.
-// `contas`: o que elas somam agora, como em `contaDaCasa`. É delas que sai quanto passou da meta; a cota sai das previstas.
-export function previaDaMeta({ meta, reservado = 0, contas = reservado, mes }) {
+// Quanto a meta dá por dia, ao criar a Casa e nos ajustes. A cota é a de `contaDaCasa`, com um mês ainda sem gastos.
+// `contas`: o que elas somam agora, como em `contaDaCasa`.
+export function previaDaMeta({ meta, contas = 0, mes }) {
   if (!(meta > 0)) return null;
   const { livre, cota, dias } = contaDaCasa({ mes: { ...mes, meta_centavos: meta }, lancamentos: [], hoje: mes.inicio,
-    ocorrencias: reservado ? [{ id: 'contas', previsto_centavos: reservado }] : [] });
-  const conta = reservado ? `${reais(meta)} menos ${reais(reservado)} de contas, em ${dias} dias` : `${reais(meta)} em ${dias} dias`;
-  const deAgora = `${reais(meta)} menos ${reais(contas)} de contas`, semCota = textoSemCota({ livre, cota, reservado, contas });
-  if (contas > meta) return { rotulo: 'As contas passam da meta em', valor: contas - meta, conta: deAgora };
-  if (semCota) return { rotulo: 'Sobra da meta, depois das contas', valor: meta - contas, conta: `${deAgora}. ${semCota}` };
-  return { rotulo: reservado ? 'Dá por dia, para as compras' : 'Dá por dia, antes das contas', valor: cota, conta };
+    ocorrencias: contas ? [{ id: 'contas', previsto_centavos: contas }] : [] });
+  if (!contas) return { rotulo: 'Dá por dia, antes das contas', valor: cota, conta: `${reais(meta)} em ${dias} dias` };
+  const conta = `${reais(meta)} menos ${reais(contas)} de contas`, semCota = textoSemCota({ livre, cota, contas });
+  if (livre < 0) return { rotulo: 'As contas passam da meta em', valor: -livre, conta };
+  if (semCota) return { rotulo: 'Sobra da meta, depois das contas', valor: livre, conta: `${conta}. ${semCota}` };
+  return { rotulo: 'Dá por dia, para as compras', valor: cota, conta: `${conta}, em ${dias} dias` };
 }
 
 // A prévia com as contas que o mês tem agora. `null` sem meta. Quem pagou não importa aqui, nem se já saiu da Casa.
 export function previaComAsContas({ meta, mes, hoje, retrato: { ocorrencias, lancamentos } }) {
-  const { reservado, contas } = contaDaCasa({ mes: { ...mes, pessoa_1: 'casa', pessoa_2: null }, hoje, ocorrencias, lancamentos: lancamentos.map(l => ({ ...l, pago_por: 'casa' })) });
-  return previaDaMeta({ meta, reservado, contas, mes });
+  const { contas } = contaDaCasa({ mes: { ...mes, pessoa_1: 'casa', pessoa_2: null }, hoje, ocorrencias, lancamentos: lancamentos.map(l => ({ ...l, pago_por: 'casa' })) });
+  return previaDaMeta({ meta, contas, mes });
 }
 
 // Ao trocar o dia de início, o que muda, antes de salvar. O mês de agora continua como está.
@@ -315,24 +311,21 @@ export function estadoDoDiaDaCasa({ hojeDa, cota }) {
 export function textosDeHoje({ conta, mes, hoje, sozinho = false }) {
   if (hoje < mes.inicio || hoje > mes.fim) return null;
   const { hojeDa, cota, livre, dia, dias } = conta;
-  const acima = conta.contas - mes.meta_centavos; // as contas de agora, nunca as previstas no começo do mês
   const comum = { etiqueta: estadoDoDiaDaCasa(conta), dia: `Dia ${dia} de ${dias}`, margem: null };
   if (hojeDa == null) {
     return { ...comum, rotulo: 'Total até hoje', valor: conta.total, frase: 'Com uma meta, aparece aqui quanto ainda dá hoje.', acao: 'Definir meta' };
   }
   const ultimo = hoje === mes.fim;
   let frase;
-  if (acima > 0) frase = `As contas do mês já passam da meta em ${reais(acima)}.`;
-  else if (cota <= 0 && conta.contas !== conta.reservado) { // as previstas usavam tudo, e uma veio menor ou foi dispensada
-    frase = `${hojeDa < 0 ? '' : `É o que resta em ${nomeMinusculo(mes)}. `}Sem cota por dia: as contas previstas ${livre < 0 ? 'passavam da' : 'usavam a'} meta.`;
-  } else if (cota <= 0) frase = `As contas do mês já usam ${livre ? 'quase toda a meta' : 'a meta inteira'}.`;
+  if (livre < 0) frase = `As contas do mês já passam da meta em ${reais(-livre)}.`;
+  else if (cota <= 0) frase = `As contas do mês já usam ${livre ? 'quase toda a meta' : 'a meta inteira'}.`;
   else if (hojeDa < 0 && ultimo) frase = `Amanhã começa ${proximoNome(mes)}, com a cota nova.`;
   else if (hojeDa < 0) {
     const amanha = hojeDa + jaEntrou(livre, dia + 1, dias) - jaEntrou(livre, dia, dias);
     frase = `Amanhã entra a cota de ${reais(cota)}, e ${amanha > 0 ? `volta a dar ${reais(amanha)}`
       : amanha === 0 ? 'a diferença zera' : `a diferença ${amanha > hojeDa ? 'cai para' : amanha === hojeDa ? 'continua em' : 'sobe para'} ${reais(-amanha)}`}.`;
   } else if (ultimo) frase = `Último dia de ${nomeMinusculo(mes)}.`;
-  else frase = conta.reservado ? 'Para as compras da casa. As contas do mês já estão separadas.' : 'Só para as compras da casa.';
+  else frase = conta.contas ? 'Para as compras da casa. As contas do mês já estão separadas.' : 'Só para as compras da casa.';
   return {
     ...comum, frase, valor: Math.abs(hojeDa),
     rotulo: hojeDa < 0 ? 'Até hoje, a casa passou' : sozinho ? 'Hoje ainda dá' : 'Hoje ainda dá, para vocês',
@@ -536,20 +529,18 @@ export function textosDaParcela(compra) {
 // "Luz" vira "luz" no meio da frase. O resto, que pode ser um nome próprio ou uma sigla, continua como a pessoa escreveu.
 const noMeio = t => (UMA_POR_CATEGORIA.includes(semAcento(t)) ? t.toLowerCase() : t);
 
-// A conta de valor variável já está reservada pelo previsto: só a diferença mexe no hoje. `hojeDa` é o do mês dela, ou
-// `null` sem meta e quando o mês não é o de agora.
-// `resta`: sem cota por dia, o `hojeDa` é o que resta no mês inteiro, e a frase diz isso.
-export function textosDoPreencher({ valor, previsto, hojeDa, resta = false, descricao, mes }) {
+// `hojeDa` e `novo`: quanto ainda dá hoje, antes e depois de confirmar, os dois de `contaDaCasa`. `null` sem meta e quando o mês não é o de agora.
+// `resta`: depois dela não há cota por dia, o `novo` é o que resta no mês inteiro, e a frase diz isso.
+export function textosDoPreencher({ valor, previsto, hojeDa, novo = null, resta = false, descricao, mes }) {
   const pergunta = `Quanto veio de ${noMeio(descricao)} em ${mes.toLowerCase()}?`;
   if (!valor) return { pergunta, diferenca: null, depois: null };
-  const d = valor - previsto;
-  const novo = hojeDa == null ? null : hojeDa - d;
+  const d = valor - previsto, igual = novo === hojeDa;
   return {
     pergunta,
     diferenca: d === 0 ? 'igual ao previsto' : `${reais(Math.abs(d))} a ${d > 0 ? 'mais' : 'menos'} que o previsto`,
     depois: novo === null ? null : novo < 0 ? `Ao confirmar, a casa passa em ${reais(-novo)}.`
-      : resta ? `Ao confirmar, o resto de ${mes.toLowerCase()} ${d === 0 ? 'continua' : 'fica'} com ${reais(novo)}.`
-      : `Ao confirmar, hoje ${d === 0 ? 'continua dando' : 'passa a dar'} ${reais(novo)}.`,
+      : resta ? `Ao confirmar, o resto de ${mes.toLowerCase()} ${igual ? 'continua' : 'fica'} com ${reais(novo)}.`
+      : `Ao confirmar, hoje ${igual ? 'continua dando' : 'passa a dar'} ${reais(novo)}.`,
   };
 }
 
@@ -852,7 +843,7 @@ export function comprasPorDia({ mes, visao, hoje, ocorrencias, lancamentos }) {
   const gastos = Array.from({ length: ate }, (_, i) => somar(compras.filter(l => diaDoLancamento(l) === somarDias(mes.inicio, i)), valorDe));
   const conta = visao && contaDaCasa({ mes: visao.mes, hoje, ocorrencias, lancamentos }), cota = conta?.cota, andamento = emAndamento(mes, hoje);
   const total = somar(gastos, v => v);
-  return { dias, ate, gastos, total, cota: cota > 0 ? cota : null, semCota: conta ? textoSemCota(conta, !andamento || conta.contas !== conta.reservado) : null, andamento, texto: `${reais(total)} em ${ate} ${ate === 1 ? 'dia' : 'dias'}, sem contas nem parcelas` };
+  return { dias, ate, gastos, total, cota: cota > 0 ? cota : null, semCota: conta ? textoSemCota(conta, !andamento) : null, andamento, texto: `${reais(total)} em ${ate} ${ate === 1 ? 'dia' : 'dias'}, sem contas nem parcelas` };
 }
 // O balão de um dia (de 1 a `ate`). Hoje ainda não acabou: nada nele é dito como resultado.
 export function resumoDoDiaDaCasa({ mes, hoje, lancamentos, dia, cota }) {

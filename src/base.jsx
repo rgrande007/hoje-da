@@ -393,6 +393,20 @@ export function Card({ children, style = {}, className = '' }) {
 // `numero`: o dia, em algarismos grandes; `titulo` e `apoio`: ao lado dele; `direita`: na ponta.
 // `children`: o rótulo e o número principal, que ficam na cor junto com o cabeçalho; sem eles, é só a faixa do período.
 // `inteira`: não há nada embaixo. `falta`: o dinheiro acabou, e o gradiente é o de vinho. `calmo`: numa janela, claro. O texto é o de `color`: branco sólido, ou escuro no `calmo`.
+// O número principal que abre a conta dele, no Hoje e na Casa. Sem `onAbrir`, só o número.
+export function NumeroQueAbre({ onAbrir, style, children }) {
+  if (!onAbrir) return <div style={style}>{children}</div>;
+  return (
+    <button type="button" onClick={onAbrir} aria-haspopup="dialog" aria-description="Ver como chegamos aqui" style={{
+      width: '100%', minHeight: T.toque, padding: 0, display: 'flex', alignItems: 'center', gap: 12, border: 'none', borderRadius: T.rP, background: 'none', color: 'inherit', textAlign: 'left', cursor: 'pointer', ...style,
+    }}>
+      <span style={{ flex: '1 1 0', minWidth: 0 }}>{children}</span>
+      <span aria-hidden="true" style={{ width: 36, height: 36, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: T.rP, boxShadow: T.contornoNaCor }}><Icone nome="dir" tamanho={20} /></span>
+    </button>
+  );
+}
+export const LARGURA_DA_SETA = 48; // o que a seta tira do número
+
 export function CabecalhoDaFolha({ numero = null, titulo, apoio = null, direita = null, falta = false, calmo = false, respiro = '12px 20px 16px', inteira = false, children = null }) {
   return (
     <div style={{ flexShrink: 0, borderRadius: inteira ? T.rG : `${T.rG}px ${T.rG}px 0 0`, background: calmo ? T.marcaClara : falta ? T.gradFalta : T.gradFolha, color: calmo ? T.text : '#FFFFFF' }}>

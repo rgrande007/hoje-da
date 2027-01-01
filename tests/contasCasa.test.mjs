@@ -23,7 +23,7 @@ test('os ajustes da Casa mostram a prévia com as contas de agora, e não só co
   const ocorrencias = [conta('Aluguel', '05', 200000), conta('Luz', '12', 20000, { variavel: true }), conta('Sofá', '28', 60000, { no_dia_a_dia: true, parcela: 1 })].map(daqui);
   const retrato = { ocorrencias: [...ocorrencias, { ...conta('Outra', '05', 999), mes_id: 'maio' }], lancamentos: [{ ...daqui(gasto(190000, '2027-04-05', 'Aluguel')), pago_por: 'quem já saiu' }] };
   const previa = meta => { const { rotulo, valor } = previaComAsContas({ meta, mes, hoje: HOJE, retrato }); return [rotulo, valor]; };
-  assert.deepEqual(previa(400000), ['Dá por dia, para as compras', 4000]); // a parcela que ainda não entrou também está separada
+  assert.deepEqual(previa(400000), ['Dá por dia, para as compras', 4333]); // a parcela que ainda não entrou também está separada, e o aluguel conta pelo que veio
   assert.deepEqual(previa(260000), ['As contas passam da meta em', 10000]); // o aluguel veio R$ 100,00 abaixo do previsto
   assert.equal(previaComAsContas({ meta: null, mes, hoje: HOJE, retrato }), null);
 });
@@ -122,27 +122,28 @@ test('a linha da conta', () => {
 });
 
 test('preencher: a diferença do previsto e o hoje depois de confirmar', () => {
-  const p = (valor, resto) => limpo(textosDoPreencher({ valor, previsto: 20000, hojeDa: 9000, descricao: 'Luz', mes: 'Abril', ...resto }));
+  const p = (valor, novo = 9000, resto) => limpo(textosDoPreencher({ valor, previsto: 20000, hojeDa: 9000, novo, descricao: 'Luz', mes: 'Abril', ...resto }));
   assert.equal(p(18600).pergunta, 'Quanto veio de luz em abril?');
-  assert.deepEqual([p(18600).diferenca, p(18600).depois], ['R$ 14,00 a menos que o previsto', 'Ao confirmar, hoje passa a dar R$ 104,00.']);
+  assert.deepEqual([p(18600, 9560).diferenca, p(18600, 9560).depois], ['R$ 14,00 a menos que o previsto', 'Ao confirmar, hoje passa a dar R$ 95,60.']);
   assert.equal(p(20001).diferenca, 'R$ 0,01 a mais que o previsto');
   assert.deepEqual([p(20000).diferenca, p(20000).depois], ['igual ao previsto', 'Ao confirmar, hoje continua dando R$ 90,00.']);
-  assert.equal(p(29000).depois, 'Ao confirmar, hoje passa a dar R$ 0,00.');
-  assert.equal(p(29001).depois, 'Ao confirmar, a casa passa em R$ 0,01.');
-  assert.equal(p(18600, { hojeDa: null }).depois, null);
+  assert.equal(p(29000, 0).depois, 'Ao confirmar, hoje passa a dar R$ 0,00.');
+  assert.equal(p(29001, -1).depois, 'Ao confirmar, a casa passa em R$ 0,01.');
+  assert.equal(p(18600, null).depois, null);
   assert.deepEqual([p(0).diferenca, p(0).depois], [null, null]);
   // Nomes próprios e siglas ficam como a pessoa escreveu.
-  assert.equal(p(1, { descricao: 'Água' }).pergunta, 'Quanto veio de água em abril?');
-  assert.equal(p(1, { descricao: 'Academia Tal' }).pergunta, 'Quanto veio de Academia Tal em abril?');
-  assert.equal(p(1, { descricao: 'IPTU' }).pergunta, 'Quanto veio de IPTU em abril?');
+  assert.equal(p(1, 1, { descricao: 'Água' }).pergunta, 'Quanto veio de água em abril?');
+  assert.equal(p(1, 1, { descricao: 'Academia Tal' }).pergunta, 'Quanto veio de Academia Tal em abril?');
+  assert.equal(p(1, 1, { descricao: 'IPTU' }).pergunta, 'Quanto veio de IPTU em abril?');
 });
 
-test('o hoje prometido ao preencher é o que contaDaCasa dá depois', () => {
+test('ao preencher, a diferença do previsto se reparte pelos dias do mês, e o texto diz o número que a tela passa a mostrar', () => {
   const mes = { inicio: '2027-04-01', fim: '2027-04-30', meta_centavos: 600000, pessoa_1: 'a', pessoa_2: 'b' };
   const de = lancamentos => contaDaCasa({ mes, ocorrencias: CONTAS, lancamentos, hoje: HOJE }).hojeDa;
   for (const valor of [1, 18600, 20000, 25001]) {
     const depois = de([...LANCADAS, gasto(valor, HOJE, 'Luz')]);
-    const t = textosDoPreencher({ valor, previsto: 20000, hojeDa: de(LANCADAS), descricao: 'Luz', mes: 'Abril' }).depois;
+    assert.ok(Math.abs(depois - de(LANCADAS) - (20000 - valor) * 12 / 30) <= 1, `${valor}: ${depois}`);
+    const t = textosDoPreencher({ valor, previsto: 20000, hojeDa: de(LANCADAS), novo: depois, descricao: 'Luz', mes: 'Abril' }).depois;
     const texto = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Math.abs(depois) / 100);
     assert.ok(t.includes(texto), `${valor}: ${t}`);
   }
@@ -170,16 +171,16 @@ test('o aviso de possível repetido', () => {
   assert.equal(a('ja_entrou', { descricao: '' }).texto, 'Essa conta de abril já entrou. Se for outra conta, pode lançar.');
 });
 
-test('preencher sem cota por dia: o valor é o que resta no mês, o mesmo que a tela da Casa passa a mostrar', () => {
+test('preencher com as contas acima da meta: o texto diz o que resta no mês, ou a cota de volta, como a tela da Casa', () => {
   const mes = { id: 'm', inicio: '2027-04-01', fim: '2027-04-30', meta_centavos: 300000, pessoa_1: 'a', pessoa_2: 'b' };
   const ocorrencias = [{ id: 'aluguel', previsto_centavos: 290000 }, { id: 'luz', previsto_centavos: 20000 }];
   const conta = lancamentos => contaDaCasa({ mes, hoje: '2027-04-12', ocorrencias, lancamentos });
   const antes = conta([]);
   assert.deepEqual([antes.livre, antes.cota, antes.hojeDa], [-10000, 0, -10000]);
-  for (const [valor, esperado] of [[5000, 'Ao confirmar, o resto de abril fica com R$ 50,00.'], [20000, 'Ao confirmar, a casa passa em R$ 100,00.'], [10000, 'Ao confirmar, o resto de abril fica com R$ 0,00.']]) {
-    const { depois } = textosDoPreencher({ valor, previsto: 20000, hojeDa: antes.hojeDa, resta: antes.livre <= 0, descricao: 'Luz', mes: 'Abril' });
+  for (const [valor, esperado] of [[5000, 'Ao confirmar, hoje passa a dar R$ 20,00.'], [20000, 'Ao confirmar, a casa passa em R$ 100,00.'], [10000, 'Ao confirmar, o resto de abril fica com R$ 0,00.']]) {
+    const agora = conta([{ valor_centavos: valor, pago_por: 'a', dia: '2027-04-12', data: '2027-04-12T15:00:00Z', ocorrencia_id: 'luz' }]), novo = agora.hojeDa;
+    const { depois } = textosDoPreencher({ valor, previsto: 20000, hojeDa: antes.hojeDa, novo, resta: agora.livre <= 0, descricao: 'Luz', mes: 'Abril' });
     assert.equal(depois.replaceAll('\u00a0', ' '), esperado);
-    const novo = conta([{ valor_centavos: valor, pago_por: 'a', dia: '2027-04-12', data: '2027-04-12T15:00:00Z', ocorrencia_id: 'luz' }]).hojeDa;
     assert.ok(depois.includes(reais(Math.abs(novo))), `${valor}: ${novo}`);
   }
 });

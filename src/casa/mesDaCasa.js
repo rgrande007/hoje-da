@@ -2,7 +2,7 @@
 // regrasCasa.js. Dinheiro em centavos.
 import {
   acertoDaCasa, avisoDaFila, avisoDeQuemFechou, avisoDoMesTerminado, avisoDoRecusado, avisoParaResolver, contaDaCasa, diaDeBrasilia, diaPorExtenso,
-  fraseDoAcerto, nomesDaCasa, iniciaisDaCasa, pessoasDoMes,
+  fraseDoAcerto, nomeDoMes, nomesDaCasa, iniciaisDaCasa, pessoasDoMes,
 } from '../dados/regrasCasa.js';
 
 const somar = (lista, valor) => lista.reduce((s, item) => s + valor(item), 0);
@@ -72,12 +72,29 @@ export function acharPessoa(id, { pessoas, membros, eu }) {
 export function linhasDeHoje({ hojeDa, livre, cota, margem, comprasHoje }, margemNaFaixa = false) {
   if (hojeDa == null) return [];
   const compras = { id: 'compras', rotulo: 'Compras de hoje', valor: -comprasHoje + 0 };
-  if (livre < 0) return [{ id: 'resto', rotulo: margem < 0 ? 'O que já tinha passado da meta' : 'O que restava no mês', valor: margem }, compras]; // sem cota por dia
+  if (livre < 0) return [{ id: 'resto', rotulo: 'O que já tinha passado da meta', valor: margem }, compras]; // sem cota por dia
   return [
     ...(margem && !margemNaFaixa ? [{ id: 'margem', rotulo: margem > 0 ? 'Margem dos dias anteriores' : 'O que passou nos dias anteriores', valor: margem }] : []),
     { id: 'cota', rotulo: 'Cota de hoje da casa', valor: cota },
     compras,
   ];
+}
+
+// A conta inteira, da meta até o "Hoje ainda dá", para a janela que abre no número. `acao`: o que a linha abre para mudar.
+export function contaInteira({ conta, mes }) {
+  const { livre, cota, contas, dia, dias, comprasHoje, hojeDa } = conta, nome = nomeDoMes(mes).toLowerCase();
+  if (hojeDa == null) return null;
+  const teveCompra = comprasHoje !== 0 || conta.total !== 0;
+  return {
+    porDia: [
+      { id: 'meta', rotulo: `Meta de ${nome}`, valor: mes.meta_centavos, acao: 'Mudar a meta' },
+      { id: 'contas', rotulo: 'Contas e parcelas do mês', valor: -contas + 0, acao: contas ? 'Ver e mudar as contas' : 'Ver as contas' },
+      livre < 0 ? { id: 'acima', rotulo: 'As contas passam da meta', valor: livre, forte: true } : { id: 'livre', rotulo: 'Fica para as compras', valor: livre, forte: true },
+      ...(livre < 0 ? [] : [{ id: 'cota', rotulo: `Por dia, em ${dias} dias`, valor: cota, forte: true }]),
+    ],
+    hoje: linhasDeHoje(conta).map(l => (l.id === 'margem' ? { ...l, apoio: `${dia === 2 ? 'A cota de ontem' : `As cotas de ${dia - 1} dias`}, menos as compras até ontem` }
+      : l.id === 'compras' && teveCompra ? { ...l, acao: 'Ver os lançamentos' } : l)),
+  };
 }
 
 // ─── Rolagem ────────────────────────────────────────────────────────────────

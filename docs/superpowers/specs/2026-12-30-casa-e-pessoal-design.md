@@ -130,7 +130,7 @@ hoje dá (casa)   = cota × dia atual − compras do dia a dia
 Exemplo com valores fictícios: 16.000 − 7.000 = 9.000; em 30 dias, 300 por dia. No dia 12, com 3.400 em compras: 3.600 − 3.400 = **200**.
 
 - Fixas e parcelas saem antes, para o aluguel não derrubar a cota de um dia. **[proposta]**
-- Conta variável entra por um valor previsto, que os dois informam. Quando o valor real é preenchido, a diferença soma ou desconta no "hoje dá"; a cota não muda. **[escolha]**
+- Conta variável entra por um valor previsto, que os dois informam. Quando o valor real é preenchido, a conta passa a valer o que veio, e a diferença se reparte pelos dias do mês: a cota muda um pouco. Uma conta tirada do mês deixa de ser separada. Nunca vira dinheiro de um dia só. **[escolha, corrigida em 1º/jan/2027: antes a diferença entrava inteira no dia, e aparecia como "dias anteriores" no primeiro dia do mês]**
 - Mesmo cálculo e mesmos estados do Pessoal: Com folga, No plano, Apertado, Passou.
 - A cota da casa não altera o acerto: a divisão usa tudo o que foi pago, inclusive fixas.
 - Sobra ou falta da meta não passa para o mês seguinte. **[escolha]**

@@ -1684,6 +1684,7 @@ test('Hoje no celular: frase e links em `fTexto`, "Recebi" em verde e até cinco
   const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
   assert.match(SCRIPT, /const LINK_DE_CARTAO = \{[^}]*fontSize: T\.fTexto/);
   assert.match(painel, /fontSize: T\.fTexto[^}]*\}\}>\s*Como chegamos aqui\?/);
+  assert.match(painel, /<NumeroQueAbre onAbrir=\{!computador && !semDia \? onAbrirConta : null\}/); // o número também abre a conta; no computador ela já está aberta
   assert.match(painel, /fontSize: T\.fTexto[^}]*\}\}>\s*\{frase\}/);
   assert.match(painel, /background: T\.greenLight, color: T\.greenText/);
   assert.ok(painel.includes('.slice(0, 5)'));

@@ -41,18 +41,18 @@ const contaDe = (lancamentos, mes = abril, hoje = '2027-04-12', ocorrencias = []
 const hojeCom = (conta, resto) => limpo(textosDeHoje({ conta, mes: abril, hoje: '2027-04-12', ...resto }));
 
 test('hoje ainda dá: para as duas, para uma, e com as contas separadas', () => {
-  const conta = { ...contaDe([]), hojeDa: 9000, cota: 11000, margem: 7200, comprasHoje: 9200, reservado: 270000 };
+  const conta = { ...contaDe([]), hojeDa: 9000, cota: 11000, margem: 7200, comprasHoje: 9200, contas: 270000 };
   assert.deepEqual(hojeCom(conta), { rotulo: 'Hoje ainda dá, para vocês', valor: 9000, etiqueta: 'No plano', dia: 'Dia 12 de 30',
     frase: 'Para as compras da casa. As contas do mês já estão separadas.', margem: 7200 });
   assert.equal(hojeCom(conta, { sozinho: true }).rotulo, 'Hoje ainda dá');
-  assert.equal(hojeCom({ ...conta, reservado: 0 }).frase, 'Só para as compras da casa.');
+  assert.equal(hojeCom({ ...conta, contas: 0 }).frase, 'Só para as compras da casa.');
   // Acima da cota, ou sem nada dos dias anteriores, a faixa não aparece.
   assert.equal(hojeCom({ ...conta, comprasHoje: 11001 }).margem, null);
   assert.equal(hojeCom({ ...conta, margem: 0 }).margem, null);
 });
 
 test('a casa passou: o valor sem sinal e o que muda amanhã', () => {
-  const passou = hojeDa => hojeCom({ ...contaDe([]), livre: 330000, cota: 11000, hojeDa, margem: -5000, reservado: 270000 });
+  const passou = hojeDa => hojeCom({ ...contaDe([]), livre: 330000, cota: 11000, hojeDa, margem: -5000, contas: 270000 });
   const p = passou(-4000);
   assert.deepEqual([p.rotulo, p.valor, p.etiqueta, p.margem], ['Até hoje, a casa passou', 4000, 'Passou', null]);
   assert.equal(p.frase, 'Amanhã entra a cota de R$ 110,00, e volta a dar R$ 70,00.');
@@ -90,16 +90,15 @@ test('contas acima da meta, último dia, sem meta e fora do mês', () => {
   assert.equal(textosDeHoje({ conta: contaDe([]), mes: abril, hoje: '2027-03-31' }), null);
 });
 
-test('as contas usam a meta inteira, ou mais: um valor positivo sem etiqueta, e a frase certa', () => {
+test('as contas usam a meta inteira, ou mais: sem etiqueta, e a frase certa; o que vale é o que a conta é agora', () => {
   const luz = (previsto, resto) => ({ id: 'o1', mes_id: 'abril', previsto_centavos: previsto, no_dia_a_dia: false, dispensada: false, ...resto });
   const t = (previsto, valor) => hojeCom(contaDe([gasto(valor, '2027-04-02', { ocorrencia_id: 'o1' })], abril, '2027-04-12', [luz(previsto)]));
-  // A conta veio R$ 50,00 abaixo do previsto: há valor hoje, mesmo sem cota.
+  // A conta prevista usava tudo e veio R$ 50,00 abaixo: esses R$ 50,00 são do mês inteiro, e hoje há a parte de 12 dias.
   const zero = t(600000, 595000);
-  assert.deepEqual([zero.rotulo, zero.valor, zero.etiqueta, zero.frase], ['Hoje ainda dá, para vocês', 5000, null, 'É o que resta em abril. Sem cota por dia: as contas previstas usavam a meta.']);
+  assert.deepEqual([zero.rotulo, zero.valor, zero.etiqueta, zero.frase], ['Hoje ainda dá, para vocês', 2000, 'Com folga', 'Para as compras da casa. As contas do mês já estão separadas.']);
   assert.equal(t(600000, 600000).frase, 'As contas do mês já usam a meta inteira.');
   const acima = t(603000, 590000);
-  assert.deepEqual([acima.rotulo, acima.etiqueta, acima.frase], ['Hoje ainda dá, para vocês', null, 'É o que resta em abril. Sem cota por dia: as contas previstas passavam da meta.']);
-  assert.equal(acima.valor, 10000);
+  assert.deepEqual([acima.rotulo, acima.valor], ['Hoje ainda dá, para vocês', 4000]);
   assert.equal(t(590000, 603000).frase, 'As contas do mês já passam da meta em R$ 30,00.'); // veio maior que o previsto
   // Sobram 10 centavos no mês: a cota arredonda para zero, mas a meta não está inteira.
   assert.deepEqual([t(599990, 599990).etiqueta, t(599990, 599990).frase], [null, 'As contas do mês já usam quase toda a meta.']);

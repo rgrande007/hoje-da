@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  acharPessoa, arranjoDaCasa, avisosDaCasa, LINHA, LINHA_ALTA, linhasDeHoje, maioresCategorias, maisNovosAntes, mesNaTela, quandoFoi, queFicaNoLugar, vemNoRetrato, visaoDoMesDaCasa, vizinhos,
+  acharPessoa, arranjoDaCasa, avisosDaCasa, contaInteira, LINHA, LINHA_ALTA, linhasDeHoje, maioresCategorias, maisNovosAntes, mesNaTela, quandoFoi, queFicaNoLugar, vemNoRetrato, visaoDoMesDaCasa, vizinhos,
 } from '../src/casa/mesDaCasa.js';
 import { contaDaCasa, instanteDoDia, textosDeHoje } from '../src/dados/regrasCasa.js';
 
@@ -198,4 +198,26 @@ test('sem cota por dia, as linhas de "Como chegamos aqui" somam o que resta no m
   const conta = { hojeDa: 17000, livre: -10000, cota: 0, margem: 20000, comprasHoje: 3000 };
   assert.deepEqual(linhasDeHoje(conta).map(l => [l.id, l.valor]), [['resto', 20000], ['compras', -3000]]);
   assert.equal(linhasDeHoje({ ...conta, hojeDa: -8000, margem: -5000 })[0].rotulo, 'O que já tinha passado da meta');
+});
+
+test('a conta inteira: da meta ao "Hoje ainda dá", e cada linha diz o que dá para mudar', () => {
+  const mes = { ...ABRIL, meta_centavos: 900000, pessoa_1: A, pessoa_2: B }, contas = [{ id: 'o', previsto_centavos: 300000 }];
+  const em = (hoje, lancamentos = [], ocorrencias = contas) => { const conta = contaDaCasa({ mes, hoje, ocorrencias, lancamentos }); return { conta, ...contaInteira({ conta, mes }) }; };
+  const linhas = l => l.map(x => [x.id, x.rotulo, x.valor, x.acao ?? null]);
+  const primeiro = em('2027-04-01');
+  assert.deepEqual(linhas(primeiro.porDia), [['meta', 'Meta de abril', 900000, 'Mudar a meta'], ['contas', 'Contas e parcelas do mês', -300000, 'Ver e mudar as contas'],
+    ['livre', 'Fica para as compras', 600000, null], ['cota', 'Por dia, em 30 dias', 20000, null]]);
+  // No primeiro dia não há "dias anteriores", e sem compra não há o que abrir.
+  assert.deepEqual(linhas(primeiro.hoje), [['cota', 'Cota de hoje da casa', 20000, null], ['compras', 'Compras de hoje', 0, null]]);
+  const segundo = em('2027-04-02', [gasto(1, 5000, '2027-04-02')]);
+  assert.deepEqual(linhas(segundo.hoje), [['margem', 'Margem dos dias anteriores', 20000, null], ['cota', 'Cota de hoje da casa', 20000, null], ['compras', 'Compras de hoje', -5000, 'Ver os lançamentos']]);
+  assert.deepEqual([segundo.hoje[0].apoio, em('2027-04-12').hoje[0].apoio], ['A cota de ontem, menos as compras até ontem', 'As cotas de 11 dias, menos as compras até ontem']);
+  const acima = em('2027-04-12', [], [{ id: 'o', previsto_centavos: 950000 }]);
+  assert.deepEqual(linhas(acima.porDia).slice(2), [['acima', 'As contas passam da meta', -50000, null]]);
+  for (const r of [primeiro, segundo, em('2027-04-12'), acima]) {
+    assert.equal(r.hoje.reduce((s, l) => s + l.valor, 0), r.conta.hojeDa);
+    assert.equal(r.porDia[0].valor + r.porDia[1].valor, r.conta.livre);
+  }
+  assert.deepEqual(linhas(em('2027-04-01', [], []).porDia)[1], ['contas', 'Contas e parcelas do mês', 0, 'Ver as contas']);
+  assert.equal(contaInteira({ conta: { hojeDa: null }, mes }), null);
 });

@@ -8,7 +8,7 @@ import {
   diaDaLista, diaNoPonto, diaPorExtenso, diasEntre, DICA_DO_BALAO, Dinheiro, eixoDosDias, emCentavos, emDuasPartes, entrouDeUmaVez, escalaDaSemana,
   EtiquetaDeEstado, FaixaDaFolha, Flutua, fmt, fmtDate, fmtDateKey, fmtDateLabel, fmtTime, focoDoElemento, gastosPorCategoria, gastosPorGrupo, getCat,
   getStatusDiario, grupoDaCategoria, GRUPOS, haptic, hojeDoApp, Icone, Janela, LegendaDoGrafico, lerPreferencia, LINK_DE_CARTAO, maioresGastos,
-  MoneyInput, NativeDatePicker, novoId, NumeroGrande, parseValorBR, parteDaBarra, passouDaCota, PerguntaDeSaida, porcentagem, porcentagensDosGrupos,
+  MoneyInput, NativeDatePicker, novoId, NumeroGrande, NumeroQueAbre, LARGURA_DA_SETA, parseValorBR, parteDaBarra, passouDaCota, PerguntaDeSaida, porcentagem, porcentagensDosGrupos,
   ROTULO_DE_CAMPO, rotulosAoLado, rotulosDasLinhas, ScreenHeader, semFoco, semMais, Snackbar, SO_PARA_LEITOR, somaDaLista, somarDias, tamanhoDoNumeroGrande,
   teclaDoValor, temHoraReal, TEMPO_AVISO_COM_ACAO, textoDaSoma, textoDoPlanejado, textoDoResumo, TituloNoPapel, useAlturaLivre, useDiaDoApp,
   useDiaEscolhido, useLarguraNaTela, useLayout, useSegurarSaida, useUmaVez, VALOR_EM_COLUNA, valorDeTexto,
@@ -1774,8 +1774,10 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
             {!semLancamentos && <EtiquetaDeEstado naCor cor={statusColor === T.red ? 'passou' : statusColor}>{statusLabel}</EtiquetaDeEstado>}
           </div>
           {/* Celular deitado, com recorte: `innerWidth` inclui os dois lados, e cada coluna perde metade deles; o número perde na mesma proporção */}
-          <NumeroGrande valor={margemAteHoje} texto={comeco} cor="inherit" maximo={computador ? T.nDiaLargo : T.nDia} largura={larguraDoNumero} style={{ marginTop: solta ? 24 : 16, marginBottom: frase || solta ? 12 : 4 }}
-            menos={formato === 'trilho' ? '(env(safe-area-inset-left) + env(safe-area-inset-right)) / 2' : null} />
+          <NumeroQueAbre onAbrir={!computador && !semDia ? onAbrirConta : null} style={{ marginTop: solta ? 24 : 16, marginBottom: frase || solta ? 12 : 4 }}>
+            <NumeroGrande valor={margemAteHoje} texto={comeco} cor="inherit" maximo={computador ? T.nDiaLargo : T.nDia} largura={!computador && !semDia ? larguraDoNumero - LARGURA_DA_SETA : larguraDoNumero}
+              menos={formato === 'trilho' ? '(env(safe-area-inset-left) + env(safe-area-inset-right)) / 2' : null} />
+          </NumeroQueAbre>
           {frase && <div style={{ fontSize: T.fTexto, lineHeight: '20px' }}>{frase}</div>}
         </div>
       </CabecalhoDaFolha>
@@ -4641,7 +4643,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   if (pessoa && euNaCasa) pessoa = { ...pessoa, cor: corDaPessoa(euNaCasa.posicao) }; // a foto do app tem a mesma cor
   const [comecandoCasa, setComecandoCasa] = React.useState(false);
   const [mesDaCasa, setMesDaCasa]         = React.useState(null); // o mês escolhido nas setas; nulo: o de agora
-  const [contaDaCasaAberta, setContaDaCasaAberta] = React.useState(false); // "Como chegamos aqui", no celular
+  const [contaDaCasaAberta, setContaDaCasaAberta] = React.useState(false); // "Como chegamos aqui", da Casa
   const [comConvite, setComConvite]       = React.useState(abrirNaCasa === 'convite'); // "Tenho um convite" já aberto
   const [showConvite, setShowConvite]     = React.useState(false);
   const [showAjustes, setShowAjustes]     = React.useState(false);
@@ -5422,7 +5424,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     excluirDaCasa: Boolean(excluindoDaCasa) && temCasa,
     conviteCasa: showConvite && temCasa,
     ajustesCasa: showAjustes && temCasa,
-    contaCasa: contaDaCasaAberta && temCasa && layout.formato === 'celular',
+    contaCasa: contaDaCasaAberta && temCasa && tela === TELAS.casa,
     menu: showMenu,
     conta: contaAberta,
   };

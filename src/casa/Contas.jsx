@@ -298,8 +298,8 @@ export function ContasQueSeRepetem(props) {
   const nome = nomeDoMes(mes).toLowerCase();
   const pessoas = pessoasDaTela(membros, eu);
   const ativas = contasAtivas({ contas, mes });
-  const { reservado, contas: somaDasContas } = contaDaCasa({ mes: { ...mes, ...pessoasDoMes(mes, membros) }, hoje, ocorrencias: doMes(retrato.ocorrencias, mes.id), lancamentos: doMes(retrato.lancamentos, mes.id) });
-  const previa = previaDaMeta({ meta: casa.meta_centavos, reservado, contas: somaDasContas, mes }) ?? { rotulo: `Contas de ${nome}`, valor: reservado, conta: null };
+  const { contas: somaDasContas } = contaDaCasa({ mes: { ...mes, ...pessoasDoMes(mes, membros) }, hoje, ocorrencias: doMes(retrato.ocorrencias, mes.id), lancamentos: doMes(retrato.lancamentos, mes.id) });
+  const previa = previaDaMeta({ meta: casa.meta_centavos, contas: somaDasContas, mes }) ?? { rotulo: `Contas de ${nome}`, valor: somaDasContas, conta: null };
   const abrir = conectado ? c => onJanela({ nome: 'conta', id: idParaMudar(c, retrato) }) : null;
   const nova = categoria => onJanela({ nome: 'conta', inicial: { categoria } });
   const emLinha = formato !== 'celular';
@@ -438,10 +438,11 @@ function JanelaPreencher(props) {
   if (!o || !mes) return null;
   const contexto = doContexto(props, conta, mes);
   const ehAgora = mes.inicio <= hoje && hoje <= mes.fim && mes.meta_centavos != null;
-  const { hojeDa, livre } = ehAgora ? contaDaCasa({ mes: { ...mes, ...pessoasDoMes(mes, retrato.membros) }, hoje, ocorrencias: doMes(retrato.ocorrencias, mes.id), lancamentos: doMes(retrato.lancamentos, mes.id) }) : { hojeDa: null };
-  const comPrevisto = previsto => textosDoPreencher({ valor: campo.centavos, previsto, hojeDa, resta: livre <= 0, descricao: o.descricao, mes: nomeDoMes(mes) });
-  // Já salvo, o "Hoje dá" de agora conta com o valor salvo, e não com o previsto.
-  const textos = salvo ? { ...comPrevisto(o.previsto_centavos), depois: comPrevisto(salvo.valor_centavos).depois } : { ...comPrevisto(o.previsto_centavos), ...(lancamento && { depois: null }) }; // de outra pessoa: o "Hoje dá" já conta com ele
+  const contaCom = mais => contaDaCasa({ mes: { ...mes, ...pessoasDoMes(mes, retrato.membros) }, hoje, ocorrencias: doMes(retrato.ocorrencias, mes.id),
+    lancamentos: [...doMes(retrato.lancamentos, mes.id).filter(l => !mais || l.ocorrencia_id !== o.id), ...(mais ? [mais] : [])] });
+  const antes = ehAgora ? contaCom(null) : null, depois = antes && campo.centavos ? contaCom({ ocorrencia_id: o.id, valor_centavos: campo.centavos, pago_por: pago, dia: hoje }) : null;
+  const textos = { ...textosDoPreencher({ valor: campo.centavos, previsto: o.previsto_centavos, hojeDa: antes?.hojeDa ?? null, novo: depois?.hojeDa ?? null, resta: depois?.livre <= 0, descricao: o.descricao, mes: nomeDoMes(mes) }),
+    ...(lancamento && !salvo && { depois: null }) }; // de outra pessoa: o "Hoje dá" já conta com ele
   const velho = (situacao, extra) => ({ ...textoDaResposta('casa_preencher', { situacao, ...extra }, contexto), tom: 'aviso' });
   const parado = !agora.ocorrencia ? velho('sumiu') : lancamento && !salvo ? velho('ja_preenchida', { lancamento }) : mes.estado !== 'aberto' ? velho('mes_fechado') : !conectado ? { tom: 'aviso', texto: textoSemInternet('casa_preencher') } : null;
   async function confirmar() {

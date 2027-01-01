@@ -110,7 +110,7 @@ test('três meses a dois: o app, o banco e o caderno dizem o mesmo, e o Pessoal 
   // `c`: o que o caderno diz do mês. `falta` positiva: A passa para B. `hoje`: "Hoje ainda dá" (ou o que sobrou da meta).
   function naTela(onde, inicio, c, quem) {
     const v = quem.ver(inicio), letra = quem === a ? 'A' : 'B';
-    assert.deepEqual({ a: v.conta.pago1, b: v.conta.pago2, total: v.conta.total, falta: v.falta, estado: v.mes.estado, ...('hoje' in c && { hoje: v.conta.hojeDa }), ...('separado' in c && { separado: v.conta.reservado }) },
+    assert.deepEqual({ a: v.conta.pago1, b: v.conta.pago2, total: v.conta.total, falta: v.falta, estado: v.mes.estado, ...('hoje' in c && { hoje: v.conta.hojeDa }), ...('separado' in c && { separado: v.conta.contas }) },
       { a: c.a, b: c.b, total: c.a + c.b, falta: c.falta, estado: c.estado ?? 'aberto', ...('hoje' in c && { hoje: c.hoje }), ...('separado' in c && { separado: c.separado }) }, `${onde}, no aparelho de ${letra}`);
   }
   async function conferir(onde, inicio, c, { quem = [a, b] } = {}) {
@@ -155,11 +155,12 @@ test('três meses a dois: o app, o banco e o caderno dizem o mesmo, e o Pessoal 
   await passarPara('2027-04-15');
   await a.atualizar();
   await a.lancar(21050, 'Luz', { pedido: { preenchendo: a.conta(ABRIL, 'Luz') }, categoria: 'luz' });
-  // 15 × 12400 = 186000; compras: 124135; a luz veio 3050 acima do previsto
-  await conferir('a luz veio mais cara', ABRIL, { a: 85451, b: 259734, falta: 87141, hoje: 186000 - 124135 - 3050 });
+  // A luz veio 3050 acima do previsto: separado 231050, livre 368950. 368950 × 15 ÷ 30 = 184475; compras: 124135
+  await conferir('a luz veio mais cara', ABRIL, { a: 85451, b: 259734, falta: 87141, hoje: 184475 - 124135 });
 
   await passarPara('2027-04-20');
-  await conferir('a internet entra sozinha', ABRIL, { a: 95451, b: 259734, falta: 82141, hoje: 248000 - 124135 - 3050 });
+  // 368950 × 20 ÷ 30 = 245966,7
+  await conferir('a internet entra sozinha', ABRIL, { a: 95451, b: 259734, falta: 82141, hoje: 245967 - 124135 });
 
   // Uma pessoa corrige o que a outra lançou, e um lançamento errado sai.
   const editar = async (ap, l, valor) => assert.equal((await ap.lancador.salvar({ item: itemDaCasa(l) }, { valor, categoria: l.categoria, descricao: l.descricao, dia: l.dia, pagoPor: l.pago_por, area: 'casa' })).fim, 'feito');
@@ -175,12 +176,12 @@ test('três meses a dois: o app, o banco e o caderno dizem o mesmo, e o Pessoal 
   await a.atualizar();
   a.rede.falha = null;
   // Compras: 33334 + 62000 + 25266 + 4801 + 124000 + 105549 = 354950
-  await conferir('abril como no desenho', ABRIL, { a: 201000, b: 385000, falta: 92000, hoje: 248000 - 354950 - 3050 });
+  await conferir('abril como no desenho', ABRIL, { a: 201000, b: 385000, falta: 92000, hoje: 245967 - 354950 });
   await a.fechar(ABRIL, 'cedo');
 
   // ─── A virada, com B sem internet ─────────────────────────────────────────
   await passarPara('2027-04-30');
-  await conferir('último dia', ABRIL, { a: 201000, b: 385000, falta: 92000, hoje: 372000 - 354950 - 3050 });
+  await conferir('último dia', ABRIL, { a: 201000, b: 385000, falta: 92000, hoje: 368950 - 354950 });
   b.naRede(false);
   await b.lancar(10000, 'feira do dia 30');
   await passarPara('2027-05-01');
@@ -227,22 +228,23 @@ test('três meses a dois: o app, o banco e o caderno dizem o mesmo, e o Pessoal 
   // O aluguel sobe deste mês em diante; abril, pago, fica como estava.
   const [aluguel] = [b.conta(MAIO, 'Aluguel')], modelo = b.retrato().contas.find(c => c.id === contas.aluguel);
   await b.pedir('casa_conta_mudar', { p_ocorrencia: aluguel.id, p_versao: aluguel.versao, p_versao_conta: modelo.versao, p_alcance: 'proximos', p_dados: { valor_centavos: 210000 } }, 'salvo');
-  await conferir('aluguel novo', MAIO, { a: 0, b: 250333, falta: 125166, hoje: 108264 - 7000 - 10000, separado: 264383 });
+  // Separado: 264383 + 10000. Livre: 325617 × 10 ÷ 31 = 105037,7
+  await conferir('aluguel novo', MAIO, { a: 0, b: 250333, falta: 125166, hoje: 105038 - 7000, separado: 274383 });
   await conferir('aluguel novo não muda abril', ABRIL, abrilPronto);
 
   await passarPara('2027-05-15');
   await a.atualizar();
   await a.lancar(19900, 'Luz', { pedido: { preenchendo: a.conta(MAIO, 'Luz') }, categoria: 'luz' });
-  // 335617 × 15 ÷ 31 = 162395,3; a luz veio 1150 abaixo
-  await conferir('a luz veio mais barata', MAIO, { a: 19900, b: 250333, falta: 115216, hoje: 162395 - 7000 - 10000 + 1150 });
+  // A luz veio 1150 abaixo: separado 273233, livre 326767. 326767 × 15 ÷ 31 = 158113,1
+  await conferir('a luz veio mais barata', MAIO, { a: 19900, b: 250333, falta: 115216, hoje: 158113 - 7000 });
 
   await passarPara('2027-05-18');
   await a.atualizar();
   const internet = a.conta(MAIO, 'Internet');
   await a.pedir('casa_conta_encerrar', { p_ocorrencia: internet.id, p_versao: internet.versao, p_versao_conta: null, p_alcance: 'este' }, 'salvo');
   await a.lancar(150001, 'compra grande');
-  // 335617 × 18 ÷ 31 = 194874,4; os 10000 da internet voltam para o dia a dia. Falta: 80432 ÷ 2
-  await conferir('sem internet em maio', MAIO, { a: 169901, b: 250333, falta: 40216, hoje: 194874 - 7000 - 150001 - 10000 + 1150 + 10000 });
+  // Sem os 10000 da internet: separado 263233, livre 336767. 336767 × 18 ÷ 31 = 195542,1. Falta: 80432 ÷ 2
+  await conferir('sem internet em maio', MAIO, { a: 169901, b: 250333, falta: 40216, hoje: 195542 - 7000 - 150001, separado: 263233 });
   assert.deepEqual(await porCategoria(MAIO), { aluguel: 210000, luz: 19900, outros: 33333, mercado: 150001, comer_fora: 7000 });
 
   await passarPara('2027-06-01');
@@ -285,8 +287,8 @@ test('três meses a dois: o app, o banco e o caderno dizem o mesmo, e o Pessoal 
   await passarPara('2027-06-16');
   await b.atualizar();
   await b.lancar(20100, 'Luz', { pedido: { preenchendo: b.conta(JUNHO, 'Luz') }, categoria: 'luz' });
-  // B: 33333 + 20100. (53433 − 210000) ÷ 2 = −78283,5. 426767 × 16 ÷ 30 = 227609,1; a luz, 200 acima
-  await conferir('junho, dia 16', JUNHO, { a: 210000, b: 53433, falta: -78283, hoje: 227609 - 200 });
+  // B: 33333 + 20100. (53433 − 210000) ÷ 2 = −78283,5. A luz, 200 acima: livre 426567 × 16 ÷ 30 = 227502,4
+  await conferir('junho, dia 16', JUNHO, { a: 210000, b: 53433, falta: -78283, hoje: 227502 });
 
   await passarPara('2027-06-20');
   await b.atualizar(); // a internet entra, paga por A
@@ -296,8 +298,8 @@ test('três meses a dois: o app, o banco e o caderno dizem o mesmo, e o Pessoal 
   await conferir('B ainda não vê', JUNHO, { a: 220000, b: 53433, falta: -83283 }, { quem: [b] });
   naTela('A já vê', JUNHO, { a: 270000, b: 53433, falta: -108283 }, a);
   a.naRede(true);
-  // 426767 × 20 ÷ 30 = 284511,3
-  await conferir('a compra chega', JUNHO, { a: 270000, b: 53433, falta: -108283, hoje: 284511 - 200 - 50000 });
+  // 426567 × 20 ÷ 30 = 284378
+  await conferir('a compra chega', JUNHO, { a: 270000, b: 53433, falta: -108283, hoje: 284378 - 50000 });
 
   await passarPara('2027-07-01');
   await a.atualizar(); await b.atualizar();

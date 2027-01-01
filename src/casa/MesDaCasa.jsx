@@ -2,7 +2,7 @@
 // Uma ação só aparece quando quem abre a tela a entrega: nenhum botão fica sem efeito.
 import React from 'react';
 import {
-  BotaoDeJanela, Card, EtiquetaDeEstado, FaixaDaFolha, getCat, Icone, LINK_DE_CARTAO, NumeroGrande, porcentagensDosGrupos, SO_PARA_LEITOR, TituloNoPapel,
+  BotaoDeJanela, Card, EtiquetaDeEstado, FaixaDaFolha, getCat, Icone, LARGURA_DA_SETA, LINK_DE_CARTAO, NumeroGrande, NumeroQueAbre, porcentagensDosGrupos, SO_PARA_LEITOR, TituloNoPapel,
   semFoco, useLayout, VALOR_EM_COLUNA,
 } from '../base.jsx';
 import {
@@ -13,7 +13,7 @@ import { T } from '../tokens.js';
 import { conviteAberto } from './Convite.jsx';
 import { estadoDoMes } from './estadoDoMes.js';
 import {
-  acharPessoa, arranjoDaCasa, avisosDaCasa, linhasDeHoje, maioresCategorias, maisNovosAntes, mesNaTela, quandoFoi, queFicaNoLugar, vemNoRetrato, visaoDoMesDaCasa, vizinhos,
+  acharPessoa, arranjoDaCasa, avisosDaCasa, contaInteira, linhasDeHoje, maioresCategorias, maisNovosAntes, mesNaTela, quandoFoi, queFicaNoLugar, vemNoRetrato, visaoDoMesDaCasa, vizinhos,
 } from './mesDaCasa.js';
 import { CirculoDaPessoa, corDaPessoa, Par } from './Pessoas.jsx';
 import { Guarda, Janela } from './guarda.jsx';
@@ -162,6 +162,16 @@ export function MesDaCasa({
     antes.rolagem.scrollTop = ate;
   });
 
+  // "Ver os lançamentos", na conta: a janela fecha e a lista desta tela vem para a vista, com o foco no título dela
+  const paraALista = React.useRef(false);
+  React.useEffect(() => {
+    if (contaAberta || !paraALista.current) return;
+    paraALista.current = false;
+    const lista = telaRef.current.querySelector('[data-cartao="lista"]');
+    lista.scrollIntoView({ block: celular ? 'start' : 'nearest' });
+    lista.querySelector('h2, h3')?.focus({ preventScroll: true });
+  }, [contaAberta]);
+
   const convite = sozinho ? conviteAberto(retrato, agora) : null;
   const cartoes = {
     folha: (
@@ -183,7 +193,7 @@ export function MesDaCasa({
     ),
   };
   const coluna = (ids, i) => (
-    <div key={i} style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: celular ? 16 : 24 }}>{ids.map(id => cartoes[id] && <div key={id} data-cartao={id} style={{ minWidth: 0 }}>{cartoes[id]}</div>)}</div>
+    <div key={i} style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: celular ? 16 : 24 }}>{ids.map(id => cartoes[id] && <div key={id} data-cartao={id} style={{ minWidth: 0, scrollMarginTop: 16 }}>{cartoes[id]}</div>)}</div>
   );
   // Depois de resolver um aviso, ele some com o foco dentro: o foco vai para o título, sem rolar
   const voltarFoco = () => tituloRef.current?.focus({ preventScroll: true });
@@ -210,7 +220,8 @@ export function MesDaCasa({
         }}>{arranjo.colunas.map(coluna)}</div>
       )}
       <div ref={folgaRef} aria-hidden="true" />
-      {contaAberta && <JanelaDaConta conta={conta} mes={mes} hoje={hoje} sozinho={sozinho} onFechar={() => onConta(false)} />}
+      {contaAberta && <JanelaDaConta conta={conta} mes={mes} hoje={hoje} sozinho={sozinho} onFechar={() => onConta(false)}
+        acoes={{ meta: onAjustes, contas: onContas && (() => { onConta(false); onContas(mes.id); }), compras: () => { paraALista.current = true; onConta(false); } }} />}
     </div>
   );
 }
@@ -299,7 +310,9 @@ function FolhaDoMes({ refDaFolha, altura, visao, nome, hoje, quem, pessoas, memb
     <div style={{ minHeight: 28, marginBottom: 16, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '4px 12px', fontSize: T.fTexto, lineHeight: 1.4 }}>
       <span>{textos.rotulo}</span>{textos.etiqueta && <EtiquetaDeEstado cor={COR_DO_DIA[textos.etiqueta]} naCor>{textos.etiqueta}</EtiquetaDeEstado>}
     </div>
-    <NumeroGrande valor={textos.valor / 100} maximo={T.nDia} largura={larguraDoNumero} cor="#FFFFFF" />
+    <NumeroQueAbre onAbrir={linhas.length > 0 ? onConta : null}>
+      <NumeroGrande valor={textos.valor / 100} maximo={T.nDia} largura={celular && linhas.length > 0 ? larguraDoNumero - LARGURA_DA_SETA : larguraDoNumero} cor="#FFFFFF" />
+    </NumeroQueAbre>
     <p style={{ marginTop: 20, fontSize: T.fTexto, lineHeight: 1.4 }}><strong style={{ fontWeight: 800 }}>{textos.dia}.</strong> {textos.frase}</p>
     {textos.acao && <div style={{ marginTop: 12 }}><BotaoDeJanela secundario onClick={onAjustes}>{textos.acao}</BotaoDeJanela></div>}
   </>, <>
@@ -379,16 +392,39 @@ function FolhaDoMes({ refDaFolha, altura, visao, nome, hoje, quem, pessoas, memb
   }
 }
 
-// "Como chegamos aqui", no celular.
-function JanelaDaConta({ conta, mes, hoje, sozinho, onFechar }) {
-  const textos = textosDeHoje({ conta, mes, hoje, sozinho });
-  const linhas = linhasDeHoje(conta);
-  if (!textos || !linhas.length) return null;
+// "Como chegamos aqui": da meta até o número, em qualquer tamanho de tela. A linha com `acao` abre o que se pode mudar nela.
+// Os ajustes abrem por cima: ao salvar a meta, a conta nova já está aqui.
+function LinhaDaConta({ linha: { rotulo, valor, apoio, acao, forte }, borda, onAbrir }) {
+  const abre = acao && onAbrir;
+  const estilo = { width: '100%', minHeight: abre ? 64 : T.toque, padding: '8px 0', display: 'flex', alignItems: 'center', gap: 12, border: 'none', borderTop: borda ? T.border : 'none', background: 'none', color: T.text, fontFamily: T.font, fontSize: T.fTexto, lineHeight: 1.4, fontWeight: forte ? 800 : 500, textAlign: 'left' };
+  const dentro = <>
+    <span style={{ flex: '1 1 0', minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0 12px' }}>
+      <span style={{ flex: '1 1 144px', minWidth: 0, overflowWrap: 'anywhere' }}>{rotulo}
+        {abre && <span style={{ display: 'block', fontSize: T.fPeq, fontWeight: 700, color: T.marcaTexto }}>{acao}</span>}
+        {apoio && <span style={{ display: 'block', fontSize: T.fPeq, fontWeight: 500, color: T.textSec }}>{apoio}</span>}
+      </span>
+      <span style={{ ...VALOR_EM_COLUNA, marginLeft: 'auto', fontWeight: forte ? 800 : T.pesoValor }}>{reais(valor)}</span>
+    </span>
+    <span aria-hidden="true" style={{ width: 20, flexShrink: 0, display: 'flex', color: T.marcaTexto }}>{abre && <Icone nome="dir" tamanho={20} />}</span>
+  </>;
+  return abre ? <button type="button" onClick={onAbrir} style={{ ...estilo, cursor: 'pointer' }}>{dentro}</button> : <div style={estilo}>{dentro}</div>;
+}
+function JanelaDaConta({ conta, mes, hoje, sozinho, acoes, onFechar }) {
+  const textos = textosDeHoje({ conta, mes, hoje, sozinho }), inteira = contaInteira({ conta, mes });
+  if (!textos || !inteira) return null;
+  const parte = (titulo, linhas) => (
+    <section style={{ marginBottom: 20 }}>
+      <h3 style={TITULO_DE_CARTAO}>{titulo}</h3>
+      {linhas.map((l, i) => <LinhaDaConta key={l.id} linha={l} borda={i > 0} onAbrir={acoes[l.id]} />)}
+    </section>
+  );
   return (
     <Janela titulo="Como chegamos aqui" onFechar={onFechar}>
-      <p style={{ marginBottom: 8, fontSize: T.fTexto, lineHeight: 1.45, color: T.textSec }}>{textos.dia}. {textos.frase}</p>
-      {linhas.map((l, i) => <Linha key={l.id} borda={i > 0} rotulo={l.rotulo}>{reais(l.valor)}</Linha>)}
-      <Linha forte cor={conta.hojeDa < 0 ? T.vinho : T.text} rotulo={textos.rotulo}>{reais(textos.valor)}</Linha>
+      {parte('Quanto dá por dia', inteira.porDia)}
+      {parte(`Até hoje, ${minuscula(textos.dia)}`, inteira.hoje)}
+      <div style={{ padding: '12px 16px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0 12px', borderRadius: T.rM, background: conta.hojeDa < 0 ? T.redLight : T.marcaClara, color: conta.hojeDa < 0 ? T.vinho : T.text, fontSize: T.fTitulo, fontWeight: 800, lineHeight: 1.4 }}>
+        <span>{textos.rotulo}</span><span style={{ ...VALOR_EM_COLUNA, fontWeight: 800, marginLeft: 'auto' }}>{reais(textos.valor)}</span>
+      </div>
     </Janela>
   );
 }
@@ -470,7 +506,7 @@ const ABAIXO_DO_NOME = { marginTop: 2, display: 'flex', flexWrap: 'wrap', alignI
 function Titulo({ children, acao, onAcao }) {
   return (
     <div style={{ minHeight: 28, marginBottom: 8, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0 12px' }}>
-      <h2 style={TITULO_DE_CARTAO}>{children}</h2>{onAcao && <button type="button" onClick={onAcao} style={LINK_DE_CARTAO}>{acao}</button>}
+      <h2 tabIndex={-1} style={{ ...TITULO_DE_CARTAO, outline: 'none' }}>{children}</h2>{onAcao && <button type="button" onClick={onAcao} style={LINK_DE_CARTAO}>{acao}</button>}
     </div>
   );
 }

@@ -225,19 +225,19 @@ test('conta que começaria num mês já fechado: ele não muda, nem depois de re
     values ($1, $2, $3, '2027-04', '2027-04-05', 'x', 'x', $4, false, 1)`, [CASA, abril.id, conta(1), A.uid]), { code: '23514', message: 'mes fechado' });
 });
 
-test('mudar o valor de uma já lançada: muda o lançamento, a cota fica igual, e a diferença entra no hoje ainda dá', async () => {
+test('mudar o valor de uma já lançada: muda o lançamento, e a diferença se reparte pelos dias do mês', async () => {
   await criar(A, 1, ALUGUEL);
   await passarPara('2027-04-06');
   const antes = await contaDo('2027-04-01');
   assert.deepEqual(await mudar(B, 1, '2027-04', 'este', { valor_centavos: 32000 }), salvo());
   const depois = await contaDo('2027-04-01');
   assert.deepEqual(await vida(1), [['2027-04', '04-05', 30000, 32000]]);
-  assert.deepEqual([depois.cota, depois.hojeDa, depois.total], [antes.cota, antes.hojeDa - 2000, 32000]);
+  assert.deepEqual([depois.livre, depois.hojeDa, depois.total], [antes.livre - 2000, antes.hojeDa - 2000 * 6 / 30, 32000]); // no dia 6
   const [l] = await admin('select alterado_por, versao from casa_lancamentos');
   assert.deepEqual(l, { alterado_por: B.uid, versao: 2 });
 });
 
-test('falta_preencher impede fechar, com os nomes; "não teve este mês" libera e devolve o previsto', async () => {
+test('falta_preencher impede fechar, com os nomes; "não teve este mês" libera e deixa de separar o previsto', async () => {
   await criar(A, 1, LUZ);
   await criar(A, 2, { ...LUZ, descricao: 'Água', dia: 10 });
   await criar(A, 3, { ...ALUGUEL, dia: 30 });
@@ -251,7 +251,7 @@ test('falta_preencher impede fechar, com os nomes; "não teve este mês" libera 
   await preencher(B, 2, '2027-04', 5000);
   assert.deepEqual(await encerrar(A, 1, '2027-04', 'este'), salvo());
   const depois = await contaDo('2027-04-01');
-  assert.deepEqual([depois.cota, depois.hojeDa - antes.hojeDa], [antes.cota, 20000 + 15000]);
+  assert.deepEqual([depois.livre - antes.livre, depois.hojeDa - antes.hojeDa], [20000 + 15000, 20000 + 15000]); // o mês já terminou
   assert.equal((await fechar(A)).situacao, 'fechado');
   await passarPara('2027-05-20'); // só aquele mês: a conta segue
   assert.deepEqual((await vida(1))[1], ['2027-05', '05-15', 20000, null]);

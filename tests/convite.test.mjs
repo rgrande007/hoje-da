@@ -116,21 +116,14 @@ test('a prévia da meta, antes e depois das contas', () => {
   const mes = { inicio: '2027-04-01', fim: '2027-04-30' };
   const p = previaDaMeta({ meta: 600000, mes });
   assert.deepEqual([p.rotulo, p.valor, limpo(p.conta)], ['Dá por dia, antes das contas', 20000, 'R$ 6.000,00 em 30 dias']);
-  const q = previaDaMeta({ meta: 600000, reservado: 270000, mes });
+  const q = previaDaMeta({ meta: 600000, contas: 270000, mes });
   assert.deepEqual([q.rotulo, q.valor, limpo(q.conta)],
     ['Dá por dia, para as compras', 11000, 'R$ 6.000,00 menos R$ 2.700,00 de contas, em 30 dias']);
-  const r = previaDaMeta({ meta: 100000, reservado: 100001, mes });
+  const r = previaDaMeta({ meta: 100000, contas: 100001, mes });
   assert.deepEqual([r.rotulo, r.valor], ['As contas passam da meta em', 1]);
-  assert.equal(previaDaMeta({ meta: 100000, reservado: 100000, mes }).valor, 0);
-  // as contas de agora dizem quanto passou, como na tela da Casa: uma veio menor que o previsto
-  const s = previaDaMeta({ meta: 300000, reservado: 320000, contas: 310000, mes });
-  assert.deepEqual([s.rotulo, s.valor], ['As contas passam da meta em', 10000]);
-  const u = previaDaMeta({ meta: 300000, reservado: 320000, contas: 290000, mes });
-  assert.deepEqual([u.rotulo, u.valor], ['Sobra da meta, depois das contas', 10000]);
-  assert.match(u.conta, /Sem cota por dia: as contas previstas passavam da meta\.$/);
-  assert.match(previaDaMeta({ meta: 100000, reservado: 100000, mes }).conta, /as contas previstas usam a meta inteira\.$/);
-  // vieram maiores e passaram da meta, mesmo com cota prevista
-  assert.deepEqual([previaDaMeta({ meta: 300000, reservado: 270000, contas: 301000, mes }).valor, previaDaMeta({ meta: 300000, reservado: 270000, contas: 280000, mes }).valor], [1000, 1000]);
+  const s = previaDaMeta({ meta: 100000, contas: 100000, mes });
+  assert.deepEqual([s.rotulo, s.valor], ['Sobra da meta, depois das contas', 0]);
+  assert.match(s.conta, /Sem cota por dia: as contas usam a meta inteira\.$/);
   assert.equal(previaDaMeta({ meta: null, mes }), null);
   assert.equal(previaDaMeta({ meta: 0, mes }), null);
 });

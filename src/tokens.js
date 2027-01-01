@@ -32,6 +32,7 @@ export const T = {
   gradFalta: 'linear-gradient(118deg, #7A1B45 0%, #A3234A 55%, #B5415A 100%)',
   brilhoTopo: 'radial-gradient(44% 62% at 60% 0%, rgba(255,150,140,0.18) 0%, rgba(255,150,140,0) 100%)',
   linhaNaCor: 'inset 0 -1px 0 rgba(255,255,255,0.22)',
+  contornoNaCor: 'inset 0 0 0 1px rgba(255,255,255,0.56)',
   picoteDaLista: 'radial-gradient(circle, #D6C9CC 1.9px, transparent 2.4px) 0 50% / 10px 6px round', // entre um dia e outro
   // escala
   rP: 12, rM: 16, rG: 20, rPilula: 999, rBarra: 7, rColuna: 6, rQuadro: 4, rEmenda: 2,

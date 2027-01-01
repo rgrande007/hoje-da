@@ -160,10 +160,10 @@ test('compras por dia: sem contas nem parcelas, com a cota da casa', () => {
   assert.deepEqual([c.gastos.length, c.gastos[4], c.gastos[7], c.gastos[9], c.gastos[11]], [12, 0, 62600, 28900, 51500]);
   assert.equal(c.texto, 'R$ 1.430,00 em 12 dias, sem contas nem parcelas');
   assert.deepEqual([conta(null).cota, conta(180000).cota, conta(600000, [gasto(1, '2027-04-02', 'luz', 'saiu')]).cota], [null, null, null]);
-  // contas previstas acima da meta: nenhuma cota, nenhum dia "acima da cota", e uma frase no lugar
+  // contas acima da meta: nenhuma cota, nenhum dia "acima da cota", e uma frase no lugar
   assert.deepEqual([conta().semCota, conta(null).semCota], [null, null]);
-  assert.deepEqual([conta(170000).cota, conta(170000).semCota], [null, 'Sem cota por dia: as contas previstas passam da meta.']);
-  assert.equal(conta(180000).semCota, 'Sem cota por dia: as contas previstas usam a meta inteira.');
+  assert.deepEqual([conta(170000).cota, conta(170000).semCota], [null, 'Sem cota por dia: as contas passam da meta.']);
+  assert.equal(conta(180000).semCota, 'Sem cota por dia: as contas usam a meta inteira.');
   assert.equal(limpo(resumoDoDiaDaCasa({ mes: aberto, hoje: '2027-04-12', lancamentos, dia: 8, cota: conta(170000).cota })).comparacao, '');
   const r = (dia, hoje = '2027-04-12') => limpo(resumoDoDiaDaCasa({ mes: aberto, hoje, lancamentos, dia, cota: 14000 }));
   assert.deepEqual([r(8).titulo, r(8).valor, r(8).comparacao, r(8).itens.length], ['Quinta, 8 de abril', 'R$ 626,00', 'R$ 486,00 acima da cota', 1]);

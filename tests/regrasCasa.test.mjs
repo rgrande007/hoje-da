@@ -249,25 +249,38 @@ const fecha = c => assert.equal(c.margem + c.cota - c.comprasHoje, c.hojeDa);
 test('o mês dos desenhos', () => {
   const c = desenho();
   assert.deepEqual(c, {
-    total: 323000, pago1: 9200, pago2: 313800, dia: 12, dias: 30, reservado: 270000, contas: 270000, livre: 330000,
+    total: 323000, pago1: 9200, pago2: 313800, dia: 12, dias: 30, contas: 270000, livre: 330000,
     cota: 11000, hojeDa: 9000, margem: 7200, comprasHoje: 9200, aEntrar: 70000,
   });
   fecha(c);
 });
 
-test('água preenchida abaixo do previsto entra no hoje, sem mexer na cota', () => {
+test('no primeiro dia nada vem de "dias anteriores": uma conta tirada do mês ou corrigida nunca vira dinheiro de hoje', () => {
+  const mes = abril(900000), hoje = '2027-04-01', internet = ocorrencia('internet', 30000), errada = ocorrencia('reforma', 500000);
+  const ver = (ocorrencias, lancamentos = [], dia = hoje) => { const conta = contaDaCasa({ mes, hoje: dia, ocorrencias, lancamentos }); return { ...conta, faixa: textosDeHoje({ conta, mes, hoje: dia }).margem }; };
+  const semEla = ver([internet]);
+  assert.deepEqual([semEla.cota, semEla.hojeDa, semEla.margem, semEla.faixa], [29000, 29000, 0, null]);
+  // Tirada do mês: é como se nunca tivesse existido.
+  assert.deepEqual(ver([internet, { ...errada, dispensada: true }]), semEla);
+  // Entrou com o valor errado, e foi corrigida: vale o valor de agora.
+  const corrigida = ver([{ ...internet, previsto_centavos: 530000 }], [gasto(30000, hoje, { ocorrencia_id: 'internet' })]);
+  assert.deepEqual([corrigida.cota, corrigida.hojeDa, corrigida.faixa], [29000, 29000, null]);
+  // No meio do mês também: o que a conta soltou é do mês inteiro, e não de um dia.
+  assert.equal(ver([internet, { ...errada, dispensada: true }], [], '2027-04-12').hojeDa, 29000 * 12);
+});
+
+test('água preenchida abaixo do previsto: a diferença se reparte pelos dias do mês', () => {
   const c = desenho({ lancamentos: [...GASTOS_DO_DESENHO, gasto(9400, '2027-04-10', { ocorrencia_id: 'agua' })] });
-  assert.equal(c.hojeDa, 9600);
-  assert.equal(c.cota, 11000);
+  assert.deepEqual([c.contas, c.livre, c.cota], [269400, 330600, 11020]);
+  assert.equal(c.hojeDa, 9000 + 600 * 12 / 30);
   assert.equal(c.aEntrar, 60000);
   assert.equal(c.total, 332400);
   fecha(c);
 });
 
-test('água dispensada devolve o previsto ao hoje, sem mexer na cota', () => {
+test('água dispensada deixa de ser separada, e a cota sobe', () => {
   const c = desenho({ ocorrencias: CONTAS_DO_DESENHO.map(o => o.id === 'agua' ? { ...o, dispensada: true } : o) });
-  assert.equal(c.hojeDa, 19000);
-  assert.equal(c.cota, 11000);
+  assert.deepEqual([c.contas, c.cota, c.hojeDa], [260000, 11333, 9000 + 10000 * 12 / 30]);
   assert.equal(c.aEntrar, 60000);
   fecha(c);
 });
@@ -284,7 +297,7 @@ test('sem contas: cota e margem quando a divisão não é exata', () => {
 test('a primeira parcela marcada como compra do dia: separada se ainda não entrou, e compra do dia quando entra', () => {
   const geladeira = ocorrencia('geladeira', 5000, { no_dia_a_dia: true, parcela: 1 });
   const antes = desenho({ ocorrencias: [...CONTAS_DO_DESENHO, geladeira] });
-  assert.deepEqual([antes.cota, antes.hojeDa, antes.reservado, antes.contas, antes.aEntrar], [10833, 7000, 275000, 275000, 75000]);
+  assert.deepEqual([antes.cota, antes.hojeDa, antes.contas, antes.aEntrar], [10833, 7000, 275000, 75000]);
   // Dispensada, ela não vem: é como se não existisse.
   const sem = desenho({ ocorrencias: [...CONTAS_DO_DESENHO, { ...geladeira, dispensada: true }] });
   assert.deepEqual(sem, desenho());
@@ -292,7 +305,7 @@ test('a primeira parcela marcada como compra do dia: separada se ainda não entr
     ocorrencias: [...CONTAS_DO_DESENHO, geladeira],
     lancamentos: [...GASTOS_DO_DESENHO, gasto(5000, '2027-04-12', { ocorrencia_id: 'geladeira' })],
   });
-  assert.deepEqual([c.cota, c.hojeDa, c.comprasHoje, c.margem, c.reservado], [11000, 4000, 14200, 7200, 270000]);
+  assert.deepEqual([c.cota, c.hojeDa, c.comprasHoje, c.margem, c.contas], [11000, 4000, 14200, 7200, 270000]);
   fecha(c);
 });
 
@@ -314,14 +327,14 @@ test('meta de 1.000 e a 1ª parcela de 600 no dia 3: criada antes, é conta do m
     const hoje = `2027-05-0${d}`, entrou = d >= 3;
     const conta = contaDaCasa({ mes, hoje, ocorrencias: existe ? [ocorrencia('sofa', 60000, { no_dia_a_dia: marcada, parcela: 1, dia: '2027-05-03' })] : [], lancamentos: entrou ? [gasto(60000, '2027-05-03', { ocorrencia_id: 'sofa' })] : [] });
     fecha(conta);
-    return [conta.hojeDa, conta.cota, conta.comprasHoje, conta.reservado];
+    return [conta.hojeDa, conta.cota, conta.comprasHoje, conta.contas];
   };
   assert.deepEqual([2, 3, 4].map(d => em(d, false)), [[2581, 1290, 0, 60000], [3871, 1290, 0, 60000], [5161, 1290, 0, 60000]]);
   // Comprada no dia 3: na véspera ela não existe
   assert.deepEqual([em(2, true, false), em(3, true), em(4, true)], [[6452, 3226, 0, 0], [-50323, 3226, 60000, 0], [-47097, 3226, 0, 0]]);
 });
 
-test('previstos acima da meta: sem cota por dia, e hoje é o que resta no mês', () => {
+test('contas acima da meta: sem cota por dia, e hoje é o que resta no mês', () => {
   const c = desenho({ mes: abril(150000) });
   assert.equal(c.livre, -120000);
   assert.equal(c.cota, 0);
@@ -349,8 +362,10 @@ test('"hoje ainda dá" nunca passa do que resta no mês, em casas sorteadas e em
       const contas = ocorrencias.filter(o => !o.dispensada && !(o.no_dia_a_dia && veio(o))).reduce((s, o) => s + (lancamentos.find(l => l.ocorrencia_id === o.id)?.valor_centavos ?? o.previsto_centavos), 0);
       assert.equal(c.contas, contas);
       assert.equal(/já passam da meta/.test(frase), contas > meta, frase);
+      assert.equal(c.livre, meta - contas);
+      if (d === 1) assert.ok(c.margem === 0 || c.livre < 0, 'no primeiro dia não há dias anteriores');
       if (c.livre < 0) { semCota++; assert.deepEqual([c.cota, c.hojeDa, margem], [0, resta, null]); }
-      else { iguais++; assert.equal(c.hojeDa, Math.round(c.livre * d / 30) - (c.total - lancamentos.filter(l => l.ocorrencia_id && !doDia(l.ocorrencia_id)).reduce((s, l) => s + l.valor_centavos, 0)) + c.reservado - contas); }
+      else { iguais++; assert.equal(c.hojeDa, Math.round(c.livre * d / 30) - (c.total - lancamentos.filter(l => l.ocorrencia_id && !doDia(l.ocorrencia_id)).reduce((s, l) => s + l.valor_centavos, 0))); }
       // Uma conta separada que entra pelo previsto não muda o "hoje": nem na véspera, nem no dia, nem depois.
       const semElas = lancamentos.filter(l => { const o = ocorrencias.find(x => x.id === l.ocorrencia_id); return !o || o.no_dia_a_dia || l.valor_centavos !== o.previsto_centavos; });
       assert.equal(contaDaCasa({ mes, hoje, ocorrencias, lancamentos: semElas }).hojeDa, c.hojeDa);
@@ -363,7 +378,7 @@ test('"hoje ainda dá" nunca passa do que resta no mês, em casas sorteadas e em
 test('sem meta não há cota, mas o total continua', () => {
   const c = desenho({ mes: abril(null) });
   assert.deepEqual([c.livre, c.cota, c.hojeDa, c.margem], [null, null, null, null]);
-  assert.deepEqual([c.total, c.reservado, c.comprasHoje, c.aEntrar], [323000, 270000, 9200, 70000]);
+  assert.deepEqual([c.total, c.contas, c.comprasHoje, c.aEntrar], [323000, 270000, 9200, 70000]);
 });
 
 test('depois do fim o dia é o último, e antes do início é zero', () => {
