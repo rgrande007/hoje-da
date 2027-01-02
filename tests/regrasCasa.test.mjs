@@ -249,7 +249,7 @@ const fecha = c => assert.equal(c.margem + c.cota - c.comprasHoje, c.hojeDa);
 test('o mês dos desenhos', () => {
   const c = desenho();
   assert.deepEqual(c, {
-    total: 323000, pago1: 9200, pago2: 313800, dia: 12, dias: 30, contas: 270000, livre: 330000,
+    total: 323000, pago1: 9200, pago2: 313800, dia: 12, dias: 30, contados: 12, contas: 270000, livre: 330000,
     cota: 11000, hojeDa: 9000, margem: 7200, comprasHoje: 9200, aEntrar: 70000,
   });
   fecha(c);

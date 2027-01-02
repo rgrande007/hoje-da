@@ -32,7 +32,8 @@ export function vemNoRetrato(meses, mes) {
 // ─── Um mês, na visão de quem olha ──────────────────────────────────────────
 // `listas`: `{ lancamentos, ocorrencias }` do mês, ou `null` enquanto não chegam: fechado, as somas guardadas bastam para o acerto.
 // `quem`: 1 passa para 2, 2 passa para 1, ou `null`. Sem saber quem é quem, só o total: nunca um acerto errado.
-export function visaoDoMesDaCasa({ mes, membros, eu, hoje, listas, transferencias }) {
+// `casa`: com ela, o mês em que a Casa começou só conta os dias desde o começo (ver `contaDaCasa`).
+export function visaoDoMesDaCasa({ mes, membros, eu, hoje, listas, transferencias, casa = null }) {
   const completo = { ...mes, ...pessoasDoMes(mes, membros) };
   const doMes = lista => (lista ?? []).filter(x => x.mes_id === mes.id);
   const lancamentos = doMes(listas?.lancamentos), ocorrencias = doMes(listas?.ocorrencias);
@@ -40,7 +41,7 @@ export function visaoDoMesDaCasa({ mes, membros, eu, hoje, listas, transferencia
   const outra = (lado === 1 ? completo.pessoa_2 : lado === 2 ? completo.pessoa_1 : null) ?? null;
   const base = { mes: completo, lado, outra, lancamentos, ocorrencias, acontece: hoje >= mes.inicio && hoje <= mes.fim };
   try {
-    const conta = contaDaCasa({ mes: completo, hoje, ocorrencias, lancamentos });
+    const conta = contaDaCasa({ mes: completo, hoje, ocorrencias, lancamentos, desde: casa?.criado_em ? diaDeBrasilia(casa.criado_em) : null });
     if (mes.estado !== 'aberto') Object.assign(conta, { pago1: mes.pago_1_centavos ?? 0, pago2: mes.pago_2_centavos ?? 0, total: (mes.pago_1_centavos ?? 0) + (mes.pago_2_centavos ?? 0) });
     if (!lado) return { ...base, conta, frase: null, quem: null };
     const semAcerto = mes.escolha === 'sem_acerto';
@@ -82,7 +83,7 @@ export function linhasDeHoje({ hojeDa, livre, cota, margem, comprasHoje }, marge
 
 // A conta inteira, da meta até o "Hoje ainda dá", para a janela que abre no número. `acao`: o que a linha abre para mudar.
 export function contaInteira({ conta, mes }) {
-  const { livre, cota, contas, dia, dias, comprasHoje, hojeDa } = conta, nome = nomeDoMes(mes).toLowerCase();
+  const { livre, cota, contas, dias, comprasHoje, hojeDa, contados = conta.dia } = conta, nome = nomeDoMes(mes).toLowerCase();
   if (hojeDa == null) return null;
   const teveCompra = comprasHoje !== 0 || conta.total !== 0;
   return {
@@ -92,7 +93,7 @@ export function contaInteira({ conta, mes }) {
       livre < 0 ? { id: 'acima', rotulo: 'As contas passam da meta', valor: livre, forte: true } : { id: 'livre', rotulo: 'Fica para as compras', valor: livre, forte: true },
       ...(livre < 0 ? [] : [{ id: 'cota', rotulo: `Por dia, em ${dias} dias`, valor: cota, forte: true }]),
     ],
-    hoje: linhasDeHoje(conta).map(l => (l.id === 'margem' ? { ...l, apoio: `${dia === 2 ? 'A cota de ontem' : `As cotas de ${dia - 1} dias`}, menos as compras até ontem` }
+    hoje: linhasDeHoje(conta).map(l => (l.id === 'margem' ? { ...l, apoio: `${contados === 2 ? 'A cota de ontem' : `As cotas de ${contados - 1} dias`}, menos as compras até ontem` }
       : l.id === 'compras' && teveCompra ? { ...l, acao: 'Ver os lançamentos' } : l)),
   };
 }

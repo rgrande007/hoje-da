@@ -2,11 +2,11 @@
 // Uma ação só aparece quando quem abre a tela a entrega: nenhum botão fica sem efeito.
 import React from 'react';
 import {
-  BotaoDeJanela, Card, EtiquetaDeEstado, FaixaDaFolha, getCat, Icone, LARGURA_DA_SETA, LINK_DE_CARTAO, NumeroGrande, NumeroQueAbre, porcentagensDosGrupos, SO_PARA_LEITOR, TituloNoPapel,
+  BotaoDeJanela, Card, EtiquetaDeEstado, FaixaDaFolha, getCat, Icone, LARGURA_DA_SETA, LINK_DE_CARTAO, NumeroGrande, NumeroQueAbre, PlanejadoAVista, porcentagensDosGrupos, SO_PARA_LEITOR, TituloNoPapel,
   semFoco, useLayout, VALOR_EM_COLUNA,
 } from '../base.jsx';
 import {
-  arcoDaMeta, aVistaDe, cabecalhoDoMes, contasDoMes, linhaDaConta, linhasDoAcerto, nomeDoMes, nomesDaCasa, parceladasDoMes, peDoFechamento, reais, textoDaResposta, textosDaMeta, textosDeHoje,
+  arcoDaMeta, aVistaDe, cabecalhoDoMes, contasDoMes, linhaDaConta, linhasDoAcerto, nomeDoMes, nomesDaCasa, parceladasDoMes, peDoFechamento, planejadoDoMes, reais, textoDaResposta, textosDaMeta, textosDeHoje,
   todoMes, validadeDoConvite,
 } from '../dados/regrasCasa.js';
 import { T } from '../tokens.js';
@@ -55,7 +55,7 @@ function useListas(retrato, mes, lerMes) {
 // `retrato`: já com o que espera envio (`retratoComFila`). `mesId`: o escolhido, ou nulo para o de agora.
 export function MesDaCasa({
   situacao, retrato, hoje, agora, pessoas, uid, direita, mesId, onMes, contaAberta, onConta, executar, descartar, lerMes, onAvisar, onAjustes, onConvidar,
-  onLancar, onConferir, onContas, onAbrirConta, onAdicionar, onPreencher, onEscolherMes, onCorrigir, onEditar, onExcluir,
+  onLancar, onConferir, onContas, onAbrirConta, onAdicionar, onPreencher, onEscolherMes, onCorrigir, onEditar, onExcluir, onPlanejar,
 }) {
   const { formato, largura, altura, baixo } = useLayout();
   const mes = mesNaTela(retrato.meses, mesId, hoje);
@@ -71,7 +71,7 @@ export function MesDaCasa({
   const { membros } = retrato;
   const sozinho = pessoas.length < 2;
   const nome = nomeDoMes(mes);
-  const visao = visaoDoMesDaCasa({ mes, membros, eu: uid, hoje, listas, transferencias: retrato.transferencias });
+  const visao = visaoDoMesDaCasa({ mes, membros, eu: uid, hoje, listas, transferencias: retrato.transferencias, casa: retrato.casa });
   const { conta, acontece } = visao;
   const quem = id => acharPessoa(id, { pessoas, membros, eu: uid });
   const lancamentos = maisNovosAntes(visao.lancamentos);
@@ -179,7 +179,8 @@ export function MesDaCasa({
         vizinhos={vizinhos(retrato.meses, mes.id)} onMes={onMes} onEscolherMes={onEscolherMes} onAjustes={onAjustes} onConvidar={onConvidar} onConferir={onConferir}
         onConta={() => onConta(true)} onLancar={onLancar} />
     ),
-    meta: <CartaoDaMeta refDoCartao={refs.meta} cresce={arranjo?.arco} visao={visao} nome={nome} sozinho={sozinho} quem={quem} onAjustes={onAjustes} />,
+    meta: <CartaoDaMeta refDoCartao={refs.meta} cresce={arranjo?.arco} visao={visao} nome={nome} sozinho={sozinho} quem={quem} onAjustes={onAjustes}
+      planejadas={planejadoDoMes({ lancamentos: visao.lancamentos, mes, casa: retrato.casa, conhece: id => getCat(id).id === id }).map(c => ({ ...c, gasto: c.gasto / 100, planejado: c.planejado / 100 }))} emLinha={!celular} onPlanejar={onPlanejar} />,
     contas: contas && (
       <div ref={refs.contas} style={{ display: 'flex', flexDirection: 'column', gap: celular ? 16 : 24 }}>
         <CartaoTodoMes {...mensais} {...{ nome, hoje, quem, conectado, onPreencher, onAbrirConta }} altura={alturaDaLinha.contas} aVista={arranjo ? arranjo.contas : linhasDasContas} onContas={onContas && (() => onContas(mes.id))} onAdicionar={acontece ? onAdicionar : undefined} />
@@ -442,7 +443,7 @@ function Arco({ partes }) {
   );
 }
 
-function CartaoDaMeta({ refDoCartao, cresce = 0, visao, nome, sozinho, quem, onAjustes }) {
+function CartaoDaMeta({ refDoCartao, cresce = 0, visao, nome, sozinho, quem, onAjustes, planejadas = [], emLinha = false, onPlanejar }) {
   const { mes, conta, acontece } = visao;
   const meta = mes.meta_centavos;
   const textos = textosDaMeta({ total: conta.total, meta, sozinho });
@@ -487,6 +488,8 @@ function CartaoDaMeta({ refDoCartao, cresce = 0, visao, nome, sozinho, quem, onA
             </div>
           </div>
         )}
+        {/* O mesmo bloco do "Hoje", no mesmo lugar: o pé do resumo. Só no mês que está acontecendo, que é o que se planeja */}
+        {onPlanejar && acontece && <PlanejadoAVista categorias={planejadas} exemplo="mercado ou luz" rotulo="Planejar a Casa" emLinha={emLinha} onPlanejar={onPlanejar} style={{ marginTop: 16, paddingTop: 12, borderTop: T.border }} />}
       </Card>
     </div>
   );

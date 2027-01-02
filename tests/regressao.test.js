@@ -10,7 +10,7 @@ const { SCRIPT, carregar, criarLocalStorage, dateFixa } = require('./extrair');
 
 const NOMES = ['T', 'SK', 'SK_LEGACY', 'fmt', 'fmtDateKey', 'diaDoApp', 'hojeDoApp', 'inicioDoCiclo', 'textoDoDiaDoCiclo', 'comLancamentosDepoisDoFim', 'pedacosDoUso', 'novoId', 'parseValorBR', 'dataLancamentoISO', 'dataEditadaISO',
   'temHoraReal', 'podeIniciarCiclo', 'DIAS_ENTRE_BACKUPS', 'deveLembrarBackup', 'sanitizeState', 'lerSalvo', 'loadState', 'lerCopiaAntiga', 'saveState', 'arquivarCiclo', 'calcStats', 'projecaoMargem', 'usoDoCiclo', 'contaDoDia', 'textosDaConta', 'comAlfa', 'TEMPO_AVISO_COM_ACAO',
-  'DO_MES_DA_CASA', 'DA_CASA', 'ABAS_COM_AREA', 'abaAoAbrir', 'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'preferenciasDe', 'GRUPOS', 'emCentavos', 'grupoDaCategoria', 'planoDoEstado', 'totalDoPlano', 'mudancasDoPlano', 'aplicarPlano', 'contaDoPlanejado', 'textoDoPlanejado', 'gastosPorGrupo', 'porcentagensDosGrupos', 'planejadoDigitado', 'LIMITE_DO_PLANEJADO', 'cedoParaComparar', 'avisoDoPlanejado', 'categoriaMaisApertada', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'mesmoCiclo', 'estadoRestaurado', 'saidaDoFormulario', 'ORDEM_DE_FECHAR', 'destinoDoVoltar', 'podeRecarregar', 'aposVoltar', 'niveisAbertos', 'ajusteDoHistorico', 'passosDaPessoa',
+  'DO_MES_DA_CASA', 'DA_CASA', 'ABAS_COM_AREA', 'abaAoAbrir', 'aplicarEdicao', 'exclusaoComDesfazer', 'podeTrocarEstado', 'preferenciasDe', 'GRUPOS', 'emCentavos', 'grupoDaCategoria', 'planoDoEstado', 'totalDoPlano', 'mudancasDoPlano', 'aplicarPlano', 'contaDoPlanejado', 'textoDoPlanejado', 'gastosPorGrupo', 'porcentagensDosGrupos', 'planejadoDigitado', 'LIMITE_DO_PLANEJADO', 'cedoParaComparar', 'avisoDoPlanejado', 'planejadoDoCiclo', 'planejadoAVista', 'estadoNovoCiclo', 'estadoIniciado', 'estadoAoCancelar', 'mesmoCiclo', 'estadoRestaurado', 'saidaDoFormulario', 'ORDEM_DE_FECHAR', 'destinoDoVoltar', 'podeRecarregar', 'aposVoltar', 'niveisAbertos', 'ajusteDoHistorico', 'passosDaPessoa',
   'DO_MES_DA_CASA', 'DA_CASA', 'ABAS_COM_AREA', 'aplicarTecla', 'focoDoElemento', 'teclaDoValor', 'COR_DE_TEXTO', 'textoCor', 'corDoDinheiro', 'corDoSaldo', 'comSinal', 'semMais', 'ETIQUETAS', 'tamanhoDoNumeroGrande', 'parteQueCabe', 'trocarParte', 'cantosDaParte', 'parcelasDoResultado', 'maioresGastos', 'rotulosAoLado', 'decidirLayout', 'TELAS_EM_COLUNAS', 'TELAS_EM_DUAS_PARTES', 'emDuasPartes', 'larguraDoConteudo', 'avatarDaPessoa', 'escalaDaSemana', 'pontosDoAcumulado', 'desenhoDoCiclo', 'temPrevisao', 'colunaDoDia', 'TOPO_DO_PAINEL', 'linhasDoPainel', 'larguraDaGrade', 'valorDigitado', 'valorDeTexto', 'valorColado', 'entrouDeUmaVez', 'CATS', 'getCat', 'gastosPorCategoria', 'gastosPorDia', 'eixoDosDias', 'rotulosDasLinhas', 'janelaDoCiclo', 'lancamentosDoCiclo', 'porcentagem', 'diaNoPonto', 'lugarDoValor', 'getPlanRhythmStatus', 'fimDoCiclo', 'textosDoFechamento',
   'somarDias', 'diasEntre', 'ultimoDiaDoCiclo', 'periodoSugerido', 'periodoDoAtalho', 'quantosFicamFora', 'duracaoDoCiclo', 'contaDoFechamento', 'conclusaoDosGrupos', 'conclusaoDosDias', 'planejadoDoFechamento', 'conclusaoDoPlanejado', 'linhasNaColuna', 'destaquesDoFechamento', 'cicloAnteriorResumido', 'verboDoResultado', 'temGastoForaDosDias', 'notaDosDiasQueFaltam', 'categoriasDoFechamento', 'semGastoNoCiclo',
   'textoDosDiasFora', 'valorSugerido', 'gastosDoArquivado', 'getStatusDiario', 'fraseDoDia', 'avisoDeSucesso', 'linhaDaVolta', 'semAcento', 'combinaComBusca', 'somaDaLista', 'contar', 'textoDaSoma', 'semanaDoCiclo', 'valoresAcimaDaBarra', 'larguraDaDescricao', 'descricaoNaTabelaLarga', 'parteDaBarra', 'diaCurto', 'passouDaCota', 'resumoDoDia', 'textoDoResumo', 'resumoCurto', 'textoDosDiasRestantes',
@@ -1782,7 +1782,7 @@ test('Hoje no computador: colunas, conta aberta e gráfico novo', () => {
   const { larguraDoConteudo } = app();
   assert.deepEqual([larguraDoConteudo('largo', 'painel'), larguraDoConteudo('trilho', 'painel'), larguraDoConteudo('celular', 'painel')], [1768, null, 560]);
   const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
-  for (const t of ["{formato === 'celular' ? 'Hoje Dá' : 'Hoje'}</h1>", "{formato !== 'celular' && !naoComecou && <GraficoDoCiclo ", '<LinhasDaConta ', 'useLayout()', "larguraDoConteudo(formato, 'painel')"]) assert.ok(painel.includes(t), t);
+  for (const t of ["{formato === 'celular' ? 'Hoje Dá' : 'Hoje'}</h1>", "const comGrafico = formato !== 'celular' && !naoComecou;", '{comGrafico && <GraficoDoCiclo ', '<LinhasDaConta ', 'useLayout()', "larguraDoConteudo(formato, 'painel')"]) assert.ok(painel.includes(t), t);
   const grafico = componente('GraficoDoCiclo');
   for (const t of ['pontosDoAcumulado(state, stats)', 'role="img"', 'aria-label="Gasto acumulado no ciclo comparado com o planejado"', 'Gasto real', 'Planejado', 'No ritmo atual']) assert.ok(grafico.includes(t), t);
   assert.doesNotMatch(grafico, /T\.(green|yellow|red)/);
@@ -3633,7 +3633,8 @@ test('janela "Planejar": pergunta antes de perder o que mudou, grava antes de fe
   const salvar = corpoDe('function handleSalvarPlano(', 'const aberto = {');
   assert.ok(salvar.indexOf('if (!persistir(') < salvar.indexOf('update(') && salvar.indexOf('update(') < salvar.indexOf('fecharPlanejar()'));
   assert.match(corpoDe('function abrirPlanejar(', 'function fecharPlanejar('), /if \(bloqueadoSemInternet\(\) \|\| contaNaoConferida\(\)\) return;/);
-  assert.ok(SCRIPT.includes("{ label: 'Planejar', sub: 'Quanto gastar em cada categoria'"));
+  // No menu: "Planejar" para quem usa só; com a Casa, os dois pelo nome, para ninguém achar que só existe o do Meu
+  for (const t of ["{ label: comCasa && temCasa ? 'Planejar o meu' : 'Planejar', sub: comCasa && temCasa ? 'Quanto gastar em cada categoria, só nos seus gastos' : 'Quanto gastar em cada categoria'", "...(comCasa && temCasa ? [{ label: 'Planejar a Casa', sub: 'Quanto gastar em cada categoria da casa', icone: 'alvo', action: () => { setShowMenu(false); setShowPlanejarCasa(true); }", "titulo = 'Planejar por categoria'", 'O que você anota fica guardado nesta conta.']) assert.ok(SCRIPT.includes(t), t);
 });
 
 test('planejado por categoria: a conta em centavos e o texto, sem julgar', () => {
@@ -3748,16 +3749,61 @@ test('lançar gasto: a linha do planejado já conta o valor, não conta duas vez
   assert.doesNotMatch(tela, /Essencial|Desejos/);
 });
 
-test('Resumo do ciclo: só a categoria mais apertada, a partir de 80% do planejado, e leva à Análise', () => {
-  const { categoriaMaisApertada } = app({ Date: dateFixa('2026-12-20T15:00:00.000Z') });
-  const com = (gastos, planejadoCategorias, extra) => categoriaMaisApertada({ ...estadoCom(1500), ...extra, planejadoCategorias, transacoes: Object.entries(gastos).map(([categoria, valor]) => ({ id: categoria, tipo: 'gasto', valor, categoria, data: '2026-12-10T15:00:00.000Z' })) })?.id ?? null;
-  assert.equal(com({ comer_fora: 79.99 }, { comer_fora: 100 }), null);
-  assert.equal(com({ comer_fora: 80 }, { comer_fora: 100 }), 'comer_fora');
-  assert.equal(com({ comer_fora: 90, lazer: 60, pets: 500 }, { comer_fora: 100, lazer: 50 }), 'lazer');
-  assert.equal(com({ comer_fora: 90 }, undefined), null);
-  assert.equal(com({ comer_fora: 90 }, { comer_fora: 100 }, { diasDoMes: 15 }), null); // encerrado
+// Revisão de uso (jan/2027): "Planejar" era difícil de achar. O bloco fica sempre no resumo, com o mesmo nome em "Hoje" e na aba Casa.
+test('Planejado por categoria: sempre à vista no Resumo do ciclo, as mais perto do planejado primeiro', () => {
+  const { planejadoDoCiclo, planejadoAVista } = app({ Date: dateFixa('2026-12-20T15:00:00.000Z') });
+  exige(planejadoDoCiclo, 'planejadoDoCiclo');
+  exige(planejadoAVista, 'planejadoAVista');
+  const estado = (gastos, planejadoCategorias, data = '2026-12-10T15:00:00.000Z') => ({ ...estadoCom(1500), planejadoCategorias, transacoes: Object.entries(gastos).map(([categoria, valor]) => ({ id: categoria, tipo: 'gasto', valor, categoria, data })) });
+  const aVista = (gastos, plano, limite) => { const r = planejadoAVista(planejadoDoCiclo(estado(gastos, plano)), limite); return [r.linhas.map(c => c.id).join(), r.mais]; };
+  assert.deepEqual(aVista({ comer_fora: 10 }, undefined), ['', 0]); // nada planejado: o bloco diz para que serve
+  assert.deepEqual(aVista({}, { lazer: 50 }), ['lazer', 0]); // primeiro dia, sem gasto: o planejado já aparece
+  assert.deepEqual(aVista({ comer_fora: 90, lazer: 60, pets: 500 }, { comer_fora: 100, lazer: 50, transporte: 80 }), ['lazer,comer_fora,transporte', 0]);
+  assert.deepEqual(aVista({ comer_fora: 90 }, { comer_fora: 100, lazer: 50, transporte: 80, pets: 10 }), ['comer_fora,transporte,lazer,pets', 0]); // nunca uma linha só escondida
+  assert.deepEqual(aVista({ comer_fora: 90 }, { comer_fora: 100, lazer: 50, transporte: 80, pets: 10, saude: 5 }), ['comer_fora,transporte,lazer', 2]);
+  assert.deepEqual(aVista({ comer_fora: 90 }, { comer_fora: 100, lazer: 50 }, 1), ['comer_fora,lazer', 0]);
+  assert.deepEqual(aVista({}, { lazer: 0, antiga: 30 }), ['', 0]); // zerado, ou de uma categoria que o app não conhece: fica guardado e não aparece
+  const linha = planejadoAVista(planejadoDoCiclo(estado({ comer_fora: 90.5 }, { comer_fora: 100 }))).linhas[0];
+  assert.deepEqual([linha.gasto, linha.planejado, linha.conta.resta, linha.conta.acima], [90.5, 100, 9.5, 0]);
+  assert.equal(planejadoDoCiclo(estado({ comer_fora: 90 }, { comer_fora: 100 }, '2026-11-20T15:00:00.000Z'))[0].gasto, 0); // fora do ciclo não conta
+  // No painel: sempre, menos com o ciclo encerrado; no computador, uma linha só, no lugar da barra que o gráfico já desenha
   const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
-  assert.match(painel, /\{apertada && \(\s*<button onClick=\{onAnalise\}/);
+  assert.ok(painel.includes('{onPlanejar && !encerrado && <PlanejadoAVista categorias={planejadoDoCiclo(state)} exemplo="lazer ou transporte" emLinha={formato !== \'celular\'} onPlanejar={onPlanejar} />}'));
+  assert.ok(painel.includes('{comGrafico ? <span style={SO_PARA_LEITOR}>{Math.round(pct)}% do ciclo já foi gasto.</span> : ('));
+  assert.ok(SCRIPT.includes('onPlanejar={abrirPlanejar} lembrarBackup='));
+  // O mesmo bloco e o mesmo nome na aba Casa, com a janela da Casa
+  const bloco = componente('PlanejadoAVista');
+  for (const t of ['aria-label="Planejado por categoria"', '>Planejado por categoria</h3>', '>Planejar</button>', 'Quer um limite para {exemplo}? Ponha um valor e veja aqui quanto ainda dá.', 'textoDoPlanejado(']) assert.ok(bloco.includes(t), t);
+  assert.doesNotMatch(bloco, /reduz|cuidado|aten[çc][ãa]o/i); // descreve, não manda
+  const casa = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/casa/MesDaCasa.jsx'), 'utf8');
+  assert.ok(casa.includes('{onPlanejar && acontece && <PlanejadoAVista categorias={planejadas} exemplo="mercado ou luz" rotulo="Planejar a Casa"'));
+  assert.ok(SCRIPT.includes('onConvidar={abrirConvite} onPlanejar={() => setShowPlanejarCasa(true)}'));
+});
+
+// Revisão de uso (jan/2027), ajustes pequenos: o que as pessoas simuladas estranharam, uma linha por caso.
+test('revisão de uso: textos e pequenos desvios que faziam as pessoas hesitar', () => {
+  const fs = require('node:fs'), path = require('node:path'), casa = nome => fs.readFileSync(path.join(__dirname, '../src/casa', nome), 'utf8');
+  // Primeiro ciclo: sem "gastos variáveis", "investimentos" nem "contas fixas", e a cota explicada onde aparece
+  const config = componente('TelaConfig');
+  for (const t of ['Quanto você pode gastar no dia a dia, até o fim do ciclo.', 'o que você recebe, menos o que já tem destino: aluguel, contas e o que vai guardar.', 'Esse valor, dividido pelos dias do ciclo, vira a sua cota: quanto dá para gastar por dia.']) assert.ok(config.includes(t), t);
+  assert.doesNotMatch(config, /gastos variáveis|investimentos|contas fixas|valor planejado/);
+  // As boas-vindas rolam com a letra grande: a tela seguinte começa do alto
+  assert.ok(SCRIPT.includes('}, [fundo ?? tela, paginaDaCasa, mesAberto, area, onboardingVisto]);'));
+  // Novo ciclo: "do zero" é só o do menu, que apaga tudo; aqui o ciclo fica guardado
+  const novo = componente('DialogReiniciar');
+  for (const t of ["saldoPos ? 'Começar sem esse saldo' : 'Começar sem essa dívida'", 'Este ciclo fica guardado no Histórico, com tudo o que você anotou.']) assert.ok(novo.includes(t), t);
+  assert.doesNotMatch(novo, /Começar do zero|será encerrado/);
+  // Com a Casa, "Hoje" diz que o número é só da pessoa, sem crescer: na mesma linha do mês
+  const painel = corpoDe('function TelaPainel(', 'function TelaEntrada(');
+  assert.ok(painel.includes("{soSeu && <span style={{ whiteSpace: 'nowrap' }}> · ") && painel.includes('<Icone nome="cadeado" tamanho={16} />Só você vê'));
+  assert.ok(SCRIPT.includes('<TelaPainel state={state} uid={uid} soSeu={comCasa && temCasa} '));
+  // Depois de lançar, o Histórico e a Análise abrem do lado em que o gasto ficou
+  assert.ok(casa('TelaLancar.jsx').includes('onSalvou?.(area);'));
+  assert.ok(SCRIPT.includes("onSalvou={lado => setAreaDasAbas(lado === 'casa' ? 'casa' : 'meu')}"));
+  // Conta da Casa: o caminho para tirar só de um mês não se chama mais "Encerrar"
+  assert.ok(casa('Contas.jsx').includes('>Tirar do mês ou encerrar</button>'));
+  // Ajustes da Casa levam ao planejado da Casa, sem perder o que estava sendo mudado
+  assert.ok(casa('AjustesDaCasa.jsx').includes("onClick={mudou ? () => setSaindo(true) : onPlanejar} style={{ ...LINK_DE_CARTAO, margin: 0 }}>Planejar a Casa</button>"));
 });
 
 // ── Visual novo, Task 20: fechamento com uma mensagem só ───────────────────

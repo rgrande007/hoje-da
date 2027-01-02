@@ -108,7 +108,9 @@ const diaDoLancamento = l => l.dia ?? diaDeBrasilia(l.data);
 const valorDe = l => l.valor_centavos;
 const jaEntrou = (livre, dia, dias) => Math.round(livre * dia / dias); // as cotas do 1º dia até este
 
-export function contaDaCasa({ mes, hoje, ...listas }) {
+// `desde` (opcional): o dia em que a Casa começou. Quando cai dentro deste mês, os dias de antes não têm cota: a Casa não existia,
+// e ninguém anotou o que se gastou neles. Sem isso, a Casa criada no dia 20 mostrava 20 cotas como dinheiro do primeiro dia.
+export function contaDaCasa({ mes, hoje, desde = null, ...listas }) {
   const doMes = item => item.mes_id == null || mes.id == null || item.mes_id === mes.id;
   const ocorrencias = listas.ocorrencias.filter(doMes);
   const lancamentos = listas.lancamentos.filter(doMes);
@@ -137,13 +139,19 @@ export function contaDaCasa({ mes, hoje, ...listas }) {
   const compras = somar(doDiaADia, valorDe);
   const comprasHoje = somar(doDiaADia.filter(l => diaDoLancamento(l) === hoje), valorDe);
 
-  const comum = { total, pago1, pago2, dia, dias, contas, comprasHoje, aEntrar };
+  // Os dias que têm cota, até hoje. Uma compra anotada com data de antes do começo puxa a contagem para o dia dela:
+  // o que se gastou ali tem a cota dali.
+  const comeca = desde && desde > mes.inicio && desde <= mes.fim
+    ? [desde, ...doDiaADia.map(diaDoLancamento).filter(d => d >= mes.inicio && d <= mes.fim)].sort()[0] : mes.inicio;
+  const contados = Math.max(0, dia - (numeroDoDia(comeca) - numeroDoDia(mes.inicio)));
+
+  const comum = { total, pago1, pago2, dia, dias, contados, contas, comprasHoje, aEntrar };
   const meta = mes.meta_centavos;
   if (meta == null) return { ...comum, livre: null, cota: null, hojeDa: null, margem: null };
   const livre = meta - contas;
   // Contas acima da meta: não há cota por dia, e o "hoje" é o que resta no mês inteiro.
   const cota = livre < 0 ? 0 : Math.round(livre / dias);
-  const hojeDa = (livre < 0 ? livre : jaEntrou(livre, dia, dias)) - compras + 0;
+  const hojeDa = (livre < 0 ? livre : jaEntrou(livre, contados, dias)) - compras + 0;
   return { ...comum, livre, cota, hojeDa, margem: hojeDa - cota + comprasHoje };
 }
 
@@ -310,7 +318,7 @@ export function estadoDoDiaDaCasa({ hojeDa, cota }) {
 // O alto da folha. `margem` é a da faixa amarela, ou `null` sem ela. Fora do mês não há "hoje": devolve `null`.
 export function textosDeHoje({ conta, mes, hoje, sozinho = false }) {
   if (hoje < mes.inicio || hoje > mes.fim) return null;
-  const { hojeDa, cota, livre, dia, dias } = conta;
+  const { hojeDa, cota, livre, dia, dias, contados = dia } = conta;
   const comum = { etiqueta: estadoDoDiaDaCasa(conta), dia: `Dia ${dia} de ${dias}`, margem: null };
   if (hojeDa == null) {
     return { ...comum, rotulo: 'Total até hoje', valor: conta.total, frase: 'Com uma meta, aparece aqui quanto ainda dá hoje.', acao: 'Definir meta' };
@@ -321,7 +329,7 @@ export function textosDeHoje({ conta, mes, hoje, sozinho = false }) {
   else if (cota <= 0) frase = `As contas do mês já usam ${livre ? 'quase toda a meta' : 'a meta inteira'}.`;
   else if (hojeDa < 0 && ultimo) frase = `Amanhã começa ${proximoNome(mes)}, com a cota nova.`;
   else if (hojeDa < 0) {
-    const amanha = hojeDa + jaEntrou(livre, dia + 1, dias) - jaEntrou(livre, dia, dias);
+    const amanha = hojeDa + jaEntrou(livre, contados + 1, dias) - jaEntrou(livre, contados, dias);
     frase = `Amanhã entra a cota de ${reais(cota)}, e ${amanha > 0 ? `volta a dar ${reais(amanha)}`
       : amanha === 0 ? 'a diferença zera' : `a diferença ${amanha > hojeDa ? 'cai para' : amanha === hojeDa ? 'continua em' : 'sobe para'} ${reais(-amanha)}`}.`;
   } else if (ultimo) frase = `Último dia de ${nomeMinusculo(mes)}.`;
@@ -875,6 +883,14 @@ export function mesesDaCasa({ retrato, hoje, eu }) {
 // O planejado e os grupos que valem num mês: os da época, no fechado; os de agora, no aberto. Em centavos.
 export const planoDoMes = ({ mes, casa }) => (mes.estado === 'aberto' ? { planejado: casa.planejado_categorias ?? {}, grupos: casa.grupos_categorias ?? {} }
   : { planejado: mes.planejado_categorias ?? {}, grupos: mes.grupos_categorias ?? {} });
+
+// O planejado de cada categoria contra o que já foi lançado nela no mês, para o bloco "Planejado por categoria" da aba Casa.
+// Em centavos. `conhece`: a categoria existe no app; a que ele não conhece continua guardada e não aparece.
+export function planejadoDoMes({ lancamentos, mes, casa, conhece = () => true }) {
+  const { planejado } = planoDoMes({ mes, casa });
+  return Object.keys(planejado).filter(id => planejado[id] > 0 && conhece(id))
+    .map(id => ({ id, gasto: somar(lancamentos.filter(l => l.categoria === id), valorDe), planejado: planejado[id] }));
+}
 
 // O que mandar a `casa_planejar`. `plano` e `salvo`: { categoria: { valor, grupo } }; `padrao(id)`, o grupo de início, que não se
 // guarda. `enviado`: um pedido sem resposta, que pode ter chegado: as categorias dele vão de novo, com o valor de agora.

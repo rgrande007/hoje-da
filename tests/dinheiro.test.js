@@ -211,7 +211,7 @@ test('antes de começar, o ciclo não dá cota nem margem, e o que é lançado f
 test('antes de começar, as telas dizem quando começa e não mostram o que depende de um dia', () => {
   const painel = componente('TelaPainel'), analise = componente('TelaAnalise');
   assert.ok(painel.includes('const semDia = encerrado || naoComecou;'));
-  for (const t of ["naoComecou ? 'O ciclo começa em' : encerrado", '{!semDia && (\n          <div', '{contaAberta && !semDia && (', 'const lancados = lancamentosDoCiclo(state).filter(', "const semGrafico = naoComecou || (encerrado && !(stats.totalGastos > 0))", "semGrafico ? ['resumo', 'lista']", '!naoComecou && <GraficoDoCiclo']) assert.ok(painel.includes(t), t);
+  for (const t of ["naoComecou ? 'O ciclo começa em' : encerrado", '{!semDia && (\n          <div', '{contaAberta && !semDia && (', 'const lancados = lancamentosDoCiclo(state).filter(', "const semGrafico = naoComecou || (encerrado && !(stats.totalGastos > 0))", "semGrafico ? ['resumo', 'lista']", "const comGrafico = formato !== 'celular' && !naoComecou;", '{comGrafico && <GraficoDoCiclo ']) assert.ok(painel.includes(t), t);
   assert.ok(analise.includes('const proximosDias = !encerrado && !naoComecou && ') && analise.includes('const porDia = !naoComecou && totalCat > 0 && <GraficoPorDia '));
   assert.equal(SCRIPT.split('Dia {stats.diaAtual} de').length, 1); // só por textoDoDiaDoCiclo
   assert.ok(componente('TelaEntrada').includes('minValue={minDate && minDate <= todayStr ? minDate : undefined}')); // hoje continua permitido

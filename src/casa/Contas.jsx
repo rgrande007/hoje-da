@@ -766,7 +766,7 @@ function ContaDaCasa(props) {
       )}
 
       <EscolhaDePessoa rotulo={parcelada || base.lancamento ? 'Quem paga?' : 'Quem costuma pagar?'} todas={pessoas.todas} valor={v.quemPaga} onMudar={id => por({ quemPaga: id })} />
-      {editando && !parado && <div><button type="button" onClick={() => abrir({ ...janela, passo: 'encerrar' })} style={{ ...LINK, padding: 0, color: T.redText }}>Encerrar esta conta</button></div>}
+      {editando && !parado && <div><button type="button" onClick={() => abrir({ ...janela, passo: 'encerrar' })} style={{ ...LINK, padding: 0, color: T.redText }}>Tirar do mês ou encerrar</button></div>}
       </>}
     </div>
   );

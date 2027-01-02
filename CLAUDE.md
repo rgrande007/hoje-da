@@ -124,6 +124,7 @@ valorDiarioBase = valorMensal / diasDoMes
 | `CartaoMovel` | Cartão do painel que muda de lugar no modo "Organizar" |
 | `BalaoDoDia` | O que houve no dia escolhido em "Esta semana" e "Gasto por dia" |
 | `JanelaPlanejar` | Quanto planejar para cada categoria, e o grupo dela (`CampoDoPlanejado` é o valor) |
+| `PlanejadoAVista` | "Planejado por categoria" no pé do resumo, em "Hoje" e na aba Casa; uma linha só no computador |
 | `CalculationBreakdownSheet` | Sheet "Como chegamos aqui" |
 | `TelaEntrada` | Registrar gasto/entrada |
 | `TelaHistorico` | Lançamentos do ciclo e ciclos anteriores: cartões por dia no celular, tabela no computador |
@@ -149,7 +150,7 @@ Identidade "Folha do dia" na constante `T`, em `src/tokens.js` (só literais):
 ## Decisões de UX (nov/2026, aprovadas pelo dono — testes em tests/regressao.test.js protegem)
 - Rótulos em caixa normal ("Disponível hoje"), nunca `textTransform: 'uppercase'`; sem "→" no fim de links/botões.
 - Painel = "Quanto ainda dá hoje?": título no papel, com logo + foto de quem está usando (engrenagem só sem login); a foto abre "Conta e ajustes" (sem slogan; "Editar ciclo" fica nesse menu; com trilho, a foto fica no rodapé dele),
-  folha do dia (cabeçalho com a data e "Dia 12 de 30"), Gastei/Recebi, lembrete de guardar uma cópia, Esta semana, um único "Resumo do ciclo" (ritmo + previsão + barra), últimos lançamentos.
+  folha do dia (cabeçalho com a data e "Dia 12 de 30"), Gastei/Recebi, lembrete de guardar uma cópia, Esta semana, um único "Resumo do ciclo" (ritmo + previsão + barra + planejado por categoria; no computador, o planejado fica no lugar da barra, que o gráfico já desenha), últimos lançamentos.
 - Painel no computador: os mesmos blocos em duas colunas (`trilho`) ou três (`largo`), com "Gastei!"/"Recebi" e a conta aberta (`LinhasDaConta`) dentro do card do dia,
   e editar/apagar em cada um dos últimos lançamentos. No celular, e onde a lista tem menos de 350 px, a linha inteira abre para editar, e excluir fica dentro da edição. A data é a do Histórico ("Ontem, 19:40").
   No `largo` as três colunas (`juntas`) terminam juntas, no pé da janela ou em `tetoDoPainel` (o que a folha do dia enche sem abrir vazios; 700 px com o ciclo encerrado): os dois gráficos crescem com `useAlturaLivre`, e a lista mostra os lançamentos que couberem (`linhasDoPainel`, no mínimo dez; nove abaixo de 800 px de altura). A altura é mínima, nunca fixa: o que não cabe rola. De 860 px de altura em diante (`alta`: um monitor de 1920×1080 deixa de 900 a 950 para a página), com qualquer quantidade de lançamentos, as linhas da conta vão até 96 px, explicadas quando há lugar, e as da lista até 100. Encerrado, as colunas vão de 700 a 900 px (972 com poucos lançamentos), até onde a lista enche.
@@ -267,9 +268,9 @@ Grupos e planejado por categoria (dez/2026, spec em `docs/superpowers/specs/2026
 - As regras são funções puras que recebem o estado ou uma lista de lançamentos: `grupoDaCategoria`, `contaDoPlanejado`, `textoDoPlanejado`, `gastosPorGrupo`, `cedoParaComparar`, `avisoDoPlanejado`, `categoriaMaisApertada`, `planoDoEstado`, `aplicarPlano`.
 - Análise, "Para onde foi": uma barra com a parte de cada grupo, com nome e porcentagem escritos; depois os grupos, lado a lado no computador, e "Outros" embaixo. Com planejado, a barra da categoria é gasto ÷ planejado, com o excesso em `T.acento`; sem, é a parte dela no total. A do planejado tem trilho e a marca do limite; a da parte é uma barra solta. As porcentagens dos grupos somam 100 (`porcentagensDosGrupos`). "Outros" é vazado, para não parecer Desejos. Até o 5º dia ou com menos de 5 gastos, só valores e "Ainda é cedo para comparar.". No `largo`, as categorias ficam na coluna maior; no `trilho`, os cartões ocupam a largura toda.
   No fechamento, `porcentagensDoFechamento` também fecha em 100 ("<1%" à parte), `porcentagensDaLista` reparte a de "Outras categorias" quando cabem mais linhas, sem mudar a das quatro maiores, e a categoria sozinha no grupo repete a porcentagem dele, nas duas telas.
-- "Planejar" (no cartão e em "Conta e ajustes") abre `JanelaPlanejar`. Passar do valor do ciclo avisa e deixa salvar; sair com mudança pergunta. `aplicarPlano` grava só o que a pessoa mudou, por cima do que tenha chegado de outro aparelho. Ao abrir, a conta é conferida sem fazer esperar, e o que a pessoa não mexeu acompanha o que chegar, mesmo no campo com o foco: ele só guarda o próprio texto depois que ela digita. Acima de R$ 999.999,99 o campo não muda.
+- "Planejar" (no bloco do resumo, no cartão da Análise e em "Conta e ajustes") abre `JanelaPlanejar`. Com a Casa são dois, cada um pelo nome: o menu tem "Planejar o meu" e "Planejar a Casa", e "Ajustes da Casa" leva ao da Casa (quem procura um limite para o mercado vai primeiro à meta). Passar do valor do ciclo avisa e deixa salvar; sair com mudança pergunta. `aplicarPlano` grava só o que a pessoa mudou, por cima do que tenha chegado de outro aparelho. Ao abrir, a conta é conferida sem fazer esperar, e o que a pessoa não mexeu acompanha o que chegar, mesmo no campo com o foco: ele só guarda o próprio texto depois que ela digita. Acima de R$ 999.999,99 o campo não muda.
 - Lançar gasto: a linha do planejado fica ao lado de "Categoria", já conta o valor digitado e não acrescenta passo. Ela descreve as categorias e o botão para o leitor de tela; passar do planejado é falado uma vez, sem o valor. Fora do ciclo não aparece; o grupo nunca aparece ali.
-- Painel: uma linha no "Resumo do ciclo", só da categoria mais apertada e só a partir de 80% do planejado.
+- Painel e aba Casa: o bloco "Planejado por categoria" (`PlanejadoAVista`) fica sempre no pé do resumo ("Resumo do ciclo" no Hoje, "Janeiro até agora" na Casa), com o mesmo nome e o link "Planejar", também no primeiro dia e sem nada planejado: aí diz para que serve, com a palavra "limite", que é a que as pessoas procuram. As mais perto do planejado vêm primeiro (`planejadoAVista`: até três, nunca uma só escondida; `planejadoDoCiclo` no Meu, `planejadoDoMes` na Casa). No computador é uma linha só (`emLinha`), no lugar da barra do resumo: o painel continua cabendo sem rolar. Encerrado o ciclo, ou em mês da Casa que não é o de agora, não aparece.
 
 Casa, o que vale para toda ela:
 - Banco: migrações 0003 a 0006, coladas de uma vez só com `scripts/montar-ligar-casa.mjs` (entra tudo ou nada) e conferidas com `supabase/ligar-casa/conferir.sql`. Entram antes do app. Enquanto o banco não chega à 0005, o app é o de sempre: sem aba, sem aviso, e a fila do Pessoal segue (`casaRespondeu`, `SEM_FUNCAO`).
@@ -291,6 +292,7 @@ Casa: criar, convidar, aceitar e ajustar:
   O que a outra pessoa muda não tira o foco nem empurra o que se lê: se um aviso muda acima, a rolagem compensa (`medirCartoes`). Lendo a lista, quem fica no lugar é a linha (`queFicaNoLugar`).
   As contas saem da meta pelo que valem agora (`contas`, em `contaDaCasa`): o que veio ou, na que ainda vem, o previsto; a tirada do mês não conta. Quando uma muda, a diferença se reparte pelos dias do mês, e nunca vira dinheiro de um dia só: no primeiro dia não existe "dias anteriores" (um teste barra isso).
   Contas acima da meta (`livre` negativo): não há cota por dia, e "Hoje ainda dá" é o que resta no mês.
+  No mês em que a Casa começa (`casa.criado_em` dentro dele), só contam os dias desde o começo, ou desde a primeira compra anotada com data de antes (`desde` e `contados`, em `contaDaCasa`): criada no dia 20, abre com a cota do dia, não com vinte. A cota por dia e os outros meses não mudam.
   O número grande é um botão (`NumeroQueAbre`, em `base.jsx`), em qualquer tamanho de tela: abre "Como chegamos aqui" com a conta inteira, da meta ao número (`contaInteira`). Nela, a meta abre os ajustes por cima e, ao salvar, a conta nova já está ali; as contas abrem a tela delas; as compras levam à lista desta tela. No Hoje do celular o número abre a conta do dia com o mesmo gesto.
 - Pergunta que apaga: ficar é o botão cheio e recebe o foco ("Continuar aqui", "Manter"); apagar é o de contorno, em vermelho.
 - Voltar: ajustes, convite e "Como chegamos aqui" fecham antes da tela; da Casa volta-se a Hoje ou, sem ciclo, à configuração.
@@ -307,3 +309,12 @@ Casa: lançar, editar e mudar de área (só com a pessoa em uma Casa):
 - Recuperar uma cópia e trazer os dados do aparelho perguntam antes à Casa (`semOsDaCasa`, `casa_quais`): o que já foi para ela fica de fora, e sem resposta nada entra.
 - No celular de 390×844 o formulário novo cabe sem rolar: teclas de 44, `junto` no cabeçalho e no `MoneyInput`. Linha nova ali precisa tirar altura de outra.
 - Na lista da Casa, o lápis e a lixeira só existem de 1340 px em diante, onde cabem na linha; no resto a linha abre a edição. Mês fechado não edita.
+
+Revisão de uso (jan/2027, com pessoas simuladas; testes em tests/regressao.test.js, "revisão de uso"):
+- Primeiro ciclo: sem "gastos variáveis", "investimentos" nem "contas fixas". O valor é "quanto você pode gastar no dia a dia", e a cota é explicada onde aparece.
+- "Novo ciclo": o botão que não leva o saldo é "Começar sem esse saldo" (ou "sem essa dívida"), e a janela diz que o ciclo fica guardado no Histórico. "Do zero" é só "Recomeçar do zero", do menu, que apaga tudo.
+- Com a Casa, o alto do "Hoje" diz "Só você vê", na linha do mês: o "Disponível hoje" não é o da casa.
+- Depois de lançar, o Histórico e a Análise abrem do lado (Meu ou Casa) em que o gasto ficou (`onSalvou`).
+- Conta da Casa: o link é "Tirar do mês ou encerrar"; "Só este mês" não fica atrás de uma palavra que parece definitiva.
+- O menu diz "O que você anota fica guardado nesta conta", para quem tem medo de perder o aparelho.
+- Ao fim das boas-vindas a tela seguinte começa do alto (com letra grande elas rolam).

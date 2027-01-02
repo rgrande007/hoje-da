@@ -1360,6 +1360,64 @@ export function textoDoPlanejado({ resta, acima }, encerrado = false) {
   return encerrado ? `sobraram ${fmt(resta)}` : `ainda dá ${fmt(resta)}`;
 }
 
+// O planejado à vista no resumo, em "Hoje" e na aba Casa: as categorias mais perto do planejado primeiro, até `limite` linhas,
+// e nunca uma linha só escondida. `categorias`: [{ id, gasto, planejado }], em reais; sem planejado, a categoria não entra.
+export function planejadoAVista(categorias, limite = 3) {
+  const todas = categorias.map(c => ({ ...c, conta: contaDoPlanejado(c.gasto, c.planejado) })).filter(c => c.conta)
+    .sort((a, b) => b.conta.uso - a.conta.uso || b.conta.planejado - a.conta.planejado);
+  const aVista = todas.length <= limite + 1 ? todas.length : limite;
+  return { linhas: todas.slice(0, aVista), mais: todas.length - aVista };
+}
+
+// "Planejado por categoria", no pé do cartão de resumo: o mesmo bloco, com o mesmo nome, em "Hoje" e na aba Casa.
+// Sem nada planejado, diz para que serve, com a palavra que as pessoas procuram ("limite"). Só informa: nada aqui muda o número do dia.
+// `emLinha`: no computador, onde a altura é contada, uma linha só: a categoria mais perto do planejado, ou o nome do bloco.
+export function PlanejadoAVista({ categorias, exemplo, encerrado = false, limite = 3, emLinha = false, rotulo = 'Planejar por categoria', onPlanejar, style }) {
+  const { linhas, mais } = planejadoAVista(categorias, limite);
+  if (emLinha) {
+    const [primeira] = linhas, cat = primeira && getCat(primeira.id);
+    return (
+      <section aria-label="Planejado por categoria" style={{ marginTop: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: T.fPeq, lineHeight: '20px', color: T.text, ...style }}>
+        {primeira
+          ? <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><span aria-hidden="true">{cat.emoji} </span><strong style={{ fontWeight: 700 }}>{cat.label}:</strong> {textoDoPlanejado(primeira.conta, encerrado)}{primeira.conta.acima > 0 && ' do planejado'}</span>
+          : <strong style={{ fontWeight: 700 }}>Planejado por categoria</strong>}
+        <button type="button" aria-label={rotulo} onClick={onPlanejar} style={LINK_DE_CARTAO}>Planejar</button>
+      </section>
+    );
+  }
+  return (
+    <section aria-label="Planejado por categoria" style={{ marginTop: 16, paddingTop: 12, borderTop: T.border, ...style }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0 12px' }}>
+        <h3 style={{ fontSize: T.fForte, fontWeight: 800, lineHeight: '20px', color: T.text }}>Planejado por categoria</h3>
+        <button type="button" aria-label={rotulo} onClick={onPlanejar} style={LINK_DE_CARTAO}>Planejar</button>
+      </div>
+      {linhas.length === 0 ? (
+        <p style={{ marginTop: 4, fontSize: T.fPeq, lineHeight: '20px', color: T.textSec }}>Quer um limite para {exemplo}? Ponha um valor e veja aqui quanto ainda dá.</p>
+      ) : (
+        <ul style={{ listStyle: 'none', marginTop: 4 }}>
+          {linhas.map(({ id, conta }) => {
+            const cat = getCat(id), acima = conta.acima > 0;
+            return (
+              <li key={id} style={{ padding: '4px 0' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '0 8px', fontSize: T.fPeq, lineHeight: '20px', color: T.text }}>
+                  <span aria-hidden="true">{cat.emoji}</span>
+                  <span style={{ flex: '1 1 auto', fontWeight: 700 }}>{cat.label}</span>
+                  <span style={{ ...VALOR_EM_COLUNA, fontWeight: acima ? 700 : 400 }}>{textoDoPlanejado(conta, encerrado)}</span>
+                </div>
+                <div aria-hidden="true" className="desenho" style={{ display: 'flex', height: 4, marginTop: 4, borderRadius: T.rPilula, background: T.marcaClara, overflow: 'hidden' }}>
+                  <div className="desenho" style={{ width: `${(acima ? 1 / conta.uso : conta.uso) * 100}%`, background: T.marca }} />
+                  {acima && <div className="desenho" style={{ flex: 1, background: T.acento }} />}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {mais > 0 && <p style={{ marginTop: 4, fontSize: T.fPeq, lineHeight: '20px', color: T.textSec }}>E mais {mais} em “Planejar”.</p>}
+    </section>
+  );
+}
+
 // Os gastos por grupo, na ordem de GRUPOS, cada um com o total e as categorias dele (com gasto, da maior para a menor;
 // depois as que só têm planejado). "Outros" vem no fim, num grupo sem id. Grupo vazio não aparece.
 export function gastosPorGrupo(transacoes, { planejadoCategorias, gruposCategorias } = {}) {

@@ -14,7 +14,7 @@ const soOsAjustes = casa => ({ versao: casa.versao, ...Object.fromEntries(CAMPOS
 
 // `base`: os ajustes como estavam ao abrir, com a versão deles. O banco recusa se outra pessoa mudou depois disso; aí a base
 // passa a ser a nova, e o que esta pessoa mexeu continua no lugar. `fecharRef`: o voltar do aparelho também pergunta.
-export function AjustesDaCasa({ situacao, uid, pessoas, executar, fecharRef, onFechar, onConvidar }) {
+export function AjustesDaCasa({ situacao, uid, pessoas, executar, fecharRef, onFechar, onConvidar, onPlanejar }) {
   const { retrato, diferenca } = situacao;
   const { formato } = useLayout();
   const [base, setBase] = React.useState(() => soOsAjustes(retrato.casa));
@@ -80,6 +80,13 @@ export function AjustesDaCasa({ situacao, uid, pessoas, executar, fecharRef, onF
           <p style={nota}>{TEXTO_DOS_DIAS}</p>
           {mes && <p aria-live="polite" style={{ ...nota, color: T.text, fontWeight: valores.dia_inicio === base.dia_inicio ? 400 : 600 }}>{nomeDoMes(mes)} continua como está. {previaDoProximoMes(mes.fim, valores.dia_inicio)}</p>}
         </div>
+        {/* Quem procura um limite para o mercado vem aqui, pela meta: a meta é do mês inteiro, e o de cada categoria fica em "Planejar a Casa" */}
+        {onPlanejar && (
+          <div style={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '4px 12px', padding: '16px 0 4px', borderTop: T.border }}>
+            <span style={{ fontSize: T.fTexto, lineHeight: 1.4, color: T.text }}>Quer um limite por categoria, como mercado ou luz?</span>
+            <button type="button" onClick={mudou ? () => setSaindo(true) : onPlanejar} style={{ ...LINK_DE_CARTAO, margin: 0 }}>Planejar a Casa</button>
+          </div>
+        )}
         {pessoas.length < 2 && (
           <div style={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '4px 12px', padding: '16px 0 4px', borderTop: T.border }}>
             <span style={{ fontSize: T.fTexto, lineHeight: 1.4, color: T.text }}>{convite ? `Esperando a outra pessoa. ${validadeDoConvite(convite.vence_em)}` : 'Só você está na Casa, por enquanto.'}</span>

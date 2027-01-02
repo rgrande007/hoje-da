@@ -8,7 +8,7 @@ import {
   diaDaLista, diaNoPonto, diaPorExtenso, diasEntre, DICA_DO_BALAO, Dinheiro, eixoDosDias, emCentavos, emDuasPartes, entrouDeUmaVez, escalaDaSemana,
   EtiquetaDeEstado, FaixaDaFolha, Flutua, fmt, fmtDate, fmtDateKey, fmtDateLabel, fmtTime, focoDoElemento, gastosPorCategoria, gastosPorGrupo, getCat,
   getStatusDiario, grupoDaCategoria, GRUPOS, haptic, hojeDoApp, Icone, Janela, LegendaDoGrafico, lerPreferencia, LINK_DE_CARTAO, maioresGastos,
-  MoneyInput, NativeDatePicker, novoId, NumeroGrande, NumeroQueAbre, LARGURA_DA_SETA, parseValorBR, parteDaBarra, passouDaCota, PerguntaDeSaida, porcentagem, porcentagensDosGrupos,
+  MoneyInput, NativeDatePicker, novoId, NumeroGrande, NumeroQueAbre, LARGURA_DA_SETA, parseValorBR, parteDaBarra, passouDaCota, PerguntaDeSaida, PlanejadoAVista, porcentagem, porcentagensDosGrupos,
   ROTULO_DE_CAMPO, rotulosAoLado, rotulosDasLinhas, ScreenHeader, semFoco, semMais, Snackbar, SO_PARA_LEITOR, somaDaLista, somarDias, tamanhoDoNumeroGrande,
   teclaDoValor, temHoraReal, TEMPO_AVISO_COM_ACAO, textoDaSoma, textoDoPlanejado, textoDoResumo, TituloNoPapel, useAlturaLivre, useDiaDoApp,
   useDiaEscolhido, useLarguraNaTela, useLayout, useSegurarSaida, useUmaVez, VALOR_EM_COLUNA, valorDeTexto,
@@ -501,7 +501,7 @@ const SO_VOCE_VE = CASA_LIGADA && <span style={{ display: 'flex', alignItems: 'c
 
 // Quanto planejar para cada categoria, e de que grupo ela é. Tudo opcional, e nada aqui muda o "Disponível hoje".
 // `onSalvar(inicial, plano)` devolve `false` se o aparelho não gravou: a janela fica, com o aviso dentro dela.
-function JanelaPlanejar({ state, voltarRef, titulo = 'Planejar o ciclo', onSalvar, onFechar }) {
+function JanelaPlanejar({ state, voltarRef, titulo = 'Planejar por categoria', onSalvar, onFechar }) {
   const { formato, largura, baixo } = useLayout();
   const computador = formato !== 'celular';
   const duas = largura >= 900;
@@ -734,7 +734,7 @@ function TelaConfig({ emJanela = false, voltarRef, onIniciar, saldoAnterior = 0,
   <div style={cartao}>
     <div style={cabecaDeCartao}>
       <h2 style={tituloDeCartao}>Valor do ciclo</h2>
-      {!emJanela && <div style={{ fontSize: T.fPeq, color: T.textSec, lineHeight: 1.4 }}>Valor disponível para gastos variáveis.</div>}
+      {!emJanela && <div style={{ fontSize: T.fPeq, color: T.textSec, lineHeight: 1.4 }}>Quanto você pode gastar no dia a dia, até o fim do ciclo.</div>}
     </div>
     <div className="campo valor-do-ciclo" onMouseDown={e => { if (e.target !== inputRef.current) { e.preventDefault(); inputRef.current.focus(); } }} style={{
       height: 68, padding: '0 20px', display: 'flex', alignItems: 'center', gap: 8, background: T.card, cursor: 'text',
@@ -768,7 +768,7 @@ function TelaConfig({ emJanela = false, voltarRef, onIniciar, saldoAnterior = 0,
     {/* Só para quem nunca teve ciclo */}
     {!anterior && !temSaldoAnterior && !initialConfig && (
       <p style={{ marginTop: 12, fontSize: T.fPeq, lineHeight: 1.4, color: T.textSec }}>
-        <strong style={{ fontWeight: 700, color: T.text }}>Como chegar nesse valor:</strong> suas entradas do ciclo, menos investimentos e contas fixas.
+        <strong style={{ fontWeight: 700, color: T.text }}>Como chegar nesse valor:</strong> o que você recebe, menos o que já tem destino: aluguel, contas e o que vai guardar.
       </p>
     )}
     {/* Só o total do ciclo anterior fica guardado: quando pode haver saldo levado nele, quem decide é a pessoa.
@@ -936,7 +936,7 @@ function TelaConfig({ emJanela = false, voltarRef, onIniciar, saldoAnterior = 0,
     </Janela>
   );
 
-  const explica = <p style={{ fontSize: T.fTexto, lineHeight: '22px', color: T.secNoFundo }}>O valor planejado dividido pelos dias do ciclo vira a sua cota diária.</p>;
+  const explica = <p style={{ fontSize: T.fTexto, lineHeight: '22px', color: T.secNoFundo }}>Esse valor, dividido pelos dias do ciclo, vira a sua cota: quanto dá para gastar por dia.</p>;
   if (duas) return (
     <EmDuasPartes T={T} colunas="minmax(0, 11fr) minmax(0, 9fr)" largura={680} painel={<>
       {resultado}
@@ -1636,7 +1636,7 @@ function GraficoDoCiclo({ state, stats, cresce = false, minima = 168 }) {
   );
 }
 
-function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrganizar, alternarModoRef, flashType, onRegistrarGasto, onAdicionarExtra, onHistorico, onVerDia, botaoDaConta = null, onAnalise, onEditar, onExcluir, onFechamento, lembrarBackup = false, onBackup, onAdiarBackup, avisoEnvio = null, onReenviar, onTerminarDeTrazer, contaAberta = false, onAbrirConta, onFecharConta }) {
+function TelaPainel({ state, uid, soSeu = false, ordensRef, onAvisar, modoOrganizar, setModoOrganizar, alternarModoRef, flashType, onRegistrarGasto, onAdicionarExtra, onHistorico, onVerDia, botaoDaConta = null, onAnalise, onEditar, onExcluir, onFechamento, onPlanejar, lembrarBackup = false, onBackup, onAdiarBackup, avisoEnvio = null, onReenviar, onTerminarDeTrazer, contaAberta = false, onAbrirConta, onFecharConta }) {
   const hojeKey = fmtDateKey(hojeDoApp());
   const stats = React.useMemo(() => calcStats(state), [state, hojeKey]);
   const { formato, largura, altura } = useLayout();
@@ -1766,7 +1766,8 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
       borderRadius: T.rG, background: T.card, ...(juntas && { flex: 1, display: 'flex', flexDirection: 'column' }), ...(semDia && { flex: contaDoCiclo.length > 0 ? `${contaDoCiclo.length} 0 auto` : 'none' }),
       boxShadow: flashColor ? `0 0 0 3px ${comAlfa(flashColor, '55')}, ${T.sombraFolha}` : T.sombraFolha, transition: 'box-shadow 0.4s cubic-bezier(.2,.8,.3,1)',
     }}>
-      <CabecalhoDaFolha inteira={semDia && !computador} falta={emCentavos(margemAteHoje) < 0} numero={hoje.getDate()} titulo={diaDaSemana.charAt(0).toUpperCase() + diaDaSemana.slice(1)} apoio={hoje.toLocaleDateString('pt-BR', { month: 'long' })}
+      <CabecalhoDaFolha inteira={semDia && !computador} falta={emCentavos(margemAteHoje) < 0} numero={hoje.getDate()} titulo={diaDaSemana.charAt(0).toUpperCase() + diaDaSemana.slice(1)}
+        apoio={<>{hoje.toLocaleDateString('pt-BR', { month: 'long' })}{soSeu && <span style={{ whiteSpace: 'nowrap' }}> · <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, verticalAlign: 'bottom' }}><Icone nome="cadeado" tamanho={16} />Só você vê</span></span>}</>}
         direita={encerrado ? 'Ciclo encerrado' : textoDoDiaDoCiclo(stats, state.diasDoMes)}>
         <div aria-live="polite" aria-atomic="true">
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '4px 8px', minHeight: 28 }}>
@@ -1837,12 +1838,12 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
     : <WeeklyMiniChart state={state} valorDiarioBase={stats.valorDiarioBase} onAnalise={onAnalise} onVerDia={onVerDia} altura={baixinha ? 88 : formato === 'largo' && !justo ? (recentes.length === 1 ? 120 : 160) : 108} cresce={juntas} />;
 
   // Resumo do ciclo: ritmo + como deve fechar + quanto já foi gasto (a régua detalhada do ritmo fica na Análise)
-  const apertada = categoriaMaisApertada(state);
   const resumo = (() => {
     const temProjecao = temPrevisao(stats);
     const resultado = stats.diasRestantes === 0 ? fimDoCiclo(stats) : null; // já é conhecido: a mesma frase da Análise
     const sobra = stats.projecaoDiff >= 0;
     const totalCiclo = state.valorMensal + stats.totalEntradas;
+    const comGrafico = formato !== 'celular' && !naoComecou;
     const previsao = <strong style={{ ...VALOR_EM_COLUNA, fontWeight: 700, color: corDoSaldo(stats.projecaoDiff) }}>{fmt(Math.abs(stats.projecaoDiff))}</strong>;
     return (
       <Card style={{ padding: 20, ...(juntas && { display: 'flex', flexDirection: 'column', flex: '2 0 auto' }) }}>
@@ -1861,27 +1862,21 @@ function TelaPainel({ state, uid, ordensRef, onAvisar, modoOrganizar, setModoOrg
             : semGastoNoCiclo(stats) ? 'Nenhum gasto registrado neste ciclo.'
             : 'Com mais alguns dias de registros, o app mostra como o ciclo deve fechar.'}
         </div>
-        {formato !== 'celular' && !naoComecou && <GraficoDoCiclo state={state} stats={stats} cresce={juntas} minima={curta && altura >= 1000 ? (recentes.length > 5 ? 144 : 200) : encerrado && baixinha ? 136 : baixinha || curta ? 144 : 168} />}
-        <div role="img" aria-label={`${Math.round(pct)}% do ciclo já foi gasto`}
-          style={{ position: 'relative', height: 14, background: T.card, borderRadius: T.rBarra, overflow: 'hidden', marginTop: computador ? 16 : 12 }}>
-          <div style={{ height: '100%', transform: parteDaBarra(pct / 100).transform, transition: 'transform 0.5s ease', background: T.marca }} />
-          <div style={{ position: 'absolute', inset: 0, borderRadius: T.rBarra, boxShadow: T.contornoDaBarra }} />
-        </div>
+        {comGrafico && <GraficoDoCiclo state={state} stats={stats} cresce={juntas} minima={curta && altura >= 1000 ? (recentes.length > 5 ? 144 : 200) : encerrado && baixinha ? 136 : baixinha || curta ? 144 : 168} />}
+        {/* Com o gráfico (computador), a barra diria o mesmo que ele: o lugar dela é do planejado por categoria, sem aumentar o cartão */}
+        {comGrafico ? <span style={SO_PARA_LEITOR}>{Math.round(pct)}% do ciclo já foi gasto.</span> : (
+          <div role="img" aria-label={`${Math.round(pct)}% do ciclo já foi gasto`}
+            style={{ position: 'relative', height: 14, background: T.card, borderRadius: T.rBarra, overflow: 'hidden', marginTop: computador ? 16 : 12 }}>
+            <div style={{ height: '100%', transform: parteDaBarra(pct / 100).transform, transition: 'transform 0.5s ease', background: T.marca }} />
+            <div style={{ position: 'absolute', inset: 0, borderRadius: T.rBarra, boxShadow: T.contornoDaBarra }} />
+          </div>
+        )}
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '4px 8px', marginTop: 8, fontSize: T.fPeq, lineHeight: '18px', color: T.textSec }}>
           <span><strong style={{ color: T.text, fontWeight: 700 }}>{fmt(stats.totalGastos)}</strong> de {fmt(totalCiclo)}{stats.totalEntradas > 0 && ' (planejado + entradas)'}</span>
           <span>{textoDosDiasRestantes(stats)}</span>
         </div>
-        {/* Só a categoria mais perto do planejado, e só a partir de 80% dele */}
-        {apertada && (
-          <button onClick={onAnalise} style={{
-            width: '100%', minHeight: T.toque, marginTop: 12, padding: '8px 12px', border: 'none', borderRadius: T.rP, background: T.marcaClara, cursor: 'pointer',
-            display: 'flex', alignItems: 'center', gap: 8, textAlign: 'left', fontFamily: T.font, fontSize: T.fPeq, lineHeight: '20px', color: T.text,
-          }}>
-            <span aria-hidden="true" style={{ fontSize: T.fTitulo, lineHeight: 1 }}>{apertada.emoji}</span>
-            <span style={{ flex: 1, minWidth: 0 }}><strong style={{ fontWeight: 700 }}>{apertada.label}:</strong> {textoDoPlanejado(apertada.conta)}{apertada.conta.acima > 0 && ' do planejado'}</span>
-            <span style={{ display: 'flex', flexShrink: 0, color: T.marcaTexto }}><Icone nome="dir" tamanho={18} /></span>
-          </button>
-        )}
+        {/* O planejado por categoria, sempre à vista e com o mesmo nome da aba Casa: sem nada planejado, diz para que serve */}
+        {onPlanejar && !encerrado && <PlanejadoAVista categorias={planejadoDoCiclo(state)} exemplo="lazer ou transporte" emLinha={formato !== 'celular'} onPlanejar={onPlanejar} />}
       </Card>
     );
   })();
@@ -3216,12 +3211,13 @@ function DialogReiniciar({ onConfirmar, onCancelar, saldoRestante }) {
         </BotaoDeJanela>
       )}
       <BotaoDeJanela principal={!temSaldo} secundario={temSaldo} onClick={() => onConfirmar({ carregarSaldo: false })}>
-        {temSaldo ? 'Começar do zero' : 'Sim, iniciar novo ciclo'}
+        {/* "Do zero" soava como apagar tudo (no menu, "Recomeçar do zero" apaga mesmo): aqui só o saldo fica para trás */}
+        {temSaldo ? (saldoPos ? 'Começar sem esse saldo' : 'Começar sem essa dívida') : 'Sim, iniciar novo ciclo'}
       </BotaoDeJanela>
       <BotaoDeJanela data-foco-inicial onClick={onCancelar}>Cancelar</BotaoDeJanela>
     </>}>
       <p style={{ fontSize: T.fTexto, color: T.textSec, lineHeight: 1.5, fontWeight: 500 }}>
-        O histórico atual será encerrado e você vai configurar um novo ciclo.
+        Este ciclo fica guardado no Histórico, com tudo o que você anotou. Depois você configura o novo.
       </p>
 
       {/* Saldo atual */}
@@ -3962,11 +3958,12 @@ function avisoDoPlanejado(state, { id = null, categoria, valor, data }) {
   return { texto: `${cat.label}: ${texto}${conta.acima > 0 ? ' do planejado' : ''}`, acima: conta.acima > 0 };
 }
 
-// A categoria que está mais perto do planejado, ou mais acima dele, a partir de 80%. Encerrado o ciclo, nenhuma.
-function categoriaMaisApertada(state) {
-  if (calcStats(state).cicloEncerrado) return null;
-  const contas = gastosPorCategoria(lancamentosDoCiclo(state)).map(c => ({ ...c, conta: contaDoPlanejado(c.total, state.planejadoCategorias?.[c.id]) }));
-  return contas.filter(c => c.conta?.uso >= 0.8).sort((a, b) => b.conta.uso - a.conta.uso)[0] ?? null;
+// O planejado de cada categoria contra o gasto do ciclo, para o bloco "Planejado por categoria" do painel (`PlanejadoAVista`).
+// Só as categorias que o app conhece e que têm planejado; com ou sem gasto.
+function planejadoDoCiclo(state) {
+  const gastos = gastosPorCategoria(lancamentosDoCiclo(state));
+  return CATS.filter(c => emCentavos(state.planejadoCategorias?.[c.id]) > 0)
+    .map(c => ({ id: c.id, gasto: gastos.find(g => g.id === c.id)?.total ?? 0, planejado: state.planejadoCategorias[c.id] }));
 }
 
 // Só o que mudou entra no estado: o resto pode ter chegado de outro aparelho com a janela aberta. Guarda só o grupo
@@ -5163,14 +5160,14 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     if (CASA_LIGADA && formDaCasa && ['gasto', 'editar'].includes(tela)) return formularioDaCasa();
     switch (tela) {
       case TELAS.config:    return <TelaConfig key={state.configurado ? 'editar' : 'novo'} emJanela={cicloEmJanela} voltarRef={voltarDoCicloRef} onIniciar={handleIniciar} saldoAnterior={state.saldoAnterior || 0} onCancelar={prevStateRef.current ? handleCancelarNovoMes : handleVoltarParaOnboarding} initialConfig={state.configurado ? state : null} anterior={state.ciclosAnteriores?.at(-1)} sugerido={valorSugerido(state.ciclosAnteriores)} conta={comCasa && !state.configurado && !prevStateRef.current ? <>{irParaCasa}{contaSemCiclo()}</> : contaSemCiclo()} />;
-      case TELAS.painel:    return <TelaPainel state={state} uid={uid} ordensRef={ordensRef} onAvisar={showSnackbar} modoOrganizar={modoOrganizar} setModoOrganizar={setModoOrganizar} alternarModoRef={alternarModoRef} onVerDia={abrirDia} flashType={flashType} onRegistrarGasto={() => abrirLancamento('gasto')} onAdicionarExtra={() => abrirLancamento('extra')} onHistorico={() => irParaMeu(TELAS.historico)} botaoDaConta={botaoDaConta} onAnalise={() => setTela(TELAS.analise)} onEditar={item => comContaConferida(a => a.handleEditar(item, TELAS.painel))} onExcluir={handleExcluir} onFechamento={() => { cicloVistoRef.current = state; setTelaDoFechamento(TELAS.painel); setTela(TELAS.fechamento); }} lembrarBackup={deveLembrarBackup(state, backupInfo, new Date(), Boolean(sinc))} onBackup={handleExportarDados} onAdiarBackup={handleAdiarBackup} avisoEnvio={envio ? avisoDeEnvio(envio, Date.now()) : null} onReenviar={envio?.bloqueada ? () => setShowRecusa(true) : handleReenviar} onTerminarDeTrazer={onTerminarDeTrazer} contaAberta={contaAberta} onAbrirConta={() => setContaAberta(true)} onFecharConta={() => setContaAberta(false)} />;
+      case TELAS.painel:    return <TelaPainel state={state} uid={uid} soSeu={comCasa && temCasa} ordensRef={ordensRef} onAvisar={showSnackbar} modoOrganizar={modoOrganizar} setModoOrganizar={setModoOrganizar} alternarModoRef={alternarModoRef} onVerDia={abrirDia} flashType={flashType} onRegistrarGasto={() => abrirLancamento('gasto')} onAdicionarExtra={() => abrirLancamento('extra')} onHistorico={() => irParaMeu(TELAS.historico)} botaoDaConta={botaoDaConta} onAnalise={() => setTela(TELAS.analise)} onEditar={item => comContaConferida(a => a.handleEditar(item, TELAS.painel))} onExcluir={handleExcluir} onFechamento={() => { cicloVistoRef.current = state; setTelaDoFechamento(TELAS.painel); setTela(TELAS.fechamento); }} onPlanejar={abrirPlanejar} lembrarBackup={deveLembrarBackup(state, backupInfo, new Date(), Boolean(sinc))} onBackup={handleExportarDados} onAdiarBackup={handleAdiarBackup} avisoEnvio={envio ? avisoDeEnvio(envio, Date.now()) : null} onReenviar={envio?.bloqueada ? () => setShowRecusa(true) : handleReenviar} onTerminarDeTrazer={onTerminarDeTrazer} contaAberta={contaAberta} onAbrirConta={() => setContaAberta(true)} onFecharConta={() => setContaAberta(false)} />;
       case TELAS.casa:
         if (!comCasa) return null;
         return paginaDaCasa === 'convite'
           ? <JanelaConvidar key="convite" situacao={situacaoDaCasa} uid={uid} pessoas={pessoas} executar={casa.executar} onFechar={() => setShowConvite(false)} />
           : <React.Fragment key="casa">{paginaDaCasa !== 'conta' && <TelaCasa situacao={situacaoDaCasa} uid={uid} dados={pessoaParaCasa(pessoa)} pessoas={pessoas} comecando={comecandoCasa} comConvite={comConvite} direita={botaoDaConta}
               executar={(...pedido) => { if (pedido[0] === 'casa_criar') criouCasaRef.current = pedido[1].p_id; return casa.executar(...pedido); }} onComecar={() => setComecandoCasa(true)} onComecou={depoisDeCriarACasa} onSincronizar={() => casa?.sincronizar()}
-              onConvite={onConviteColado} onAjustes={() => setShowAjustes(true)} onConvidar={abrirConvite}
+              onConvite={onConviteColado} onAjustes={() => setShowAjustes(true)} onConvidar={abrirConvite} onPlanejar={() => setShowPlanejarCasa(true)}
               mesId={mesDaCasa} onMes={setMesDaCasa} contaAberta={aberto.contaCasa} onConta={setContaDaCasaAberta} lerMes={id => casa.lerMes(id)} descartar={id => casa.descartar(id)}
               onLancar={() => abrirLancamento('gasto')} onCorrigir={corrigirRecusado} onEditar={l => editarDaCasa(l)} onExcluir={l => { pedirExclusaoDaCasa(l, TELAS.casa); }}
               onConferir={id => abrirMes(TELAS.casaMes, id)} onContas={id => abrirMes(TELAS.casaContas, id)} onAbrirConta={id => abrirContaDaCasa({ nome: 'conta', id })} onAdicionar={tipo => abrirContaDaCasa({ nome: 'conta', inicial: { tipo } })} onPreencher={id => mudarJanelaDaCasa({ nome: 'preencher', id })} onEscolherMes={() => mudarJanelaDaCasa({ nome: 'mes' })}
@@ -5384,7 +5381,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
     return <TelaLancar form={formDaCasa} pessoas={pessoas} uid={uid} ciclo={!state.configurado ? null : calcStats(state).cicloEncerrado ? 'terminou' : 'aberto'} lancador={doForm} hojeNaCasa={casa ? casa.hoje() : fmtDateKey(hojeDoApp())}
       aprendidas={lerAprendidas(localStorage, chaveAreas(uid))} onAprender={(categoria, area) => { if (!saiuDaCasa(localStorage, uid)) aprenderArea(localStorage, chaveAreas(uid), categoria, area); }}
       inicioDoMeu={state.dataInicio ? fmtDateKey(inicioDoCiclo(state.dataInicio)) : null} inicioDaCasa={meses.map(m => m.inicio).sort()[0] ?? null} emJanela={formEmJanela} voltarRef={voltarDoFormularioRef}
-      sairDe={saidaDoFormulario} planejadoDe={lancamento => avisoDoPlanejado(state, lancamento)} onSalvarNoMeu={salvarNoMeu} onVoltar={fecharFormulario} onComecarCiclo={() => (state.configurado ? verFechamento() : setTela(TELAS.config))}
+      sairDe={saidaDoFormulario} planejadoDe={lancamento => avisoDoPlanejado(state, lancamento)} onSalvarNoMeu={salvarNoMeu} onSalvou={lado => setAreaDasAbas(lado === 'casa' ? 'casa' : 'meu')} onVoltar={fecharFormulario} onComecarCiclo={() => (state.configurado ? verFechamento() : setTela(TELAS.config))}
       onRepetir={item || formDaCasa.rascunho ? null : repetirDaCasa} onGravou={(texto, { saiu }) => { if (saiu) showSnackbar(texto, null, null, 6000, true); else avisarSalvo(texto, null, null, 3000); }}
       onExcluir={item && ((pedido, escolha) => (pedido.item.lado === 'casa' ? excluirDaCasa(pedido, escolha) : handleExcluirNaEdicao(pedido.item.id)))} />;
   }
@@ -5576,7 +5573,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
   React.useLayoutEffect(() => {
     const volta = voltaDaEdicaoRef.current ?? voltaDoCicloRef.current ?? voltaDaCasaRef.current;
     scrollRef.current?.scrollTo(0, volta?.tela === (fundo ?? tela) && paginaDaCasa !== 'conta' ? volta.rolagem : 0);
-  }, [fundo ?? tela, paginaDaCasa, mesAberto, area]);
+  }, [fundo ?? tela, paginaDaCasa, mesAberto, area, onboardingVisto]); // as boas-vindas rolam com a letra grande: a tela seguinte começa do alto, não do meio
   const resumoDoHistorico = telaMostrada === TELAS.fechamento && telaDoFechamento === TELAS.historico; // o resumo do ciclo também volta para lá
   React.useEffect(() => { if (resumoDoHistorico) return; if (![telaMostrada, noFormulario && editReturnTela, editandoCiclo && telaDoCiclo].includes(TELAS.historico)) filtrosDoHistoricoRef.current = null; }, [telaMostrada]);
   React.useEffect(() => { if (!editandoCiclo) voltaDoCicloRef.current = null; }, [editandoCiclo]);
@@ -5690,7 +5687,7 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
               {comCasa && modos.planejarCasa && <PlanejarACasa {...daCasa} voltarRef={voltarDoPlanejarCasaRef} onFechar={() => setShowPlanejarCasa(false)} />}
               {comCasa && aberto.excluirDaCasa && <JanelaExcluirDaCasa item={excluindoDaCasa} pessoas={pessoas} hoje={casa.hoje()} onExcluir={excluirDaCasa} onFechar={desistirDaExclusao} />}
               {comCasa && aberto.conviteCasa && !paginaDaCasa && <JanelaConvidar situacao={situacaoDaCasa} uid={uid} pessoas={pessoas} executar={casa.executar} onFechar={() => setShowConvite(false)} />}
-              {comCasa && aberto.ajustesCasa && <AjustesDaCasa situacao={situacaoDaCasa} uid={uid} pessoas={pessoas} executar={casa.executar} fecharRef={voltarDosAjustesRef} onConvidar={abrirConvite}
+              {comCasa && aberto.ajustesCasa && <AjustesDaCasa situacao={situacaoDaCasa} uid={uid} pessoas={pessoas} executar={casa.executar} fecharRef={voltarDosAjustesRef} onConvidar={abrirConvite} onPlanejar={() => { setShowAjustes(false); setShowPlanejarCasa(true); }}
                 onFechar={aviso => { setShowAjustes(false); if (typeof aviso === 'string') showSnackbar(aviso, null, null, 3000, true); }} />}
               {showMenu && (
                 <Janela titulo={pessoa ? 'Conta e ajustes' : 'Ajustes'} variante="lado" onFechar={() => setShowMenu(false)}>
@@ -5700,12 +5697,16 @@ function App({ chave = SK, uid = null, pessoa = null, sinc = null, onSair = null
                       <div style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.4 }}>
                         <div style={{ fontSize: T.fForte, fontWeight: 800, color: T.text }}>{pessoa.nome?.trim() || pessoa.email}</div>
                         {pessoa.nome?.trim() && <div style={{ fontSize: T.fPeq, color: T.textSec }}>{pessoa.email}</div>}
+                        {/* Quem tem medo de perder o celular procura isto aqui: com a conta, nada fica só no aparelho */}
+                        <div style={{ marginTop: 4, display: 'flex', alignItems: 'center', gap: 4, fontSize: T.fPeq, color: T.greenText }}><Icone nome="ok" tamanho={16} />O que você anota fica guardado nesta conta.</div>
                       </div>
                     </div>
                   )}
                   {[
                     { label: 'Editar ciclo', sub: 'Mudar o valor ou as datas do ciclo atual', icone: 'lapis', action: () => { setShowMenu(false); setOrigemDoCiclo(abaAtual); comContaConferida(a => { a.handleEditarCiclo(); if (prevStateRef.current) voltaDoCicloRef.current = { tela: abaAtual, rolagem: scrollRef.current.scrollTop }; }); }, danger: false, doCiclo: true },
-                    { label: 'Planejar', sub: 'Quanto gastar em cada categoria', icone: 'alvo', action: () => { setShowMenu(false); abrirPlanejar(); }, danger: false, doCiclo: true },
+                    // Com a Casa são dois planejados, cada um com o seu nome: "Planejar" sozinho abria só o do Meu, sem dizer que havia o outro
+                    { label: comCasa && temCasa ? 'Planejar o meu' : 'Planejar', sub: comCasa && temCasa ? 'Quanto gastar em cada categoria, só nos seus gastos' : 'Quanto gastar em cada categoria', icone: 'alvo', action: () => { setShowMenu(false); abrirPlanejar(); }, danger: false, doCiclo: true },
+                    ...(comCasa && temCasa ? [{ label: 'Planejar a Casa', sub: 'Quanto gastar em cada categoria da casa', icone: 'alvo', action: () => { setShowMenu(false); setShowPlanejarCasa(true); }, danger: false }] : []),
                     { label: 'Novo ciclo', sub: 'Ver o resumo do ciclo atual e começar outro', icone: 'repetir', action: () => { setShowMenu(false); comContaConferida(a => a.verFechamento()); }, danger: false, doCiclo: true },
                     ...(temCasa ? [{ label: 'Ajustes da Casa', sub: pessoas.length > 1 ? 'Meta, início do mês e dia do acerto' : 'Meta, início do mês, acerto e convite', icone: 'casa', action: () => { setShowMenu(false); setShowAjustes(true); }, danger: false }] : []),
                     { label: 'Lembretes diários', sub: getNotifConfig().ativo ? 'Lembrete ativo' : 'Ativar notificações', icone: 'sino', action: () => { setShowMenu(false); setShowNotif(true); }, danger: false },

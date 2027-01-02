@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   compararMeses, textoDaComparacao, diferencaCurta, gastosDe, textoDosLancamentos, linhaDoMes, contaDaCasa, instanteDoDia,
   comparacaoDoMes, comprasPorDia, diaNoMes, horaDoLancamento, lancamentosPorDia, maioresCompras, maioresEOutras, mesDasAbas, mesesDaCasa, mudancasDoPlanejado, nomeDoLancamento,
-  planejadoChegou, planoDoMes, resumoDoDiaDaCasa, resumoDoPlanejado, rotulosDoTotal, textoDosDoisMeses, textoSemInternet, tituloDoDia, visaoDoMes,
+  planejadoChegou, planejadoDoMes, planoDoMes, resumoDoDiaDaCasa, resumoDoPlanejado, rotulosDoTotal, textoDosDoisMeses, textoSemInternet, tituloDoDia, visaoDoMes,
 } from '../src/dados/regrasCasa.js';
 
 const limpo = v => (v == null ? v : JSON.parse(JSON.stringify(v).replaceAll('\u00a0', ' ')));
@@ -219,4 +219,16 @@ test('o planejado contra a meta', () => {
   assert.deepEqual(r(600000, 100000, 50000), { total: 150000, acima: 0, parte: 0.25, de: 'de R$ 6.000,00 de meta', aviso: null });
   assert.deepEqual([r(100000, 200000).parte, r(100000, 200000).aviso], [0.5, 'R$ 1.000,00 acima da meta. Dá para salvar assim.']);
   assert.deepEqual(r(null, 5), { total: 5, acima: 0, parte: null, de: '', aviso: null });
+});
+
+// Revisão de uso (jan/2027): o planejado à vista na aba Casa, com os mesmos números da Análise.
+test('planejado do mês: cada categoria planejada contra o que já foi lançado nela, em centavos', () => {
+  const casa = { planejado_categorias: { mercado: 90000, lazer: 6000, luz: 0, antiga: 500 } };
+  const aberto = { estado: 'aberto' }, fechado = { estado: 'fechado', planejado_categorias: { mercado: 50000 } };
+  const lancamentos = [gasto(8640, '2027-01-20', 'mercado'), gasto(1455, '2027-01-12', 'mercado', B), gasto(6288, '2027-01-09', 'lazer'), gasto(999, '2027-01-03', 'saude')];
+  const conhece = id => id !== 'antiga';
+  assert.deepEqual(planejadoDoMes({ lancamentos, mes: aberto, casa, conhece }), [{ id: 'mercado', gasto: 10095, planejado: 90000 }, { id: 'lazer', gasto: 6288, planejado: 6000 }]);
+  assert.deepEqual(planejadoDoMes({ lancamentos: [], mes: aberto, casa, conhece }), [{ id: 'mercado', gasto: 0, planejado: 90000 }, { id: 'lazer', gasto: 0, planejado: 6000 }]); // primeiro dia
+  assert.deepEqual(planejadoDoMes({ lancamentos, mes: fechado, casa, conhece }), [{ id: 'mercado', gasto: 10095, planejado: 50000 }]); // mês fechado: o planejado da época
+  assert.deepEqual(planejadoDoMes({ lancamentos, mes: aberto, casa: {} }), []);
 });

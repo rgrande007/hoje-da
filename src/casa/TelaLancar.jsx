@@ -129,10 +129,11 @@ const Recado = ({ children }) => children ? <p role="alert" className="fade-in" 
 // sairDe, planejadoDe   as regras do lançamento (saidaDoFormulario, avisoDoPlanejado)
 // onSalvarNoMeu(campos) grava no Pessoal; false deixa o formulário como está
 // onGravou(texto, { saiu })   gravado na Casa, ou o que houve depois de a pessoa já ter saído
+// onSalvou(area)              gravado, no Meu ou na Casa: quem abre a tela usa para mostrar depois o lado certo
 // onComecarCiclo   leva a começar o ciclo, para quem tocou no Meu sem ter um aberto
 // onRepetir(campos, tipo)   "Todo mês" ou "Parcelada": o que já foi digitado segue para o formulário da conta
 // onExcluir    apaga o item: do Meu, na hora; da Casa, devolve a resposta de `apagar`
-export function TelaLancar({ form, pessoas, uid, ciclo, aprendidas, lancador, hojeNaCasa, inicioDoMeu, inicioDaCasa, emJanela, voltarRef, sairDe, planejadoDe, onAprender, onSalvarNoMeu, onGravou, onExcluir, onVoltar, onComecarCiclo, onRepetir = null }) {
+export function TelaLancar({ form, pessoas, uid, ciclo, aprendidas, lancador, hojeNaCasa, inicioDoMeu, inicioDaCasa, emJanela, voltarRef, sairDe, planejadoDe, onAprender, onSalvarNoMeu, onGravou, onExcluir, onVoltar, onComecarCiclo, onRepetir = null, onSalvou = null }) {
   const { baixo } = useLayout();
   const { item = null, rascunho = null, pedido } = form;
   const deAntes = item ?? rascunho, escrito = deAntes ?? form.digitado;
@@ -212,6 +213,7 @@ export function TelaLancar({ form, pessoas, uid, ciclo, aprendidas, lancador, ho
     haptic('success');
     try { localStorage.setItem('hd_last_cat', categoria); } catch { /* só a preferência */ }
     if (aprendeRef.current) onAprender(categoria, area);
+    onSalvou?.(area); // o Histórico e a Análise abrem do lado em que o gasto ficou
     setSalvo(true);
   }
   // Uma chamada de cada vez, e a resposta vai para onde a pessoa estiver.

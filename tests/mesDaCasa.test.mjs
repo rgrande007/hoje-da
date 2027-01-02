@@ -221,3 +221,29 @@ test('a conta inteira: da meta ao "Hoje ainda dá", e cada linha diz o que dá p
   assert.deepEqual(linhas(em('2027-04-01', [], []).porDia)[1], ['contas', 'Contas e parcelas do mês', 0, 'Ver as contas']);
   assert.equal(contaInteira({ conta: { hojeDa: null }, mes }), null);
 });
+
+// Revisão de uso (jan/2027): a Casa criada no dia 20 abria com "Hoje ainda dá R$ 1.935,48" e "R$ 1.838,71 vieram dos dias anteriores",
+// de dias em que ela não existia. O mês em que a Casa começa só conta os dias desde o começo.
+test('Casa que começa no meio do mês: os dias de antes não viram dinheiro do primeiro dia', () => {
+  const JANEIRO = mes('jan', '2027-01-01', '2027-01-31', { meta_centavos: 300000, pessoa_1: A, pessoa_2: B });
+  const g = (valor, dia) => gasto(`g${dia}`, valor, dia, { mes_id: 'jan' });
+  const conta = (hoje, lancamentos = [], desde = '2027-01-20') => contaDaCasa({ mes: JANEIRO, hoje, desde, ocorrencias: [], lancamentos });
+  const de = c => [c.cota, c.hojeDa, c.margem, c.dia, c.contados];
+  assert.deepEqual(de(conta('2027-01-20')), [9677, 9677, 0, 20, 1]); // o primeiro dia da Casa: só a cota dele
+  assert.deepEqual(de(conta('2027-01-21')), [9677, 19355, 9678, 21, 2]); // ontem sobrou inteiro
+  assert.deepEqual(de(conta('2027-01-20', [g(4500, '2027-01-20')])), [9677, 5177, 0, 20, 1]);
+  assert.deepEqual(de(conta('2027-01-31')), [9677, 116129, 106452, 31, 12]); // até o fim do mês, 12 cotas
+  // Compra anotada com data de antes do começo: a contagem passa a começar no dia dela, e ela desconta da cota daqueles dias
+  assert.deepEqual(de(conta('2027-01-20', [g(4500, '2027-01-10')])), [9677, 101952, 92275, 20, 11]);
+  // Sem a data, com a Casa mais antiga que o mês ou criada no primeiro dia dele: o mês inteiro, como sempre
+  for (const desde of [null, '2026-11-03', '2027-01-01']) assert.deepEqual(de(conta('2027-01-20', [], desde)), [9677, 193548, 183871, 20, 20], String(desde));
+  assert.deepEqual(de(conta('2027-01-20', [], '2027-02-04')), [9677, 193548, 183871, 20, 20]); // criada depois deste mês: não é o mês de estreia
+  // Na tela: vem da data de criação da Casa, no horário de Brasília, e a conta inteira fala dos dias contados
+  const listas = { lancamentos: [], ocorrencias: [] }, base = { mes: { ...JANEIRO, pessoa_1: null, pessoa_2: null }, membros: DUAS, eu: A, listas, transferencias: [] };
+  const nova = visaoDoMesDaCasa({ ...base, hoje: '2027-01-20', casa: { criado_em: '2027-01-20T15:00:00Z' } });
+  assert.deepEqual([nova.conta.hojeDa, nova.conta.margem, textosDeHoje({ conta: nova.conta, mes: JANEIRO, hoje: '2027-01-20' }).margem], [9677, 0, null]);
+  assert.equal(visaoDoMesDaCasa({ ...base, hoje: '2027-01-20', casa: { criado_em: '2027-01-20T01:30:00Z' } }).conta.contados, 2); // 19/1 às 22h30 em Brasília
+  assert.equal(visaoDoMesDaCasa({ ...base, hoje: '2027-01-20' }).conta.hojeDa, 193548); // sem a Casa (retrato antigo): como antes
+  const depois = visaoDoMesDaCasa({ ...base, hoje: '2027-01-22', casa: { criado_em: '2027-01-20T15:00:00Z' } });
+  assert.equal(contaInteira({ conta: depois.conta, mes: JANEIRO }).hoje.find(l => l.id === 'margem').apoio, 'As cotas de 2 dias, menos as compras até ontem');
+});
